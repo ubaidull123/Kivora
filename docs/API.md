@@ -159,6 +159,22 @@ server error returns JSON with `detail.code = "internal_error"`, never a plain
 
 If `blocks` is empty, the deterministic sample planner builds a plan from the
 title and prompt. If `blocks` is provided, those blocks are rendered directly.
+`options` is merged into the plan metadata. For Mermaid, the client renders the
+diagram locally and sends the SVG:
+
+```json
+{
+  "title": "Study flow",
+  "format": "mermaid",
+  "prompt": "",
+  "options": {
+    "source": "graph TD; A-->B;",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 300 120\">...</svg>"
+  }
+}
+```
+
+The API never runs Chromium. If the Mermaid SVG is missing, it returns `422`.
 In Phase 4 the creator agent will produce plans automatically.
 
 Response `201`:

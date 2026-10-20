@@ -259,8 +259,8 @@ admin rights. User data is kept in `%LOCALAPPDATA%\Kivora`.
 | 0 | Shell, DB, one-command dev, DOCX/PDF/MD/HTML/CSV/JSON, AI settings | **Done** |
 | 1 | Courses, assignments, checklist, home/upcoming/calendar | **Done** |
 | 2 | Notes, autosave, FTS5 search UI, attachments | **Done** |
-| 3 | PPTX, XLSX, `.ipynb`, code, ZIP, Mermaid/SVG | Next |
-| 4 | LangChain summarizer, breakdown, creator planning | Planned |
+| 3 | PPTX, XLSX, `.ipynb`, code, ZIP, Mermaid/SVG | **Done** |
+| 4 | LangChain summarizer, breakdown, creator planning | Next |
 | 5 | Backup/restore, export/import, hardening, a11y | Planned |
 | 6 | Windows installer polish, PS1 smoke, release | Planned |
 

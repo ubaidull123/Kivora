@@ -98,6 +98,7 @@ export interface CreateArtifactPayload {
   format: string;
   prompt?: string;
   blocks?: unknown[];
+  options?: Record<string, unknown>;
 }
 
 export interface Diagnostics {

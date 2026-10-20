@@ -1,11 +1,22 @@
 from __future__ import annotations
 
+from kivora.artifacts.adapters.code import (
+    JavaScriptAdapter,
+    PythonAdapter,
+    SqlAdapter,
+    TypeScriptAdapter,
+)
 from kivora.artifacts.adapters.csv import CsvAdapter
 from kivora.artifacts.adapters.docx import DocxAdapter
 from kivora.artifacts.adapters.html import HtmlAdapter
+from kivora.artifacts.adapters.ipynb import IpynbAdapter
 from kivora.artifacts.adapters.json import JsonAdapter
 from kivora.artifacts.adapters.markdown import MarkdownAdapter
 from kivora.artifacts.adapters.pdf import PdfAdapter
+from kivora.artifacts.adapters.pptx import PptxAdapter
+from kivora.artifacts.adapters.svg import MermaidAdapter, SvgAdapter
+from kivora.artifacts.adapters.xlsx import XlsxAdapter
+from kivora.artifacts.adapters.zip import ZipAdapter
 from kivora.artifacts.types import (
     FORMAT_SPECS,
     ArtifactAdapter,
@@ -47,6 +58,16 @@ def default_registry() -> ArtifactRegistry:
         CsvAdapter(),
         DocxAdapter(),
         PdfAdapter(),
+        PptxAdapter(),
+        XlsxAdapter(),
+        IpynbAdapter(),
+        PythonAdapter(),
+        JavaScriptAdapter(),
+        TypeScriptAdapter(),
+        SqlAdapter(),
+        ZipAdapter(),
+        MermaidAdapter(),
+        SvgAdapter(),
     ):
         registry.register(adapter)
     return registry

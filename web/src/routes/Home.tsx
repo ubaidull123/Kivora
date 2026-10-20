@@ -24,6 +24,7 @@ import {
 import { Field, Input, Textarea } from "../components/ui/Input";
 import { Spinner } from "../components/ui/Spinner";
 import { api, inlineDownloadUrl, type Artifact } from "../lib/api";
+import { renderMermaid } from "../lib/mermaid";
 import { dayLabel, formatNoteDate } from "../lib/time";
 import { cn, formatBytes, formatRelative } from "../lib/utils";
 
@@ -60,9 +61,20 @@ function StatCard({
 }
 
 function ResultCard({ artifact }: { artifact: Artifact }) {
-  const previewable = ["pdf", "html", "md", "json", "csv"].includes(
-    artifact.format,
-  );
+  const previewable = [
+    "pdf",
+    "html",
+    "md",
+    "json",
+    "csv",
+    "svg",
+    "mermaid",
+    "ipynb",
+    "py",
+    "js",
+    "ts",
+    "sql",
+  ].includes(artifact.format);
 
   return (
     <div className="rounded-xl border border-success/30 bg-success-soft/60 p-4">
@@ -110,6 +122,9 @@ export default function Home() {
   const [title, setTitle] = useState("Kivora sample");
   const [prompt, setPrompt] = useState(DEFAULT_REQUEST);
   const [format, setFormat] = useState("docx");
+  const [mermaidSource, setMermaidSource] = useState(
+    "graph TD\n  A[Assignment] --> B[Break it down]\n  B --> C[Create the file]\n  C --> D[Submit]",
+  );
   const [lastArtifact, setLastArtifact] = useState<Artifact | null>(null);
 
   const config = useQuery({ queryKey: ["config"], queryFn: api.config });
@@ -123,12 +138,28 @@ export default function Home() {
       : (formats.data?.[0]?.format ?? format);
 
   const create = useMutation({
-    mutationFn: () =>
-      api.createArtifact({
+    mutationFn: async () => {
+      let options: Record<string, unknown> | undefined;
+      if (activeFormat === "mermaid") {
+        if (!mermaidSource.trim()) {
+          throw new Error("Add Mermaid source before creating the diagram.");
+        }
+        try {
+          const svg = await renderMermaid(mermaidSource);
+          options = { svg, source: mermaidSource };
+        } catch {
+          throw new Error(
+            "The Mermaid diagram could not be rendered. Check the syntax and try again.",
+          );
+        }
+      }
+      return api.createArtifact({
         title: title.trim() || "Kivora sample",
         format: activeFormat,
         prompt: prompt.trim(),
-      }),
+        options,
+      });
+    },
     onSuccess: (artifact) => {
       setLastArtifact(artifact);
       void queryClient.invalidateQueries({ queryKey: ["artifacts"] });
@@ -317,19 +348,36 @@ export default function Home() {
               />
             </Field>
 
-            <Field
-              label="What should it contain?"
-              htmlFor="artifact-prompt"
-              hint="This first build uses a deterministic sample plan. AI planning arrives in Phase 4."
-            >
-              <Textarea
-                id="artifact-prompt"
-                value={prompt}
-                onChange={(event) => setPrompt(event.target.value)}
-                rows={4}
-                maxLength={20_000}
-              />
-            </Field>
+            {activeFormat === "mermaid" ? (
+              <Field
+                label="Mermaid source"
+                htmlFor="artifact-mermaid"
+                hint="Rendered locally in your browser before the SVG is saved. Nothing leaves this device."
+              >
+                <Textarea
+                  id="artifact-mermaid"
+                  value={mermaidSource}
+                  onChange={(event) => setMermaidSource(event.target.value)}
+                  rows={8}
+                  spellCheck={false}
+                  className="font-mono text-xs"
+                />
+              </Field>
+            ) : (
+              <Field
+                label="What should it contain?"
+                htmlFor="artifact-prompt"
+                hint="The local deterministic planner builds a starter file. AI planning arrives in Phase 4."
+              >
+                <Textarea
+                  id="artifact-prompt"
+                  value={prompt}
+                  onChange={(event) => setPrompt(event.target.value)}
+                  rows={4}
+                  maxLength={20_000}
+                />
+              </Field>
+            )}
 
             <div className="space-y-2">
               <p className="text-sm font-medium text-ink-2">Format</p>
@@ -384,14 +432,14 @@ export default function Home() {
           <Card>
             <CardHeader>
               <CardTitle>What works now</CardTitle>
-              <CardDescription>The Phase 1 foundation.</CardDescription>
+              <CardDescription>The Phase 3 foundation.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3 text-sm text-ink-2">
               {[
-                "Courses, assignments, checklists, and a weekly view",
-                "A home dashboard grouped by your timezone",
-                "SQLite database in your local data folder",
-                "Real DOCX, PDF, Markdown, HTML, CSV, and JSON files",
+                "Courses, assignments, notes, checklists, and a weekly view",
+                "Autosave, FTS5 search, and one attachment per note",
+                "Real Office, PDF, notebook, code, ZIP, and SVG files",
+                "Mermaid diagrams rendered locally before saving",
                 "Dynamic AI provider settings with encrypted key storage",
                 "The same UI in the desktop window and your browser",
               ].map((item) => (

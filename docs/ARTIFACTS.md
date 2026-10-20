@@ -33,7 +33,7 @@ class ArtifactAdapter(Protocol):
 Adapters are pure and stateless. They do not read the database, environment, or
 file system. The orchestrator owns validation, atomic writes, and checksums.
 
-## Implemented in Phase 0
+## Implemented in Phases 0–3
 
 | Format | Library | Validation |
 | --- | --- | --- |
@@ -43,21 +43,20 @@ file system. The orchestrator owns validation, atomic writes, and checksums.
 | CSV `.csv` | standard library | parses; header present; columns consistent |
 | DOCX `.docx` | `python-docx` | reopens; text exists; core title exists |
 | PDF `.pdf` | `reportlab` + `pypdf` | `%PDF-` header; pages > 0; first-page text exists |
-
-## Planned
-
-| Format | Library | Validation |
-| --- | --- | --- |
-| PPTX `.pptx` | `python-pptx` | reopens; slide count > 0 |
-| XLSX `.xlsx` | `openpyxl` | reopens; sheet count > 0 |
-| `.ipynb` | `nbformat` | `nbformat.validate`; no execution |
+| PPTX `.pptx` | `python-pptx` | reopens; slides > 0; text exists |
+| XLSX `.xlsx` | `openpyxl` | reopens; sheets > 0; first sheet non-empty |
+| `.ipynb` | `nbformat` | `nbformat.validate`; cells and types; never executed |
 | `.py` | standard library | `ast.parse` |
 | `.js` | `esprima` | parse |
-| `.ts` | `tree-sitter` (planned) | parse |
-| `.sql` | `sqlparse` | allow-listed statement types |
-| ZIP `.zip` | `zipfile` | `testzip`; size and ratio caps |
-| Mermaid SVG | frontend `mermaid` renderer | XML parse; root `<svg>`; no script |
-| SVG `.svg` | string assembly | XML parse; no script; `viewBox` |
+| `.ts` | structural parser | balanced delimiters; not a full `tsc` check |
+| `.sql` | `sqlparse` | allow-listed statement types; semicolons |
+| ZIP `.zip` | `zipfile` | `testzip`; size, file-count, ratio caps |
+| Mermaid SVG | browser `mermaid` renderer | XML parse; root `<svg>`; `viewBox`; no scripts |
+| SVG `.svg` | string assembly | XML parse; root `<svg>`; `viewBox`; no scripts |
+
+Mermaid is rendered in the frontend and sent to the backend as `options.svg`.
+The backend never runs Chromium. TypeScript validation is structural in v1; a
+full `tsc` check would require bundling a Node toolchain.
 
 ## Orchestration
 

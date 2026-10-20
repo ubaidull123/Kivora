@@ -20,7 +20,20 @@ import { Spinner } from "../components/ui/Spinner";
 import { api, inlineDownloadUrl } from "../lib/api";
 import { formatBytes, formatDate } from "../lib/utils";
 
-const PREVIEWABLE = new Set(["pdf", "html", "md", "json", "csv"]);
+const PREVIEWABLE = new Set([
+  "pdf",
+  "html",
+  "md",
+  "json",
+  "csv",
+  "svg",
+  "mermaid",
+  "ipynb",
+  "py",
+  "js",
+  "ts",
+  "sql",
+]);
 
 export default function Artifacts() {
   const artifacts = useQuery({ queryKey: ["artifacts"], queryFn: api.artifacts });

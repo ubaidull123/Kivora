@@ -27,16 +27,20 @@ class ArtifactService:
         if request.format not in self.registry.formats():
             raise UnsupportedFormatError(request.format)
 
-        plan = (
-            Plan(
+        if request.blocks:
+            plan = Plan(
                 format=request.format,
                 title=request.title or "Untitled",
                 blocks=request.blocks,
                 meta=request.options,
             )
-            if request.blocks
-            else sample_plan(request.title or "Untitled", request.prompt, request.format)
-        )
+        else:
+            plan = sample_plan(
+                request.title or "Untitled",
+                request.prompt,
+                request.format,
+            )
+            plan.meta.update(request.options)
 
         artifact_id = new_id()
         result = self.orchestrator.generate(plan, artifact_id)

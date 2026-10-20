@@ -9,11 +9,11 @@ one app-data folder, backed by SQLite.
 
 ## Status
 
-**Phase 2 is complete.** Courses, assignments, checklists, notes with autosave,
+**Phase 3 is complete.** Courses, assignments, checklists, notes with autosave,
 FTS5 search, attachments, the home dashboard, Upcoming, and Calendar are working
-alongside the foundation: local SQLite, real DOCX/PDF/Markdown/HTML/CSV/JSON
-generation, AI provider settings, the pywebview desktop shell, and the Windows
-CI packaging path.
+alongside the full artifact set: DOCX, PDF, PPTX, XLSX, CSV, JSON, Jupyter
+notebooks, Python/JS/TS/SQL, ZIP, Mermaid SVG, and static SVG. Everything runs
+locally; the pywebview desktop shell and the CLI install are ready.
 
 See:
 
@@ -21,6 +21,7 @@ See:
 - [`docs/PHASE-0.md`](docs/PHASE-0.md) — foundation and AI connection work
 - [`docs/PHASE-1.md`](docs/PHASE-1.md) — courses, assignments, dashboard, calendar
 - [`docs/PHASE-2.md`](docs/PHASE-2.md) — notes, autosave, search, attachments
+- [`docs/PHASE-3.md`](docs/PHASE-3.md) — Office, notebook, code, ZIP, and SVG formats
 - [`docs/DECISIONS.md`](docs/DECISIONS.md) — locked decisions
 - [`docs/API.md`](docs/API.md), [`docs/ARTIFACTS.md`](docs/ARTIFACTS.md), [`docs/AI.md`](docs/AI.md)
 - [`docs/BUILD.md`](docs/BUILD.md) — dev, bundle, and Windows installer

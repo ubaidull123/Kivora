@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 from typing import Any, Literal, Protocol
 
@@ -86,6 +87,76 @@ FORMAT_SPECS: dict[str, FormatSpec] = {
     "json": FormatSpec(
         format="json", label="JSON", extension=".json", mime="application/json", preview="text"
     ),
+    "pptx": FormatSpec(
+        format="pptx",
+        label="PowerPoint",
+        extension=".pptx",
+        mime="application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        preview="none",
+    ),
+    "xlsx": FormatSpec(
+        format="xlsx",
+        label="Excel workbook",
+        extension=".xlsx",
+        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        preview="none",
+    ),
+    "ipynb": FormatSpec(
+        format="ipynb",
+        label="Jupyter notebook",
+        extension=".ipynb",
+        mime="application/x-ipynb+json",
+        preview="text",
+    ),
+    "py": FormatSpec(
+        format="py",
+        label="Python",
+        extension=".py",
+        mime="text/x-python",
+        preview="text",
+    ),
+    "js": FormatSpec(
+        format="js",
+        label="JavaScript",
+        extension=".js",
+        mime="application/javascript",
+        preview="text",
+    ),
+    "ts": FormatSpec(
+        format="ts",
+        label="TypeScript",
+        extension=".ts",
+        mime="application/typescript",
+        preview="text",
+    ),
+    "sql": FormatSpec(
+        format="sql",
+        label="SQL",
+        extension=".sql",
+        mime="application/sql",
+        preview="text",
+    ),
+    "zip": FormatSpec(
+        format="zip",
+        label="ZIP archive",
+        extension=".zip",
+        mime="application/zip",
+        preview="none",
+    ),
+    "mermaid": FormatSpec(
+        format="mermaid",
+        label="Mermaid diagram",
+        extension=".svg",
+        mime="image/svg+xml",
+        preview="image",
+    ),
+    "svg": FormatSpec(
+        format="svg",
+        label="SVG image",
+        extension=".svg",
+        mime="image/svg+xml",
+        preview="image",
+    ),
 }
 
 
@@ -129,6 +200,44 @@ class ArtifactValidationError(ValueError):
         super().__init__(f"{format_name} validation failed: {'; '.join(errors)}")
         self.format_name = format_name
         self.errors = errors
+
+
+def code_sample(format_name: str, title: str, prompt: str) -> str:
+    comment_title = title.replace("\n", " ")
+    comment_prompt = prompt.replace("\n", " ")
+    if format_name == "py":
+        return (
+            f"# {comment_title}\n"
+            f"# {comment_prompt}\n\n"
+            "def main() -> None:\n"
+            f"    print({json.dumps(prompt)})\n\n"
+            'if __name__ == "__main__":\n'
+            "    main()\n"
+        )
+    if format_name == "js":
+        return (
+            f"// {comment_title}\n"
+            f"// {comment_prompt}\n\n"
+            "function main() {\n"
+            f"  console.log({json.dumps(prompt)});\n"
+            "}\n\n"
+            "main();\n"
+        )
+    if format_name == "ts":
+        return (
+            f"// {comment_title}\n"
+            f"// {comment_prompt}\n\n"
+            "function main(): void {\n"
+            f"  console.log({json.dumps(prompt)});\n"
+            "}\n\n"
+            "main();\n"
+        )
+    escaped = prompt.replace("'", "''").replace("\n", " ")
+    return (
+        f"-- {comment_title}\n"
+        f"-- {escaped}\n\n"
+        f"SELECT '{escaped}' AS message;\n"
+    )
 
 
 def sample_plan(title: str, prompt: str, format_name: str) -> Plan:
@@ -175,6 +284,136 @@ def sample_plan(title: str, prompt: str, format_name: str) -> Plan:
                         "items": ["Review the outline", "Add your sources", "Export again"],
                     },
                 ],
+            },
+        )
+
+    if format_name == "pptx":
+        return Plan(
+            format="pptx",
+            title=cleaned_title,
+            slides=[
+                Slide(
+                    title=cleaned_title,
+                    bullets=[request],
+                    notes="Generated locally by Kivora.",
+                ),
+                Slide(
+                    title="What this deck covers",
+                    bullets=[
+                        "A clear opening",
+                        "Three focused sections",
+                        "A next-steps close",
+                    ],
+                ),
+                Slide(
+                    title="Next steps",
+                    bullets=[
+                        "Review the slides",
+                        "Add your course-specific notes",
+                        "Present or submit",
+                    ],
+                ),
+            ],
+            meta={"generated_at": now, "request": request},
+        )
+
+    if format_name == "xlsx":
+        return Plan(
+            format="xlsx",
+            title=cleaned_title,
+            sheets=[
+                Sheet(
+                    name="Overview",
+                    header=["Item", "Detail"],
+                    rows=[
+                        ["Title", cleaned_title],
+                        ["Request", request],
+                        ["Generated", now],
+                    ],
+                ),
+                Sheet(
+                    name="Tasks",
+                    header=["Task", "Status", "Owner"],
+                    rows=[
+                        ["Draft the content", "Done", "You"],
+                        ["Review", "Next", "You"],
+                        ["Submit", "Later", "You"],
+                    ],
+                ),
+            ],
+            meta={"generated_at": now, "request": request},
+        )
+
+    if format_name == "ipynb":
+        return Plan(
+            format="ipynb",
+            title=cleaned_title,
+            cells=[
+                NotebookCell(
+                    cell_type="markdown",
+                    source=f"# {cleaned_title}\n\n{request}",
+                ),
+                NotebookCell(
+                    cell_type="code",
+                    source=(
+                        "# Load your data here\n"
+                        "import pandas as pd\n\n"
+                        "df = pd.DataFrame()\n"
+                        "df.head()"
+                    ),
+                ),
+                NotebookCell(
+                    cell_type="markdown",
+                    source=(
+                        "## Next steps\n\n"
+                        "- Add your dataset\n"
+                        "- Run the cells\n"
+                        "- Summarize the result"
+                    ),
+                ),
+            ],
+            meta={"generated_at": now, "request": request, "nbformat": 4},
+        )
+
+    if format_name in {"py", "js", "ts", "sql"}:
+        return Plan(
+            format=format_name,
+            title=cleaned_title,
+            meta={
+                "code": code_sample(format_name, cleaned_title, request),
+                "prompt": request,
+                "generated_at": now,
+            },
+        )
+
+    if format_name == "zip":
+        readme = (
+            f"# {cleaned_title}\n\n{request}\n\n"
+            f"Generated locally by Kivora on {now}.\n"
+        )
+        return Plan(
+            format="zip",
+            title=cleaned_title,
+            entries=[
+                ZipEntry(path="README.md", content=readme),
+                ZipEntry(path="notes.txt", content=request + "\n"),
+            ],
+            meta={"generated_at": now},
+        )
+
+    if format_name == "mermaid":
+        return Plan(
+            format="mermaid",
+            title=cleaned_title,
+            meta={
+                "source": (
+                    "graph TD\n"
+                    "  A[Assignment] --> B[Break it down]\n"
+                    "  B --> C[Create the file]\n"
+                    "  C --> D[Submit]"
+                ),
+                "svg": "",
+                "generated_at": now,
             },
         )
 
