@@ -1,6 +1,6 @@
 # Phase 4 — AI agents
 
-Status: **complete** (2026-10-21).
+Status: **complete** (2026-10-21, commit `4032990`).
 
 ## What shipped
 
@@ -132,6 +132,12 @@ pnpm build
 Packaged Kivora headless + full E2E suite
 # 12 passed, zero tracebacks in the packaged log
 ```
+
+GitHub Actions run
+[`39491239828`](https://github.com/ubaidull123/Kivora/actions/runs/39491239828)
+is green: Python checks, Web checks, Browser tests, and the Windows installer
+build/smoke test all passed. The Node 20 deprecation annotations are the known
+B-044 maintenance item, not failures.
 
 The real OpenRouter free model (`minimax/minimax-m3.1-flash:free`) was exercised
 manually for all three agents:

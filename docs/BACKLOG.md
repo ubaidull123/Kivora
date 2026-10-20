@@ -12,7 +12,7 @@ with an ID. When an item is resolved, mark it **Done** and add the commit hash.
 | 1 | Courses, assignments, checklist, dashboard, upcoming, calendar | [`PHASE-1.md`](PHASE-1.md) §Decisions and limits |
 | 2 | Notes, autosave, FTS5 search, attachments | [`PHASE-2.md`](PHASE-2.md) §Limits and deferrals |
 | 3 | PPTX, XLSX, `.ipynb`, code, ZIP, Mermaid/SVG | [`PHASE-3.md`](PHASE-3.md) §Limits |
-| 4 | LangChain Summarizer, Breakdown, Creator, quotas, audit runs | [`PHASE-4.md`](PHASE-4.md) §Limits |
+| 4 | LangChain Summarizer, Breakdown, Creator, quotas, audit runs (commit `4032990`) | [`PHASE-4.md`](PHASE-4.md) §Limits |
 
 ## Phase-based work rule
 
@@ -78,15 +78,15 @@ A phase is complete only when:
 
 | ID | Area | Item | Why deferred | Target | Priority | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| B-001 | AI | Wire the Summarizer agent: 3 bullets stored on the note | Phase 4 | Phase 4 | P0 | Done |
-| B-002 | AI | Wire the Breakdown agent: 3–7 checklist items from a brief | Phase 4 | Phase 4 | P0 | Done |
-| B-003 | AI | Wire the Creator agent: prompt + source → structured plan → generator | Phase 4 | Phase 4 | P0 | Done |
-| B-004 | AI | Per-user quotas and daily request/token caps | Phase 4 | Phase 4 | P0 | Done |
-| B-005 | AI | Persist `AgentRun` records (prompt hash, model, tokens, duration, outcome) | Phase 4 | Phase 4 | P0 | Done |
-| B-006 | AI | Redaction tests for prompts and provider errors | Phase 4 | Phase 4 | P0 | Done |
-| B-007 | AI | Prompt-injection tests across note/assignment sources | Phase 4 | Phase 4 | P0 | Done |
-| B-008 | AI | Deterministic fallback when the provider is off, down, or malformed | Phase 4 | Phase 4 | P0 | Done |
-| B-009 | AI | Richer ZIP contents produced by the Creator (multi-file plans) | Phase 4 | Phase 4 | P1 | Done |
+| B-001 | AI | Wire the Summarizer agent: 3 bullets stored on the note | Phase 4 | Phase 4 | P0 | Done — `4032990` |
+| B-002 | AI | Wire the Breakdown agent: 3–7 checklist items from a brief | Phase 4 | Phase 4 | P0 | Done — `4032990` |
+| B-003 | AI | Wire the Creator agent: prompt + source → structured plan → generator | Phase 4 | Phase 4 | P0 | Done — `4032990` |
+| B-004 | AI | Per-user quotas and daily request/token caps | Phase 4 | Phase 4 | P0 | Done — `4032990` |
+| B-005 | AI | Persist `AgentRun` records (prompt hash, model, tokens, duration, outcome) | Phase 4 | Phase 4 | P0 | Done — `4032990` |
+| B-006 | AI | Redaction tests for prompts and provider errors | Phase 4 | Phase 4 | P0 | Done — `4032990` |
+| B-007 | AI | Prompt-injection tests across note/assignment sources | Phase 4 | Phase 4 | P0 | Done — `4032990` |
+| B-008 | AI | Deterministic fallback when the provider is off, down, or malformed | Phase 4 | Phase 4 | P0 | Done — `4032990` |
+| B-009 | AI | Richer ZIP contents produced by the Creator (multi-file plans) | Phase 4 | Phase 4 | P1 | Done — `4032990` |
 | B-010 | AI | Native Anthropic/Gemini adapters (currently OpenAI-compatible only) | Not needed for v1 | Later | P2 | Open |
 
 ### AI follow-ups
