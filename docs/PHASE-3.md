@@ -83,16 +83,12 @@ Browser coverage includes:
   Word/Excel/PowerPoint.
 - Generated code and notebooks are never executed.
 - ZIP contains a deterministic README and notes file for the simple Create
-  flow; the AI Creator in Phase 4 can supply richer entry lists.
+  flow; the Phase 4 AI Creator can supply richer entry lists.
 - The Mermaid renderer is a lazy-loaded browser chunk; the initial app bundle
   remains unchanged.
 
 ## Next: Phase 4
 
-1. LangChain Summarizer: 3-bullet note summary stored on the note.
-2. LangChain Breakdown: 3–7 checklist items from an assignment brief.
-3. LangChain Creator: prompt + optional source → structured `Plan` → the right
-   artifact adapter, with the deterministic planner as fallback.
-4. Per-user quotas, redaction, `AgentRun` records, and AI-off behavior.
-5. Tests for structured output, provider failure, prompt injection, and every
-   artifact path.
+Phase 4 shipped: the LangChain Summarizer, Breakdown, and Creator agents now sit
+on top of this artifact engine, with quotas, redaction, `AgentRun` records, and
+deterministic fallbacks. See [`PHASE-4.md`](PHASE-4.md).

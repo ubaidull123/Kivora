@@ -86,8 +86,8 @@ Kivora/
 │   ├── core/                    # paths, config, DB, logging, secrets
 │   ├── models/                  # SQLAlchemy models
 │   ├── schemas.py               # Pydantic request/response schemas
-│   ├── services/                # artifacts, settings, diagnostics
-│   ├── ai/                      # LangChain provider + redaction
+│   ├── services/                # artifacts, agents, settings, diagnostics
+│   ├── ai/                      # LangChain provider, structured output, redaction
 │   └── artifacts/               # plan types, registry, orchestrator, adapters
 ├── web/                         # React + Vite frontend
 ├── alembic/                     # migrations + FTS5 triggers
@@ -142,7 +142,7 @@ Key rules:
 The full schema is in `src/kivora/models/entities.py`; migrations are in
 `alembic/versions/`.
 
-## 7. API surface (Phase 1)
+## 7. API surface
 
 | Method | Path | Purpose |
 | --- | --- | --- |
@@ -153,6 +153,9 @@ The full schema is in `src/kivora/models/entities.py`; migrations are in
 | DELETE | `/api/config/ai-key` | remove the key |
 | GET | `/api/ai/providers` | provider presets |
 | POST | `/api/ai/test` | LangChain connection test |
+| POST | `/api/agents/summarize` | note → 3-bullet summary stored on the note |
+| POST | `/api/agents/breakdown` | assignment → 3–7 checklist steps |
+| POST | `/api/agents/create` | prompt/source → AI plan → validated artifact |
 | GET/POST | `/api/courses` | list / create courses |
 | GET/PATCH/DELETE | `/api/courses/{id}` | detail / update / soft delete |
 | GET/POST | `/api/assignments` | list / create assignments |
@@ -176,7 +179,7 @@ The full schema is in `src/kivora/models/entities.py`; migrations are in
 | GET | `/api/diagnostics` | sizes and disk space |
 | POST | `/api/diagnostics/open-data-dir` | open the folder in the OS |
 
-Phase 2 adds notes, attachments, and search.
+Phase 2 adds notes, attachments, and search. Phase 4 adds the three agents above.
 
 ## 8. AI
 
@@ -189,8 +192,34 @@ Settings are dynamic:
 - `POST /api/ai/test` calls LangChain `ChatOpenAI` with a short prompt.
 
 Redaction replaces emails, common API-key shapes, and long digit runs before a
-prompt is sent or hashed. AI planning, summarization, and breakdown are Phase 4;
-the provider foundation and connection test are already working.
+prompt is sent or hashed. The connection test and the three Phase 4 agents share
+the same provider settings.
+
+### Agents
+
+- **Summarizer** returns exactly three bullets and stores them on
+  `notes.summary`, bumping `notes.version`.
+- **Breakdown** returns 3–7 steps and appends them to the assignment checklist.
+- **Creator** returns a structured `Plan` for the requested format, then runs
+  the same adapter/validator/write pipeline as the deterministic planner.
+
+`src/kivora/ai/structured.py` first tries LangChain structured output, then a
+JSON-only prompt containing the Pydantic schema. This keeps OpenAI-compatible
+providers that do not implement tool calling usable. The Creator is allowed up to
+8,192 completion tokens for reasoning models; other agents use the configured
+maximum.
+
+Prompts wrap user content in `<note>`, `<assignment>`, `<request>`, and
+`<source>` delimiters and pin a system instruction that the content is data, not
+instructions. Each call records an `AgentRun` with a redacted prompt hash, model,
+tokens, duration, and outcome. Raw prompts are not stored or logged.
+
+Quotas are hardcoded per local workspace: 5 summaries/minute, 3 breakdowns/minute,
+2 Creates/minute and 20 Creates/day, with a shared 100,000-token daily cap.
+Limits return `429` with `Retry-After`. Summarizer/Breakdown provider failures do
+not mutate data; Creator failures use the deterministic planner.
+
+See [`PHASE-4.md`](PHASE-4.md) and [`AI.md`](AI.md) for the full behavior.
 
 ## 9. Security
 
@@ -203,7 +232,9 @@ the provider foundation and connection test are already working.
 - Stored filenames are ULIDs; user titles are metadata only.
 - HTML artifacts are sanitized with Bleach.
 - Secrets live in the OS credential store.
-- AI keys and prompts are never logged.
+- AI keys and raw prompts are never logged; `AgentRun` stores only a hash.
+- Agent prompts treat note/assignment/source content as data, with redaction and
+  structured output as defense in depth.
 
 ## 10. Install and commands
 
@@ -260,8 +291,8 @@ admin rights. User data is kept in `%LOCALAPPDATA%\Kivora`.
 | 1 | Courses, assignments, checklist, home/upcoming/calendar | **Done** |
 | 2 | Notes, autosave, FTS5 search UI, attachments | **Done** |
 | 3 | PPTX, XLSX, `.ipynb`, code, ZIP, Mermaid/SVG | **Done** |
-| 4 | LangChain summarizer, breakdown, creator planning | Next |
-| 5 | Backup/restore, export/import, hardening, a11y | Planned |
+| 4 | LangChain summarizer, breakdown, creator planning, quotas, audit runs | **Done** |
+| 5 | Backup/restore, export/import, hardening, a11y | **Next** |
 | 6 | Windows installer polish, PS1 smoke, release | Planned |
 
 Every deferred item is tracked in [`BACKLOG.md`](BACKLOG.md). A phase is not

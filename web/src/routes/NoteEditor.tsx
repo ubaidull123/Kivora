@@ -6,6 +6,7 @@ import {
   Paperclip,
   Pencil,
   Save,
+  Sparkles,
   Trash2,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -97,6 +98,7 @@ export default function NoteEditorPage() {
       note={note.data}
       courses={courses.data ?? []}
       timezone={config.data?.timezone ?? "UTC"}
+      aiEnabled={Boolean(config.data?.ai.enabled)}
     />
   );
 }
@@ -105,10 +107,12 @@ function NoteEditor({
   note,
   courses,
   timezone,
+  aiEnabled,
 }: {
   note: Note;
   courses: Course[];
   timezone: string;
+  aiEnabled: boolean;
 }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -133,6 +137,7 @@ function NoteEditor({
   const [attachment, setAttachment] = useState<Attachment | null>(
     note.attachment,
   );
+  const [summary, setSummary] = useState(note.summary);
 
   const savingRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -163,6 +168,7 @@ function NoteEditor({
         assignmentId === snapshot.assignmentId;
       setVersion(updated.version);
       setLastSavedAt(updated.last_saved_at);
+      setSummary(updated.summary);
       setConflict(null);
       setErrorMessage("");
       queryClient.setQueryData(["note", note.id], updated);
@@ -318,6 +324,29 @@ function NoteEditor({
       }),
   });
 
+  const summarize = useMutation({
+    mutationFn: () => api.summarizeNote(note.id),
+    onSuccess: (result) => {
+      setSummary(result.summary);
+      setVersion(result.note_version);
+      setLastSavedAt(new Date().toISOString());
+      queryClient.setQueryData<Note>(["note", note.id], (current) =>
+        current
+          ? {
+              ...current,
+              summary: result.summary,
+              version: result.note_version,
+            }
+          : current,
+      );
+      toast.success("Summary added");
+    },
+    onError: (error: Error) =>
+      toast.error("Could not summarize the note", {
+        description: error.message,
+      }),
+  });
+
   const reloadSaved = useMutation({
     mutationFn: () => api.note(note.id),
     onSuccess: (fresh) => {
@@ -327,6 +356,7 @@ function NoteEditor({
       setCourseId(fresh.course_id ?? "");
       setAssignmentId(fresh.assignment_id ?? "");
       setAttachment(fresh.attachment);
+      setSummary(fresh.summary);
       setLastSavedAt(fresh.last_saved_at);
       setDirty(false);
       setStatus("saved");
@@ -430,6 +460,30 @@ function NoteEditor({
             {status === "saving" ? <Spinner /> : <Save className="h-4 w-4" />}
             Save
           </Button>
+          {aiEnabled ? (
+            <Button
+              variant="secondary"
+              onClick={() => summarize.mutate()}
+              disabled={
+                summarize.isPending ||
+                status === "saving" ||
+                dirty ||
+                !body.trim()
+              }
+              title={
+                dirty
+                  ? "Wait for autosave before summarizing."
+                  : "Turn this note into three bullets"
+              }
+            >
+              {summarize.isPending ? (
+                <Spinner />
+              ) : (
+                <Sparkles className="h-4 w-4" />
+              )}
+              Summarize
+            </Button>
+          ) : null}
           <Button
             variant="ghost"
             onClick={() => {
@@ -589,6 +643,30 @@ function NoteEditor({
           </>
         )}
       </Card>
+
+      {summary ? (
+        <Card>
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-accent" />
+              <CardTitle>AI summary</CardTitle>
+            </div>
+            <CardDescription>
+              Three bullets saved with this note. Summarize again after a major
+              rewrite.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <MarkdownView>{summary}</MarkdownView>
+          </CardContent>
+        </Card>
+      ) : aiEnabled ? (
+        <p className="flex items-center gap-1.5 text-xs text-ink-3">
+          <Sparkles className="h-3.5 w-3.5" />
+          Summarize turns this note into three bullets. The note is sent only
+          when you click.
+        </p>
+      ) : null}
 
       <p className="text-xs text-ink-3">
         Changes save automatically after 800 ms. Press ⌘S / Ctrl+S to save now.

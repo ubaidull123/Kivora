@@ -315,6 +315,7 @@ class NoteOut(BaseModel):
     assignment_id: str | None
     assignment_title: str | None
     attachment: AttachmentOut | None
+    summary: str | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -345,3 +346,38 @@ class SearchResult(BaseModel):
 
 class SearchResponse(BaseModel):
     results: list[SearchResult]
+
+
+class SummarizeRequest(BaseModel):
+    note_id: str
+
+
+class SummarizeResponse(BaseModel):
+    agent_run_id: str
+    summary: str
+    note_version: int
+
+
+class BreakdownRequest(BaseModel):
+    assignment_id: str
+
+
+class BreakdownResponse(BaseModel):
+    agent_run_id: str
+    sub_tasks: list[ChecklistItemOut]
+    checklist: list[ChecklistItemOut]
+
+
+class AgentCreateRequest(BaseModel):
+    request: str = Field(min_length=1, max_length=20_000)
+    format: str
+    title: str | None = Field(default=None, max_length=200)
+    note_id: str | None = None
+    assignment_id: str | None = None
+
+
+class AgentCreateResponse(BaseModel):
+    agent_run_id: str
+    artifact: ArtifactOut
+    ai_used: bool
+    notice: str | None = None

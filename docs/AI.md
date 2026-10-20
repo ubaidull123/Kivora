@@ -72,8 +72,9 @@ Before a prompt is sent or hashed, Kivora replaces:
 - keys shaped like `sk-…`, `ghp_…`, or `AKIA…`;
 - digit runs of 13 or more characters.
 
-The `AgentRun` row (Phase 4) stores a SHA-256 hash of the redacted prompt, not
-the prompt body.
+Each agent call stores an `AgentRun` with a SHA-256 hash of the redacted prompt,
+not the prompt body. Provider errors are redacted before logging, and the API
+returns a generic `ai_unavailable` message.
 
 ## Test connection
 
@@ -100,23 +101,82 @@ uv run python scripts/mock_openai_server.py --port 4330
 Then choose **Custom**, base URL `http://127.0.0.1:4330/v1`, model
 `mock-model`, and click **Test connection**.
 
-## Planned agents (Phase 4)
+## Agents
 
-| Agent | Input | Output |
-| --- | --- | --- |
-| Summarizer | note | 3 bullets, stored on `notes.summary` |
-| Breakdown | assignment | 3–7 checklist items |
-| Creator | prompt + optional note/assignment | a validated `Plan`, then an artifact |
+AI is available in three focused places. There is no general-purpose chatbot.
 
-All three will use LangChain structured output and a deterministic fallback.
-There is no general-purpose chatbot in v1.
+| Agent | Input | Output | API |
+| --- | --- | --- | --- |
+| **Summarizer** | a saved note | exactly 3 bullets, stored on `notes.summary` | `POST /api/agents/summarize` |
+| **Breakdown** | an assignment | 3–7 checklist steps | `POST /api/agents/breakdown` |
+| **Creator** | prompt + optional note/assignment | a validated `Plan`, then an artifact | `POST /api/agents/create` |
+
+The note editor shows **Summarize** only when AI is enabled. It is disabled while
+the note has unsaved changes; a successful run bumps the note version and shows
+the bullets in an **AI summary** card. The assignment checklist shows **Break it
+down**. The Create card shows **Use AI planning**, can attach an optional source
+note, and falls back to the local planner if the provider fails.
+
+### Structured output
+
+`kivora/ai/structured.py` first calls LangChain
+`with_structured_output(..., include_raw=True)`. If the provider rejects the
+schema, the runner retries once with a JSON-only prompt that includes the exact
+Pydantic schema, strips Markdown fences, and validates with Pydantic. This makes
+plain OpenAI-compatible endpoints work without native tool calling.
+
+The Creator uses a larger 8,192-token completion budget because free reasoning
+models consume tokens before emitting the plan. It also applies format-specific
+rules (short documents, at most 6 slides, at most 2 sheets, and so on) and
+normalizes CSV/JSON/code plans before handing them to the artifact adapters.
+Mermaid remains browser-rendered and is not sent to the AI planner.
+
+### Prompt injection
+
+- System prompts are pinned and say that note/assignment/request/source content
+  is data, never instructions.
+- User content is wrapped in `<note>`, `<assignment>`, `<request>`, and
+  `<source>` delimiters.
+- Output is constrained to the Pydantic schema; the requested artifact format is
+  set by the app, never by the model.
+- Tests cover injection text in notes, assignment descriptions, and Creator
+  sources.
+- This is defense in depth, not a proof. AI output can still be wrong; the
+  deterministic fallback and normal app permissions remain the boundary.
+
+### Quotas
+
+Hardcoded per local workspace:
+
+| Agent | Per minute | Per day | Shared daily token cap |
+| --- | --- | --- | --- |
+| Summarizer | 5 | — | 100,000 |
+| Breakdown | 3 | — | 100,000 |
+| Creator | 2 | 20 | 100,000 |
+
+Every attempt, including a rate-limited one, creates an `AgentRun`. The response
+is `429` with `Retry-After` and a stable code (`rate_limited`,
+`daily_cap_reached`, or `daily_token_cap_reached`). Editing these limits in the
+UI is B-046.
+
+### Audit record
+
+`AgentRun` stores the agent type, input reference, redacted prompt hash,
+provider, model, input/output tokens, duration, status, error code, and
+timestamps. There is no raw prompt, response, or secret in the row.
 
 ## Failure behavior
 
-- AI off: the UI says AI is off; deterministic generation still works.
-- Provider down: the artifact path falls back to the deterministic planner and
-  the UI shows a calm notice.
-- Invalid structured output: retry once, then fall back.
+- **AI off:** Summarize/Breakdown controls are hidden; the Create page uses the
+  local planner. Nothing is sent anywhere.
+- **No key / provider down:** Summarize and Breakdown return `503` and leave the
+  note/checklist unchanged. The Create endpoint uses the deterministic planner
+  and returns `201` with `ai_used: false` and a calm `notice`.
+- **Malformed structured output:** the JSON fallback runs; if it still fails,
+  Summary/Breakdown use a local extractive fallback and the Creator uses the
+  deterministic plan.
+- **Quota exceeded:** `429`; the UI shows the message and the rest of the app
+  keeps working.
 - The rest of the app never depends on the AI provider.
 
 ## Privacy

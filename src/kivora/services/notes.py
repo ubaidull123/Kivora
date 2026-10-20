@@ -109,6 +109,7 @@ class NoteService:
             assignment_id=note.assignment_id,
             assignment_title=note.assignment.title if note.assignment else None,
             attachment=self._attachment_out(note.attachment),
+            summary=note.summary,
             created_at=note.created_at,
             updated_at=note.updated_at,
         )

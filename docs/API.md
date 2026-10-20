@@ -128,6 +128,115 @@ Invalid values return `422` with `detail.code = "invalid_config"`. An unexpected
 server error returns JSON with `detail.code = "internal_error"`, never a plain
 `500 Internal Server Error`.
 
+## Agents
+
+All agent endpoints require AI to be enabled and a usable provider. AI errors use
+the same `detail.code` shape:
+
+| Code | HTTP | Meaning |
+| --- | --- | --- |
+| `ai_disabled` | 403 | Enable AI in Settings first |
+| `ai_unavailable` | 503 | Provider/key/network failure; data was not changed |
+| `rate_limited` | 429 | Per-minute quota exceeded |
+| `daily_cap_reached` | 429 | Creator's 20/day allowance is used |
+| `daily_token_cap_reached` | 429 | Shared 100,000-token daily cap is used |
+| `invalid_agent_request` | 422 | Unsupported format or invalid target |
+| `agent_target_not_found` | 404 | Note/assignment does not exist |
+
+Quota responses include `Retry-After` in seconds.
+
+### Summarize a note
+
+`POST /api/agents/summarize`
+
+```json
+{ "note_id": "01M5..." }
+```
+
+Response `200`:
+
+```json
+{
+  "agent_run_id": "01M5...",
+  "summary": "- First point\n- Second point\n- Third point",
+  "note_version": 3
+}
+```
+
+The summary is stored on the note and the version is bumped once. A later
+`PATCH /api/notes/{id}` must use the returned version. Provider failure returns
+`503` and leaves the note unchanged.
+
+### Break down an assignment
+
+`POST /api/agents/breakdown`
+
+```json
+{ "assignment_id": "01M5..." }
+```
+
+Response `200`:
+
+```json
+{
+  "agent_run_id": "01M5...",
+  "sub_tasks": [
+    { "id": "01M5...", "text": "Review the brief", "done": false, "position": 1 }
+  ],
+  "checklist": [
+    { "id": "01M5...", "text": "Review the brief", "done": false, "position": 1 }
+  ]
+}
+```
+
+`sub_tasks` is the newly appended set; `checklist` is the full checklist after
+the insert. Existing items keep their positions. Provider failure returns `503`
+and leaves the checklist unchanged.
+
+### Create a file with AI
+
+`POST /api/agents/create`
+
+```json
+{
+  "request": "Make a one-page revision plan for my biology exam.",
+  "format": "docx",
+  "title": "Biology revision plan",
+  "note_id": null,
+  "assignment_id": null
+}
+```
+
+`title` is optional and takes precedence over the model's proposed title.
+`note_id` and `assignment_id` are optional sources. The request may be up to
+20,000 characters; the agent truncates source text to a safe prompt size.
+
+Response `201`:
+
+```json
+{
+  "agent_run_id": "01M5...",
+  "ai_used": true,
+  "notice": null,
+  "artifact": {
+    "id": "01M5...",
+    "title": "Biology revision plan",
+    "format": "docx",
+    "mime": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "size_bytes": 37420,
+    "status": "ready",
+    "created_at": "2026-10-21T00:00:00Z",
+    "download_url": "/api/artifacts/01M5.../download",
+    "validation": { "ok": true, "details": {}, "errors": [] }
+  }
+}
+```
+
+If the provider is down or the plan is empty/invalid, the endpoint still returns
+`201` with `ai_used: false`, a `notice`, and an artifact from the deterministic
+planner. `format` is always the format the client requested; the model cannot
+change it. `mermaid` is rejected with `422` because it is rendered in the browser.
+
 ## Artifacts
 
 `GET /api/artifacts/formats`
@@ -175,7 +284,8 @@ diagram locally and sends the SVG:
 ```
 
 The API never runs Chromium. If the Mermaid SVG is missing, it returns `422`.
-In Phase 4 the creator agent will produce plans automatically.
+The AI Creator produces plans automatically through `POST /api/agents/create`;
+the deterministic planner remains the fallback.
 
 Response `201`:
 
@@ -335,7 +445,7 @@ summaries:
 ```
 
 `GET /api/notes/{id}` returns the full note, including `version`, `body_bytes`,
-`last_saved_at`, and `attachment`.
+`last_saved_at`, `attachment`, and `summary` (the latest AI summary, or `null`).
 
 `PATCH /api/notes/{id}` is the autosave endpoint:
 

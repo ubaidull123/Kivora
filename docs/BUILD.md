@@ -92,6 +92,13 @@ In Settings choose **Custom**, open **Advanced** values and use:
 Click **Test connection**. This exercises the same FastAPI → LangChain →
 OpenAI-compatible HTTP path as a real provider, without network access or a key.
 
+The Phase 4 agent tests use fake structured outputs, and the browser E2E suite
+mocks `/api/config` and the agent endpoints. CI therefore needs no provider key.
+For a manual real-provider check, connect a provider in Settings, open a note and
+click **Summarize**, open an assignment and click **Break it down**, or use
+**Use AI planning** on the Create card. Keep prompts small and use a free model
+while testing.
+
 ## Build the desktop bundle
 
 ```bash
@@ -156,4 +163,4 @@ code-signing certificate later.
 **PDF has missing glyphs**
 
 Phase 0 uses Helvetica. Non-Latin content needs a bundled Unicode font; this is
-planned for Phase 3.
+deferred to Phase 5 (B-021).

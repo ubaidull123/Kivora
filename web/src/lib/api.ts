@@ -99,6 +99,8 @@ export interface CreateArtifactPayload {
   prompt?: string;
   blocks?: unknown[];
   options?: Record<string, unknown>;
+  source_note_id?: string | null;
+  source_assignment_id?: string | null;
 }
 
 export interface Diagnostics {
@@ -264,6 +266,7 @@ export interface Note {
   assignment_id: string | null;
   assignment_title: string | null;
   attachment: Attachment | null;
+  summary: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -305,6 +308,33 @@ export interface SearchResult {
 
 export interface SearchResponse {
   results: SearchResult[];
+}
+
+export interface SummarizeResponse {
+  agent_run_id: string;
+  summary: string;
+  note_version: number;
+}
+
+export interface BreakdownResponse {
+  agent_run_id: string;
+  sub_tasks: ChecklistItem[];
+  checklist: ChecklistItem[];
+}
+
+export interface AgentCreatePayload {
+  request: string;
+  format: string;
+  title?: string;
+  note_id?: string;
+  assignment_id?: string;
+}
+
+export interface AgentCreateResponse {
+  agent_run_id: string;
+  artifact: Artifact;
+  ai_used: boolean;
+  notice: string | null;
 }
 
 export class ApiError extends Error {
@@ -485,6 +515,21 @@ export const api = {
   artifacts: () => request<Artifact[]>("/api/artifacts"),
   createArtifact: (payload: CreateArtifactPayload) =>
     request<Artifact>("/api/artifacts", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  summarizeNote: (noteId: string) =>
+    request<SummarizeResponse>("/api/agents/summarize", {
+      method: "POST",
+      body: JSON.stringify({ note_id: noteId }),
+    }),
+  breakdownAssignment: (assignmentId: string) =>
+    request<BreakdownResponse>("/api/agents/breakdown", {
+      method: "POST",
+      body: JSON.stringify({ assignment_id: assignmentId }),
+    }),
+  agentCreate: (payload: AgentCreatePayload) =>
+    request<AgentCreateResponse>("/api/agents/create", {
       method: "POST",
       body: JSON.stringify(payload),
     }),

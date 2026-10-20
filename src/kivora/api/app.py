@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 
 from kivora import __version__
 from kivora.api.routes import (
+    agents,
     artifacts,
     assignments,
     attachments,
@@ -83,6 +84,7 @@ def create_app(context: AppContext) -> FastAPI:
     app.include_router(notes.router, prefix="/api", tags=["notes"])
     app.include_router(attachments.router, prefix="/api", tags=["attachments"])
     app.include_router(search.router, prefix="/api", tags=["search"])
+    app.include_router(agents.router, prefix="/api", tags=["agents"])
     app.include_router(artifacts.router, prefix="/api", tags=["artifacts"])
     app.include_router(diagnostics.router, prefix="/api", tags=["diagnostics"])
 

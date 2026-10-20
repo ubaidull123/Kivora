@@ -7,9 +7,13 @@ from kivora.artifacts.types import (
     ArtifactValidationError,
     Block,
     FormatSpec,
+    NotebookCell,
     Plan,
+    Sheet,
+    Slide,
     UnsupportedFormatError,
     ValidationResult,
+    ZipEntry,
     sample_plan,
 )
 
@@ -20,9 +24,13 @@ __all__ = [
     "ArtifactValidationError",
     "Block",
     "FormatSpec",
+    "NotebookCell",
     "Plan",
+    "Sheet",
+    "Slide",
     "UnsupportedFormatError",
     "ValidationResult",
+    "ZipEntry",
     "default_registry",
     "sample_plan",
 ]

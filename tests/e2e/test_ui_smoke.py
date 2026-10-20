@@ -15,6 +15,32 @@ pytestmark = pytest.mark.skipif(
 
 def test_home_creates_a_real_file(page: Page) -> None:
     base_url = os.environ["KIVORA_E2E_URL"]
+    config = {
+        "profile_name": "Test",
+        "timezone": "UTC",
+        "theme": "system",
+        "locale": "en-US",
+        "ai": {
+            "enabled": False,
+            "provider": "openai",
+            "base_url": "https://api.openai.com/v1",
+            "model": "gpt-4.1-mini",
+            "temperature": 0.2,
+            "max_tokens": 2048,
+            "has_api_key": False,
+            "key_hint": None,
+        },
+        "keyring_available": True,
+        "data_dir": "/tmp/kivora-test",
+    }
+    page.route(
+        "**/api/config",
+        lambda route: route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=json.dumps(config),
+        ),
+    )
     page.goto(base_url)
 
     expect(

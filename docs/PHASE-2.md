@@ -97,7 +97,7 @@ Browser coverage includes:
   `Content-Disposition` rules are in place.
 - One file per note. Multiple files are P1.
 - No inline text-file preview; text attachments download.
-- Note summaries, tags, and AI summarization remain Phase 4.
+- AI summarization shipped in Phase 4; tags and other note metadata remain later backlog work.
 
 ## Next: Phase 3
 

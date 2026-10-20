@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   FilePlus2,
   ListChecks,
+  Sparkles,
   Wand2,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -21,9 +22,14 @@ import {
   CardHeader,
   CardTitle,
 } from "../components/ui/Card";
-import { Field, Input, Textarea } from "../components/ui/Input";
+import { Field, Input, Select, Textarea } from "../components/ui/Input";
 import { Spinner } from "../components/ui/Spinner";
-import { api, inlineDownloadUrl, type Artifact } from "../lib/api";
+import {
+  ApiError,
+  api,
+  inlineDownloadUrl,
+  type Artifact,
+} from "../lib/api";
 import { renderMermaid } from "../lib/mermaid";
 import { dayLabel, formatNoteDate } from "../lib/time";
 import { cn, formatBytes, formatRelative } from "../lib/utils";
@@ -126,19 +132,29 @@ export default function Home() {
     "graph TD\n  A[Assignment] --> B[Break it down]\n  B --> C[Create the file]\n  C --> D[Submit]",
   );
   const [lastArtifact, setLastArtifact] = useState<Artifact | null>(null);
+  const [useAi, setUseAi] = useState(true);
+  const [sourceNoteId, setSourceNoteId] = useState("");
 
   const config = useQuery({ queryKey: ["config"], queryFn: api.config });
   const formats = useQuery({ queryKey: ["formats"], queryFn: api.formats });
   const artifacts = useQuery({ queryKey: ["artifacts"], queryFn: api.artifacts });
   const dashboard = useQuery({ queryKey: ["dashboard"], queryFn: api.dashboard });
+  const notes = useQuery({
+    queryKey: ["notes", { limit: 100 }],
+    queryFn: () => api.notes({ limit: 100 }),
+  });
 
   const activeFormat =
     formats.data?.some((item) => item.format === format)
       ? format
       : (formats.data?.[0]?.format ?? format);
+  const aiEnabled = Boolean(config.data?.ai.enabled);
 
   const create = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (): Promise<{
+      artifact: Artifact;
+      notice: string | null;
+    }> => {
       let options: Record<string, unknown> | undefined;
       if (activeFormat === "mermaid") {
         if (!mermaidSource.trim()) {
@@ -153,19 +169,52 @@ export default function Home() {
           );
         }
       }
-      return api.createArtifact({
+
+      const payload = {
         title: title.trim() || "Kivora sample",
         format: activeFormat,
         prompt: prompt.trim(),
         options,
-      });
+        source_note_id: sourceNoteId || null,
+      };
+
+      if (activeFormat !== "mermaid" && aiEnabled && useAi) {
+        if (!prompt.trim()) {
+          throw new Error("Describe what the file should contain.");
+        }
+        try {
+          const result = await api.agentCreate({
+            request: prompt.trim(),
+            format: activeFormat,
+            title: title.trim() || undefined,
+            note_id: sourceNoteId || undefined,
+          });
+          return { artifact: result.artifact, notice: result.notice };
+        } catch (error) {
+          if (error instanceof ApiError && error.status === 429) {
+            throw error;
+          }
+        }
+        return {
+          artifact: await api.createArtifact(payload),
+          notice: "AI was unavailable — used the simple local planner.",
+        };
+      }
+
+      return {
+        artifact: await api.createArtifact(payload),
+        notice: null,
+      };
     },
-    onSuccess: (artifact) => {
+    onSuccess: ({ artifact, notice }) => {
       setLastArtifact(artifact);
       void queryClient.invalidateQueries({ queryKey: ["artifacts"] });
       toast.success("File created", {
         description: `${artifact.title} · ${formatBytes(artifact.size_bytes)}`,
       });
+      if (notice) {
+        toast.info(notice);
+      }
     },
     onError: (error: Error) => {
       toast.error("Could not create the file", { description: error.message });
@@ -333,8 +382,9 @@ export default function Home() {
               <CardTitle>Create a real file</CardTitle>
             </div>
             <CardDescription>
-              Describe what you need. Kivora generates the file locally and
-              validates it before saving.
+              Describe what you need. With AI enabled, your provider plans it;
+              otherwise the local planner builds a starter. Every file is
+              validated before saving.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -346,6 +396,27 @@ export default function Home() {
                 maxLength={200}
                 placeholder="Kivora sample"
               />
+            </Field>
+
+            <Field
+              label="Source note (optional)"
+              htmlFor="artifact-source-note"
+              hint="Use a saved note as context. It is read only when you create the file."
+            >
+              <Select
+                id="artifact-source-note"
+                value={sourceNoteId}
+                onChange={(event) => setSourceNoteId(event.target.value)}
+              >
+                <option value="">No source note</option>
+                {notes.data?.map((note) => (
+                  <option key={note.id} value={note.id}>
+                    {note.course_name
+                      ? `${note.course_name} · ${note.title}`
+                      : note.title}
+                  </option>
+                ))}
+              </Select>
             </Field>
 
             {activeFormat === "mermaid" ? (
@@ -367,7 +438,7 @@ export default function Home() {
               <Field
                 label="What should it contain?"
                 htmlFor="artifact-prompt"
-                hint="The local deterministic planner builds a starter file. AI planning arrives in Phase 4."
+                hint="The local planner builds a starter. Enable AI in Settings to plan the contents with your provider. Nothing is sent until you create."
               >
                 <Textarea
                   id="artifact-prompt"
@@ -401,6 +472,35 @@ export default function Home() {
               </div>
             </div>
 
+            {activeFormat !== "mermaid" ? (
+              aiEnabled ? (
+                <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-border bg-surface-2 px-3 py-2.5 text-xs text-ink-2">
+                  <input
+                    type="checkbox"
+                    checked={useAi}
+                    onChange={(event) => setUseAi(event.target.checked)}
+                    className="mt-0.5 h-4 w-4 accent-[var(--k-accent)]"
+                  />
+                  <span>
+                    <span className="flex items-center gap-1 font-medium text-ink-1">
+                      <Sparkles className="h-3.5 w-3.5 text-accent" />
+                      Use AI planning
+                    </span>
+                    <span className="mt-0.5 block text-ink-3">
+                      Sent to {config.data?.ai.model || "your provider"} only
+                      when you create. If it fails, Kivora uses the local
+                      planner.
+                    </span>
+                  </span>
+                </label>
+              ) : (
+                <p className="text-xs text-ink-3">
+                  AI is off. The local planner builds the file. Enable AI in
+                  Settings for a tailored plan.
+                </p>
+              )
+            ) : null}
+
             <div className="flex flex-wrap items-center gap-3">
               <Button
                 onClick={() => create.mutate()}
@@ -432,16 +532,16 @@ export default function Home() {
           <Card>
             <CardHeader>
               <CardTitle>What works now</CardTitle>
-              <CardDescription>The Phase 3 foundation.</CardDescription>
+              <CardDescription>The Phase 4 foundation.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3 text-sm text-ink-2">
               {[
                 "Courses, assignments, notes, checklists, and a weekly view",
-                "Autosave, FTS5 search, and one attachment per note",
+                "AI summaries, assignment breakdowns, and artifact planning",
+                "Every AI feature falls back to a local deterministic path",
                 "Real Office, PDF, notebook, code, ZIP, and SVG files",
                 "Mermaid diagrams rendered locally before saving",
-                "Dynamic AI provider settings with encrypted key storage",
-                "The same UI in the desktop window and your browser",
+                "Quotas and an audit trail for every agent run",
               ].map((item) => (
                 <div key={item} className="flex items-start gap-2">
                   <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" />

@@ -5,6 +5,7 @@ import {
   ListChecks,
   Pencil,
   Plus,
+  Sparkles,
   StickyNote,
   Trash2,
 } from "lucide-react";
@@ -156,6 +157,20 @@ export default function AssignmentDetail() {
       }),
   });
 
+  const breakdown = useMutation({
+    mutationFn: () => api.breakdownAssignment(id ?? ""),
+    onSuccess: (result) => {
+      invalidate();
+      toast.success("Checklist created", {
+        description: `${result.sub_tasks.length} steps added.`,
+      });
+    },
+    onError: (error: Error) =>
+      toast.error("Could not break down the assignment", {
+        description: error.message,
+      }),
+  });
+
   function submitItem(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!newItem.trim()) return;
@@ -188,6 +203,7 @@ export default function AssignmentDetail() {
 
   const data = assignment.data;
   const timezone = config.data?.timezone ?? data.timezone;
+  const aiEnabled = Boolean(config.data?.ai.enabled);
   const doneCount = data.checklist.filter((item) => item.done).length;
   const total = data.checklist.length;
 
@@ -304,12 +320,34 @@ export default function AssignmentDetail() {
 
         <Card>
           <CardHeader>
-            <div className="flex items-center gap-2">
-              <ListChecks className="h-4 w-4 text-accent" />
-              <CardTitle>Checklist</CardTitle>
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <ListChecks className="h-4 w-4 text-accent" />
+                <CardTitle>Checklist</CardTitle>
+              </div>
+              {aiEnabled ? (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => breakdown.mutate()}
+                  disabled={breakdown.isPending}
+                  title="Use AI to suggest 3–7 steps"
+                >
+                  {breakdown.isPending ? (
+                    <Spinner />
+                  ) : (
+                    <Sparkles className="h-3.5 w-3.5" />
+                  )}
+                  Break it down
+                </Button>
+              ) : null}
             </div>
             <CardDescription>
-              {total ? `${doneCount} of ${total} done` : "Break the work into small steps."}
+              {total
+                ? `${doneCount} of ${total} done`
+                : aiEnabled
+                  ? "Add the first step below, or let AI suggest a plan."
+                  : "Break the work into small steps."}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">

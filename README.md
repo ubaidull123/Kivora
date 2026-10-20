@@ -9,11 +9,19 @@ one app-data folder, backed by SQLite.
 
 ## Status
 
-**Phase 3 is complete.** Courses, assignments, checklists, notes with autosave,
+**Phase 4 is complete.** Courses, assignments, checklists, notes with autosave,
 FTS5 search, attachments, the home dashboard, Upcoming, and Calendar are working
 alongside the full artifact set: DOCX, PDF, PPTX, XLSX, CSV, JSON, Jupyter
-notebooks, Python/JS/TS/SQL, ZIP, Mermaid SVG, and static SVG. Everything runs
-locally; the pywebview desktop shell and the CLI install are ready.
+notebooks, Python/JS/TS/SQL, ZIP, Mermaid SVG, and static SVG.
+
+AI is optional and off by default. When the user connects an OpenAI-compatible
+provider, Kivora can summarize a note into three bullets, break an assignment
+into checklist steps, and plan a file before the existing artifact engine
+validates and saves it. Every AI path has a deterministic fallback; quotas,
+redacted prompt hashes, and `AgentRun` audit records are built in.
+
+Everything runs locally; the pywebview desktop shell and the CLI install are
+ready.
 
 See:
 
@@ -22,6 +30,7 @@ See:
 - [`docs/PHASE-1.md`](docs/PHASE-1.md) — courses, assignments, dashboard, calendar
 - [`docs/PHASE-2.md`](docs/PHASE-2.md) — notes, autosave, search, attachments
 - [`docs/PHASE-3.md`](docs/PHASE-3.md) — Office, notebook, code, ZIP, and SVG formats
+- [`docs/PHASE-4.md`](docs/PHASE-4.md) — AI summaries, breakdowns, Creator, quotas, and audit runs
 - [`docs/BACKLOG.md`](docs/BACKLOG.md) — every deferred item, the phase-based work rule, and debugging/upgrade ownership
 - [`docs/DECISIONS.md`](docs/DECISIONS.md) — locked decisions
 - [`docs/API.md`](docs/API.md), [`docs/ARTIFACTS.md`](docs/ARTIFACTS.md), [`docs/AI.md`](docs/AI.md)

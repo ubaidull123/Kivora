@@ -12,6 +12,7 @@ with an ID. When an item is resolved, mark it **Done** and add the commit hash.
 | 1 | Courses, assignments, checklist, dashboard, upcoming, calendar | [`PHASE-1.md`](PHASE-1.md) §Decisions and limits |
 | 2 | Notes, autosave, FTS5 search, attachments | [`PHASE-2.md`](PHASE-2.md) §Limits and deferrals |
 | 3 | PPTX, XLSX, `.ipynb`, code, ZIP, Mermaid/SVG | [`PHASE-3.md`](PHASE-3.md) §Limits |
+| 4 | LangChain Summarizer, Breakdown, Creator, quotas, audit runs | [`PHASE-4.md`](PHASE-4.md) §Limits |
 
 ## Phase-based work rule
 
@@ -26,8 +27,8 @@ implemented as an ad-hoc change with no phase and no backlog entry.
 | 1 | Done | B-036–B-039 source | Courses, assignments, checklist, dashboard, upcoming, calendar |
 | 2 | Done | B-028–B-035 source | Notes, autosave, search, attachments |
 | 3 | Done | B-021–B-027 source | Office, notebook, code, ZIP, SVG, Mermaid |
-| 4 | Next | B-001–B-010 | LangChain agents, quotas, audit runs, redaction |
-| 5 | Planned | B-011–B-020, B-036–B-039 | Export/import, backup/restore, hardening, a11y, academic polish |
+| 4 | Done | B-001–B-010 | LangChain agents, quotas, audit runs, redaction |
+| 5 | Next | B-011–B-020, B-036–B-039, B-046, B-051 | Export/import, backup/restore, hardening, a11y, academic polish |
 | 6 | Planned | B-040–B-045 | Windows QA, signing, installer, release runbook |
 
 ### Debugging on a completed phase
@@ -71,22 +72,33 @@ A phase is complete only when:
 5. Priorities: **P0** = required for the next release, **P1** = next minor,
    **P2** = later polish, **P3** = maintenance.
 
-## Open work
+## Work by phase
 
-### Phase 4 — AI layer (next)
+### Phase 4 — AI layer (complete)
 
 | ID | Area | Item | Why deferred | Target | Priority | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| B-001 | AI | Wire the Summarizer agent: 3 bullets stored on the note | Phase 4 | Phase 4 | P0 | Open |
-| B-002 | AI | Wire the Breakdown agent: 3–7 checklist items from a brief | Phase 4 | Phase 4 | P0 | Open |
-| B-003 | AI | Wire the Creator agent: prompt + source → structured plan → generator | Phase 4 | Phase 4 | P0 | Open |
-| B-004 | AI | Per-user quotas and daily request/token caps | Phase 4 | Phase 4 | P0 | Open |
-| B-005 | AI | Persist `AgentRun` records (prompt hash, model, tokens, duration, outcome) | Phase 4 | Phase 4 | P0 | Open |
-| B-006 | AI | Redaction tests for prompts and provider errors | Phase 4 | Phase 4 | P0 | Open |
-| B-007 | AI | Prompt-injection tests across note/assignment sources | Phase 4 | Phase 4 | P0 | Open |
-| B-008 | AI | Deterministic fallback when the provider is off, down, or malformed | Phase 4 | Phase 4 | P0 | Open |
-| B-009 | AI | Richer ZIP contents produced by the Creator (multi-file plans) | Phase 4 | Phase 4 | P1 | Open |
+| B-001 | AI | Wire the Summarizer agent: 3 bullets stored on the note | Phase 4 | Phase 4 | P0 | Done |
+| B-002 | AI | Wire the Breakdown agent: 3–7 checklist items from a brief | Phase 4 | Phase 4 | P0 | Done |
+| B-003 | AI | Wire the Creator agent: prompt + source → structured plan → generator | Phase 4 | Phase 4 | P0 | Done |
+| B-004 | AI | Per-user quotas and daily request/token caps | Phase 4 | Phase 4 | P0 | Done |
+| B-005 | AI | Persist `AgentRun` records (prompt hash, model, tokens, duration, outcome) | Phase 4 | Phase 4 | P0 | Done |
+| B-006 | AI | Redaction tests for prompts and provider errors | Phase 4 | Phase 4 | P0 | Done |
+| B-007 | AI | Prompt-injection tests across note/assignment sources | Phase 4 | Phase 4 | P0 | Done |
+| B-008 | AI | Deterministic fallback when the provider is off, down, or malformed | Phase 4 | Phase 4 | P0 | Done |
+| B-009 | AI | Richer ZIP contents produced by the Creator (multi-file plans) | Phase 4 | Phase 4 | P1 | Done |
 | B-010 | AI | Native Anthropic/Gemini adapters (currently OpenAI-compatible only) | Not needed for v1 | Later | P2 | Open |
+
+### AI follow-ups
+
+| ID | Area | Item | Why deferred | Target | Priority | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| B-046 | AI | Editable quota settings (per-minute, daily request, daily token cap) | Phase 4 uses safe hardcoded defaults | Phase 5 | P1 | Open |
+| B-047 | AI | Summary history and a stale-summary marker after note edits | The current summary is a single saved field | Later | P2 | Open |
+| B-048 | AI | Background queue for long Creator/provider calls | Inline calls are acceptable for local files | Later | P2 | Open |
+| B-049 | AI | AI-generated Mermaid source rendered locally | The browser renderer remains the safest path | Later | P2 | Open |
+| B-050 | AI | De-duplicate checklist steps when Breakdown is run repeatedly | Appending is predictable for v1 | Later | P2 | Open |
+| B-051 | AI | Adversarial prompt-injection evaluation suite | Current tests cover note, assignment, and Creator sources | Phase 5 | P1 | Open |
 
 ### Phase 5 — Data rights and hardening (planned)
 

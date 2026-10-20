@@ -42,14 +42,29 @@ class ArtifactService:
             )
             plan.meta.update(request.options)
 
+        return self.create_from_plan(
+            plan,
+            note_id=request.source_note_id,
+            assignment_id=request.source_assignment_id,
+        )
+
+    def create_from_plan(
+        self,
+        plan: Plan,
+        note_id: str | None = None,
+        assignment_id: str | None = None,
+    ) -> Artifact:
+        if plan.format not in self.registry.formats():
+            raise UnsupportedFormatError(plan.format)
+
         artifact_id = new_id()
         result = self.orchestrator.generate(plan, artifact_id)
 
         with self.context.db.session() as session:
             artifact = Artifact(
                 id=artifact_id,
-                note_id=request.source_note_id,
-                assignment_id=request.source_assignment_id,
+                note_id=note_id,
+                assignment_id=assignment_id,
                 format=result.format,
                 title=result.title or "Untitled",
                 storage_path=result.storage_path,
