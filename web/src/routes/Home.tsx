@@ -239,14 +239,19 @@ export default function Home() {
             {recentNotes.length ? (
               <ul className="divide-y divide-border">
                 {recentNotes.map((note) => (
-                  <li key={note.id} className="py-2.5">
-                    <p className="truncate text-sm font-medium text-ink-1">
-                      {note.title}
-                    </p>
-                    <p className="mt-0.5 text-xs text-ink-3">
-                      {note.course_name ? `${note.course_name} · ` : ""}
-                      {formatNoteDate(note.updated_at, timezone)}
-                    </p>
+                  <li key={note.id}>
+                    <Link
+                      to={`/notes/${note.id}`}
+                      className="block rounded-lg py-2.5 hover:bg-surface-2"
+                    >
+                      <p className="truncate text-sm font-medium text-ink-1">
+                        {note.title}
+                      </p>
+                      <p className="mt-0.5 text-xs text-ink-3">
+                        {note.course_name ? `${note.course_name} · ` : ""}
+                        {formatNoteDate(note.updated_at, timezone)}
+                      </p>
+                    </Link>
                   </li>
                 ))}
               </ul>

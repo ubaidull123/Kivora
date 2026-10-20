@@ -7,7 +7,10 @@ import CalendarPage from "./routes/Calendar";
 import CourseDetail from "./routes/CourseDetail";
 import Courses from "./routes/Courses";
 import Home from "./routes/Home";
+import NoteEditor from "./routes/NoteEditor";
+import Notes from "./routes/Notes";
 import NotFound from "./routes/NotFound";
+import SearchPage from "./routes/Search";
 import Settings from "./routes/Settings";
 import Upcoming from "./routes/Upcoming";
 
@@ -20,6 +23,9 @@ export default function App() {
         <Route path="courses/:id" element={<CourseDetail />} />
         <Route path="assignments" element={<Assignments />} />
         <Route path="assignments/:id" element={<AssignmentDetail />} />
+        <Route path="notes" element={<Notes />} />
+        <Route path="notes/:id" element={<NoteEditor />} />
+        <Route path="search" element={<SearchPage />} />
         <Route path="upcoming" element={<Upcoming />} />
         <Route path="calendar" element={<CalendarPage />} />
         <Route path="artifacts" element={<Artifacts />} />

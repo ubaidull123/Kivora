@@ -163,6 +163,11 @@ The full schema is in `src/kivora/models/entities.py`; migrations are in
 | GET | `/api/dashboard` | today, next days, recent notes, counts |
 | GET | `/api/upcoming` | day-grouped deadlines |
 | GET | `/api/calendar` | month view |
+| GET/POST | `/api/notes` | list / create notes |
+| GET/PATCH/DELETE | `/api/notes/{id}` | detail / autosave / delete |
+| POST/GET/DELETE | `/api/notes/{id}/attachment` | one file per note |
+| GET | `/api/attachments/{id}/blob` | stream attachment |
+| GET | `/api/search` | FTS5 across notes, assignments, courses |
 | GET | `/api/artifacts/formats` | supported formats |
 | GET | `/api/artifacts` | list artifacts |
 | POST | `/api/artifacts` | generate + validate + store |
@@ -171,7 +176,7 @@ The full schema is in `src/kivora/models/entities.py`; migrations are in
 | GET | `/api/diagnostics` | sizes and disk space |
 | POST | `/api/diagnostics/open-data-dir` | open the folder in the OS |
 
-Notes, search, and attachment endpoints arrive in Phase 2.
+Phase 2 adds notes, attachments, and search.
 
 ## 8. AI
 
@@ -200,7 +205,25 @@ the provider foundation and connection test are already working.
 - Secrets live in the OS credential store.
 - AI keys and prompts are never logged.
 
-## 10. Commands
+## 10. Install and commands
+
+For a local install, the user runs:
+
+```bash
+./scripts/install.sh        # macOS / Linux
+.\scripts\install.ps1       # Windows PowerShell
+kivora
+```
+
+`kivora` asks whether to open the desktop window or the browser. Flags:
+`--desktop`, `--web`, `--headless`, `--data-dir`, `--port`, `--host`,
+`--no-browser`, `--debug`, `--version`.
+
+The install script builds the UI and runs `uv tool install . --force`. The
+wheel includes the migrations (`kivora/alembic`) and the built UI
+(`kivora/web`), so the installed command is self-contained.
+
+Development commands:
 
 ```bash
 pnpm bootstrap      # pnpm install + uv sync + Playwright Chromium
@@ -235,8 +258,8 @@ admin rights. User data is kept in `%LOCALAPPDATA%\Kivora`.
 | --- | --- | --- |
 | 0 | Shell, DB, one-command dev, DOCX/PDF/MD/HTML/CSV/JSON, AI settings | **Done** |
 | 1 | Courses, assignments, checklist, home/upcoming/calendar | **Done** |
-| 2 | Notes, autosave, FTS5 search UI, attachments | Next |
-| 3 | PPTX, XLSX, `.ipynb`, code, ZIP, Mermaid/SVG | Planned |
+| 2 | Notes, autosave, FTS5 search UI, attachments | **Done** |
+| 3 | PPTX, XLSX, `.ipynb`, code, ZIP, Mermaid/SVG | Next |
 | 4 | LangChain summarizer, breakdown, creator planning | Planned |
 | 5 | Backup/restore, export/import, hardening, a11y | Planned |
 | 6 | Windows installer polish, PS1 smoke, release | Planned |

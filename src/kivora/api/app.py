@@ -13,11 +13,14 @@ from kivora import __version__
 from kivora.api.routes import (
     artifacts,
     assignments,
+    attachments,
     config,
     courses,
     dashboard,
     diagnostics,
     health,
+    notes,
+    search,
 )
 from kivora.core.context import AppContext
 
@@ -32,6 +35,9 @@ DEV_ORIGINS = [
 def frontend_dir() -> Path:
     if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
         return Path(sys._MEIPASS) / "web"  # type: ignore[attr-defined]
+    package_dir = Path(__file__).resolve().parents[1] / "web"
+    if package_dir.is_dir():
+        return package_dir
     return Path(__file__).resolve().parents[3] / "web" / "dist"
 
 
@@ -74,6 +80,9 @@ def create_app(context: AppContext) -> FastAPI:
     app.include_router(courses.router, prefix="/api", tags=["courses"])
     app.include_router(assignments.router, prefix="/api", tags=["assignments"])
     app.include_router(dashboard.router, prefix="/api", tags=["dashboard"])
+    app.include_router(notes.router, prefix="/api", tags=["notes"])
+    app.include_router(attachments.router, prefix="/api", tags=["attachments"])
+    app.include_router(search.router, prefix="/api", tags=["search"])
     app.include_router(artifacts.router, prefix="/api", tags=["artifacts"])
     app.include_router(diagnostics.router, prefix="/api", tags=["diagnostics"])
 

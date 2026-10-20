@@ -1,0 +1,254 @@
+from __future__ import annotations
+
+from sqlalchemy import select
+from sqlalchemy.orm import selectinload
+
+from kivora.core.context import AppContext
+from kivora.models import Assignment, Attachment, Course, Note, utcnow
+from kivora.schemas import (
+    AttachmentOut,
+    NoteCreate,
+    NoteOut,
+    NoteSummary,
+    NoteUpdate,
+)
+
+MAX_NOTE_BYTES = 1_048_576
+
+
+class NoteNotFoundError(LookupError):
+    pass
+
+
+class NoteValidationError(ValueError):
+    pass
+
+
+class NoteTooLargeError(ValueError):
+    pass
+
+
+class NoteStaleError(RuntimeError):
+    def __init__(self, server_version: int, server_body: str) -> None:
+        super().__init__("The note was changed elsewhere")
+        self.server_version = server_version
+        self.server_body = server_body
+
+
+class NoteService:
+    def __init__(self, context: AppContext) -> None:
+        self.context = context
+
+    def _base_query(self):  # noqa: ANN201
+        return (
+            select(Note)
+            .where(Note.deleted_at.is_(None))
+            .options(
+                selectinload(Note.course),
+                selectinload(Note.assignment),
+                selectinload(Note.attachment),
+            )
+        )
+
+    def _find_model(self, session, note_id: str) -> Note:  # noqa: ANN001
+        note = session.scalar(self._base_query().where(Note.id == note_id))
+        if note is None:
+            raise NoteNotFoundError("Note not found")
+        return note
+
+    @staticmethod
+    def _ensure_course(session, course_id: str) -> Course:  # noqa: ANN001
+        course = session.scalar(
+            select(Course).where(
+                Course.id == course_id, Course.deleted_at.is_(None)
+            )
+        )
+        if course is None:
+            raise NoteValidationError("Course not found")
+        return course
+
+    @staticmethod
+    def _ensure_assignment(session, assignment_id: str) -> Assignment:  # noqa: ANN001
+        assignment = session.scalar(
+            select(Assignment).where(
+                Assignment.id == assignment_id,
+                Assignment.deleted_at.is_(None),
+            )
+        )
+        if assignment is None:
+            raise NoteValidationError("Assignment not found")
+        return assignment
+
+    @staticmethod
+    def _attachment_out(attachment: Attachment | None) -> AttachmentOut | None:
+        if attachment is None:
+            return None
+        return AttachmentOut(
+            id=attachment.id,
+            note_id=attachment.note_id,
+            file_name=attachment.file_name,
+            mime=attachment.mime,
+            size_bytes=attachment.size_bytes,
+            sha256=attachment.sha256,
+            preview_safe=attachment.preview_safe,
+            created_at=attachment.created_at,
+            download_url=f"/api/attachments/{attachment.id}/blob",
+        )
+
+    def _to_out(self, note: Note) -> NoteOut:
+        return NoteOut(
+            id=note.id,
+            title=note.title,
+            body=note.body,
+            body_bytes=note.body_bytes,
+            version=note.version,
+            last_saved_at=note.last_saved_at,
+            course_id=note.course_id,
+            course_name=note.course.name if note.course else None,
+            course_color=note.course.color if note.course else None,
+            assignment_id=note.assignment_id,
+            assignment_title=note.assignment.title if note.assignment else None,
+            attachment=self._attachment_out(note.attachment),
+            created_at=note.created_at,
+            updated_at=note.updated_at,
+        )
+
+    @staticmethod
+    def _to_summary(note: Note) -> NoteSummary:
+        return NoteSummary(
+            id=note.id,
+            title=note.title,
+            updated_at=note.updated_at,
+            course_id=note.course_id,
+            course_name=note.course.name if note.course else None,
+            course_color=note.course.color if note.course else None,
+            assignment_id=note.assignment_id,
+            assignment_title=note.assignment.title if note.assignment else None,
+            has_attachment=note.attachment is not None,
+        )
+
+    def list(
+        self,
+        course_id: str | None = None,
+        assignment_id: str | None = None,
+        limit: int = 50,
+    ) -> list[NoteSummary]:
+        query = self._base_query()
+        if course_id:
+            query = query.where(Note.course_id == course_id)
+        if assignment_id:
+            query = query.where(Note.assignment_id == assignment_id)
+        query = query.order_by(Note.updated_at.desc()).limit(limit)
+        with self.context.db.session() as session:
+            notes = list(session.scalars(query).all())
+            return [self._to_summary(note) for note in notes]
+
+    def get(self, note_id: str) -> NoteOut:
+        with self.context.db.session() as session:
+            return self._to_out(self._find_model(session, note_id))
+
+    def create(self, data: NoteCreate) -> NoteOut:
+        title = data.title.strip() or "Untitled"
+        body = data.body
+        body_bytes = len(body.encode("utf-8"))
+        if body_bytes > MAX_NOTE_BYTES:
+            raise NoteTooLargeError("Note body must be at most 1 MB")
+
+        with self.context.db.session() as session:
+            course_id = data.course_id
+            if data.assignment_id:
+                assignment = self._ensure_assignment(session, data.assignment_id)
+                if course_id and assignment.course_id != course_id:
+                    raise NoteValidationError(
+                        "The assignment does not belong to that course"
+                    )
+                course_id = course_id or assignment.course_id
+            if course_id:
+                self._ensure_course(session, course_id)
+
+            now = utcnow()
+            note = Note(
+                title=title,
+                body=body,
+                body_bytes=body_bytes,
+                version=1,
+                course_id=course_id,
+                assignment_id=data.assignment_id,
+                last_saved_at=now,
+            )
+            session.add(note)
+            session.commit()
+            return self._to_out(self._find_model(session, note.id))
+
+    def update(self, note_id: str, data: NoteUpdate) -> NoteOut:
+        with self.context.db.session() as session:
+            note = self._find_model(session, note_id)
+            if data.version != note.version:
+                raise NoteStaleError(note.version, note.body)
+
+            fields = data.model_fields_set
+
+            if "title" in fields and data.title is not None:
+                title = data.title.strip()
+                if not title:
+                    raise NoteValidationError("Note title is required")
+                note.title = title
+
+            if "body" in fields and data.body is not None:
+                body_bytes = len(data.body.encode("utf-8"))
+                if body_bytes > MAX_NOTE_BYTES:
+                    raise NoteTooLargeError("Note body must be at most 1 MB")
+                note.body = data.body
+                note.body_bytes = body_bytes
+
+            if "course_id" in fields:
+                if data.course_id:
+                    self._ensure_course(session, data.course_id)
+                    note.course_id = data.course_id
+                else:
+                    note.course_id = None
+
+            if "assignment_id" in fields:
+                if data.assignment_id:
+                    assignment = self._ensure_assignment(session, data.assignment_id)
+                    if note.course_id and assignment.course_id != note.course_id:
+                        raise NoteValidationError(
+                            "The assignment does not belong to that course"
+                        )
+                    note.assignment_id = data.assignment_id
+                    note.course_id = note.course_id or assignment.course_id
+                else:
+                    note.assignment_id = None
+
+            if "assignment_id" not in fields and note.assignment_id:
+                assignment = session.get(Assignment, note.assignment_id)
+                if (
+                    assignment is None
+                    or assignment.deleted_at is not None
+                    or note.course_id is None
+                    or assignment.course_id != note.course_id
+                ):
+                    note.assignment_id = None
+
+            note.version += 1
+            note.last_saved_at = utcnow()
+            session.commit()
+            return self._to_out(self._find_model(session, note_id))
+
+    def delete(self, note_id: str) -> None:
+        with self.context.db.session() as session:
+            note = self._find_model(session, note_id)
+            attachment = note.attachment
+            note.deleted_at = utcnow()
+            if attachment is not None:
+                path = self.context.paths.attachments / attachment.storage_path
+                try:
+                    resolved = path.resolve()
+                    if resolved.is_relative_to(
+                        self.context.paths.attachments.resolve()
+                    ):
+                        resolved.unlink(missing_ok=True)
+                except OSError:
+                    pass
+                session.delete(attachment)
+            session.commit()

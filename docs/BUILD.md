@@ -9,7 +9,32 @@
 The repo pins Python with `.python-version`. `uv sync` installs Python 3.12 if it
 is missing.
 
-## First setup
+## Install as a local CLI
+
+For a normal local install, use the installer for your shell:
+
+```bash
+./scripts/install.sh        # macOS / Linux
+.\scripts\install.ps1       # Windows PowerShell
+kivora
+```
+
+The script:
+
+1. builds the React UI;
+2. installs the Python package with `uv tool install . --force`;
+3. exposes the `kivora` command.
+
+`kivora` asks whether to open the desktop window or the browser. Use
+`kivora --desktop`, `kivora --web`, or `kivora --headless` to skip the prompt.
+If `kivora` is not on your PATH, run `uv tool update-shell`.
+
+The wheel contains both `kivora/web` and `kivora/alembic`, so the installed
+command can serve the UI and apply migrations outside the checkout. The install
+script builds the UI first; `uv tool install .` on its own requires
+`web/dist/index.html` to exist.
+
+## First development setup
 
 ```bash
 pnpm bootstrap

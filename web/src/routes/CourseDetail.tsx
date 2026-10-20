@@ -2,9 +2,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   BookOpen,
-  FileText,
   Pencil,
   Plus,
+  StickyNote,
   Trash2,
 } from "lucide-react";
 import { useState } from "react";
@@ -14,6 +14,7 @@ import { AssignmentForm } from "../components/AssignmentForm";
 import { AssignmentList } from "../components/AssignmentRow";
 import { CourseForm } from "../components/CourseForm";
 import { EmptyState } from "../components/EmptyState";
+import { NoteList } from "../components/NoteRow";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import {
@@ -51,6 +52,11 @@ export default function CourseDetail() {
     queryFn: () => api.assignments({ course_id: id }),
     enabled: Boolean(id),
   });
+  const notes = useQuery({
+    queryKey: ["notes", { course_id: id }],
+    queryFn: () => api.notes({ course_id: id }),
+    enabled: Boolean(id),
+  });
   const config = useQuery({ queryKey: ["config"], queryFn: api.config });
 
   const update = useMutation({
@@ -78,6 +84,20 @@ export default function CourseDetail() {
     },
     onError: (error: Error) =>
       toast.error("Could not delete the course", {
+        description: error.message,
+      }),
+  });
+
+  const createNote = useMutation({
+    mutationFn: () =>
+      api.createNote({ title: "Untitled", course_id: id ?? undefined }),
+    onSuccess: (note) => {
+      void queryClient.invalidateQueries({ queryKey: ["notes"] });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      navigate(`/notes/${note.id}`);
+    },
+    onError: (error: Error) =>
+      toast.error("Could not create the note", {
         description: error.message,
       }),
   });
@@ -284,13 +304,51 @@ export default function CourseDetail() {
         </Card>
       ) : (
         <Card>
-          <CardContent className="pt-6">
-            <EmptyState
-              icon={<FileText className="h-5 w-5" />}
-              title="Notes arrive in Phase 2"
-              description="The course is ready. The Markdown note editor and autosave come next."
-              className="border-0 shadow-none"
-            />
+          <CardHeader>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <CardTitle>Notes</CardTitle>
+                <CardDescription>
+                  {notes.data?.length
+                    ? `${notes.data.length} note${notes.data.length === 1 ? "" : "s"} for this course.`
+                    : "Write the first note for this course."}
+                </CardDescription>
+              </div>
+              <Button
+                size="sm"
+                onClick={() => createNote.mutate()}
+                disabled={createNote.isPending}
+              >
+                {createNote.isPending ? <Spinner /> : <Plus className="h-3.5 w-3.5" />}
+                New note
+              </Button>
+            </div>
+          </CardHeader>
+          <CardContent>
+            {notes.isPending ? (
+              <div className="flex items-center gap-2 py-6 text-sm text-ink-3">
+                <Spinner /> Loading notes…
+              </div>
+            ) : notes.data?.length ? (
+              <NoteList
+                notes={notes.data}
+                timezone={timezone}
+                showCourse={false}
+              />
+            ) : (
+              <EmptyState
+                icon={<StickyNote className="h-5 w-5" />}
+                title="No notes yet"
+                description="Start with the lecture, the reading, or the questions you want to remember."
+                action={
+                  <Button onClick={() => createNote.mutate()}>
+                    <Plus className="h-4 w-4" />
+                    Write a note
+                  </Button>
+                }
+                className="border-0 shadow-none"
+              />
+            )}
           </CardContent>
         </Card>
       )}

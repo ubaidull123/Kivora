@@ -5,6 +5,7 @@ import {
   ListChecks,
   Pencil,
   Plus,
+  StickyNote,
   Trash2,
 } from "lucide-react";
 import { useState, type FormEvent } from "react";
@@ -12,6 +13,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { AssignmentForm } from "../components/AssignmentForm";
 import { EmptyState } from "../components/EmptyState";
+import { NoteList } from "../components/NoteRow";
 import { PriorityBadge, StatusBadge } from "../components/StatusBadge";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
@@ -52,12 +54,18 @@ export default function AssignmentDetail() {
   });
   const courses = useQuery({ queryKey: ["courses"], queryFn: api.courses });
   const config = useQuery({ queryKey: ["config"], queryFn: api.config });
+  const notes = useQuery({
+    queryKey: ["notes", { assignment_id: id }],
+    queryFn: () => api.notes({ assignment_id: id }),
+    enabled: Boolean(id),
+  });
 
   function invalidate() {
     void queryClient.invalidateQueries({ queryKey: ["assignment", id] });
     void queryClient.invalidateQueries({ queryKey: ["assignments"] });
     void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
     void queryClient.invalidateQueries({ queryKey: ["courses"] });
+    void queryClient.invalidateQueries({ queryKey: ["notes"] });
   }
 
   const update = useMutation({
@@ -96,6 +104,20 @@ export default function AssignmentDetail() {
     },
     onError: (error: Error) =>
       toast.error("Could not update the status", {
+        description: error.message,
+      }),
+  });
+
+  const createNote = useMutation({
+    mutationFn: () =>
+      api.createNote({ title: "Untitled", assignment_id: id ?? undefined }),
+    onSuccess: (note) => {
+      invalidate();
+      toast.success("Note created");
+      navigate(`/notes/${note.id}`);
+    },
+    onError: (error: Error) =>
+      toast.error("Could not create the note", {
         description: error.message,
       }),
   });
@@ -359,6 +381,54 @@ export default function AssignmentDetail() {
           </CardContent>
         </Card>
       </div>
+
+      <Card>
+        <CardHeader>
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <CardTitle>Linked notes</CardTitle>
+              <CardDescription>
+                Working notes attached to this assignment.
+              </CardDescription>
+            </div>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => createNote.mutate()}
+              disabled={createNote.isPending}
+            >
+              {createNote.isPending ? <Spinner /> : <Plus className="h-3.5 w-3.5" />}
+              New note
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {notes.isPending ? (
+            <div className="flex items-center gap-2 py-4 text-sm text-ink-3">
+              <Spinner /> Loading notes…
+            </div>
+          ) : notes.data?.length ? (
+            <NoteList
+              notes={notes.data}
+              timezone={timezone}
+              showCourse={false}
+            />
+          ) : (
+            <EmptyState
+              icon={<StickyNote className="h-5 w-5" />}
+              title="No notes linked yet"
+              description="Keep the brief, the sources, and your draft in one place."
+              action={
+                <Button onClick={() => createNote.mutate()}>
+                  <Plus className="h-4 w-4" />
+                  New note
+                </Button>
+              }
+              className="border-0 shadow-none"
+            />
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

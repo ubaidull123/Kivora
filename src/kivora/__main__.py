@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import logging
 import socket
+import sys
 import threading
 import webbrowser
 
@@ -36,12 +37,18 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--data-dir", help="Use a custom data folder (portable mode).")
     parser.add_argument("--port", type=int, default=4317, help="Local API port.")
     parser.add_argument("--host", default="127.0.0.1", help="Bind address (local only by default).")
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
         "--web",
         action="store_true",
-        help="Open the browser instead of the desktop window.",
+        help="Open the browser instead of asking.",
     )
-    parser.add_argument(
+    mode.add_argument(
+        "--desktop",
+        action="store_true",
+        help="Open the desktop window instead of asking.",
+    )
+    mode.add_argument(
         "--headless",
         action="store_true",
         help="Run the API only; no window and no browser.",
@@ -67,8 +74,32 @@ def _open_browser_when_ready(url: str, health_url: str) -> None:
         logger.warning("API did not become ready; not opening the browser")
 
 
+def choose_mode(args: argparse.Namespace) -> str:
+    """Pick desktop/browser/headless, asking once when no flag was given."""
+    if args.headless:
+        return "headless"
+    if args.web:
+        return "web"
+    if args.desktop:
+        return "desktop"
+    if not sys.stdin.isatty():
+        return "desktop"
+
+    print("Open Kivora in:")
+    print("  1. Desktop window")
+    print("  2. Browser")
+    try:
+        choice = input("Choose [1]: ").strip().lower()
+    except EOFError:
+        return "desktop"
+    if choice in {"2", "b", "browser", "web"}:
+        return "web"
+    return "desktop"
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    mode = choose_mode(args)
     port = find_free_port(args.port)
     context = AppContext.create(data_dir=args.data_dir, debug=args.debug)
     app = create_app(context)
@@ -78,14 +109,14 @@ def main(argv: list[str] | None = None) -> int:
     logger.info("Kivora %s starting at %s", __version__, base_url)
     logger.info("Data folder: %s", context.paths.root)
 
-    if args.headless:
+    if mode == "headless":
         try:
             uvicorn.run(app, host=args.host, port=port, log_config=None)
         finally:
             context.close()
         return 0
 
-    if args.web:
+    if mode == "web":
         if not args.no_browser:
             threading.Thread(
                 target=_open_browser_when_ready,

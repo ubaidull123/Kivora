@@ -273,3 +273,75 @@ class CalendarOut(BaseModel):
     month: str
     timezone: str
     days: list[CalendarDay]
+
+
+class NoteCreate(BaseModel):
+    title: str = Field(default="Untitled", max_length=200)
+    body: str = ""
+    course_id: str | None = None
+    assignment_id: str | None = None
+
+
+class NoteUpdate(BaseModel):
+    title: str | None = Field(default=None, max_length=200)
+    body: str | None = None
+    course_id: str | None = None
+    assignment_id: str | None = None
+    version: int = Field(ge=1)
+
+
+class AttachmentOut(BaseModel):
+    id: str
+    note_id: str
+    file_name: str
+    mime: str
+    size_bytes: int
+    sha256: str
+    preview_safe: bool
+    created_at: datetime
+    download_url: str
+
+
+class NoteOut(BaseModel):
+    id: str
+    title: str
+    body: str
+    body_bytes: int
+    version: int
+    last_saved_at: datetime
+    course_id: str | None
+    course_name: str | None
+    course_color: str | None
+    assignment_id: str | None
+    assignment_title: str | None
+    attachment: AttachmentOut | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class NoteSummary(BaseModel):
+    id: str
+    title: str
+    updated_at: datetime
+    course_id: str | None
+    course_name: str | None
+    course_color: str | None
+    assignment_id: str | None
+    assignment_title: str | None
+    has_attachment: bool
+
+
+class SearchResult(BaseModel):
+    kind: Literal["note", "assignment", "course"]
+    id: str
+    title: str
+    snippet: str
+    rank: float
+    updated_at: datetime | None = None
+    due_at: datetime | None = None
+    course_name: str | None = None
+    course_color: str | None = None
+
+
+class SearchResponse(BaseModel):
+    results: list[SearchResult]

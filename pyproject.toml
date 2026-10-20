@@ -28,6 +28,7 @@ dependencies = [
   "sqlalchemy>=2.0",
   "sqlparse>=0.5",
   "uvicorn[standard]>=0.34",
+  "filetype>=1.2.0",
 ]
 
 [project.optional-dependencies]
@@ -51,6 +52,10 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/kivora"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"alembic" = "kivora/alembic"
+"web/dist" = "kivora/web"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

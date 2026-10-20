@@ -9,16 +9,18 @@ one app-data folder, backed by SQLite.
 
 ## Status
 
-**Phase 1 is complete.** Courses, assignments, checklists, the home dashboard,
-Upcoming, and Calendar are working alongside the Phase 0 foundation: local
-SQLite, real DOCX/PDF/Markdown/HTML/CSV/JSON generation, AI provider settings,
-the pywebview desktop shell, and the Windows CI packaging path.
+**Phase 2 is complete.** Courses, assignments, checklists, notes with autosave,
+FTS5 search, attachments, the home dashboard, Upcoming, and Calendar are working
+alongside the foundation: local SQLite, real DOCX/PDF/Markdown/HTML/CSV/JSON
+generation, AI provider settings, the pywebview desktop shell, and the Windows
+CI packaging path.
 
 See:
 
 - [`docs/IMPLEMENTATION.md`](docs/IMPLEMENTATION.md) — architecture and build plan
 - [`docs/PHASE-0.md`](docs/PHASE-0.md) — foundation and AI connection work
 - [`docs/PHASE-1.md`](docs/PHASE-1.md) — courses, assignments, dashboard, calendar
+- [`docs/PHASE-2.md`](docs/PHASE-2.md) — notes, autosave, search, attachments
 - [`docs/DECISIONS.md`](docs/DECISIONS.md) — locked decisions
 - [`docs/API.md`](docs/API.md), [`docs/ARTIFACTS.md`](docs/ARTIFACTS.md), [`docs/AI.md`](docs/AI.md)
 - [`docs/BUILD.md`](docs/BUILD.md) — dev, bundle, and Windows installer
@@ -29,9 +31,46 @@ context. The cloud-specific implementation choices there are superseded by
 
 ## Requirements
 
-- Windows 10/11 x64 for the packaged app
-- Node.js 22+ (24 LTS recommended), pnpm 10+
-- [uv](https://docs.astral.sh/uv/) and Python 3.12 (uv can install Python)
+- Windows 10/11, macOS, or Linux
+- Node.js 22+ (24 LTS recommended), pnpm 10+ for the web build
+- [uv](https://docs.astral.sh/uv/) for the Python runtime and CLI install
+- Python 3.12 (uv can install it)
+
+Everything runs locally. There is no cloud account, no hosted database, and no
+required external service. AI is optional and uses whatever provider the user
+configures.
+
+## Install from source (CLI)
+
+```bash
+./scripts/install.sh        # macOS / Linux
+.\scripts\install.ps1       # Windows PowerShell
+```
+
+Then run:
+
+```bash
+kivora
+```
+
+Kivora asks whether to open the **desktop window** or the **browser**. You can
+skip the prompt with:
+
+```bash
+kivora --desktop
+kivora --web
+kivora --headless   # for scripts/diagnostics; no window or browser
+```
+
+Other options: `--data-dir <path>`, `--port <port>`, `--host <address>`,
+`--no-browser`, `--debug`, `--version`.
+
+The install script builds the web UI, installs the Python package into the uv
+tool environment, and exposes the `kivora` command. If the command is not on
+your PATH, run `uv tool update-shell`.
+
+A prebuilt Windows installer remains available from the GitHub Actions
+artifacts for machines that do not have Python, Node, or pnpm.
 
 ## Develop
 
@@ -40,6 +79,7 @@ pnpm bootstrap    # pnpm install + uv sync + Playwright Chromium
 pnpm dev          # FastAPI + Vite + pywebview window
 pnpm dev:web      # FastAPI + Vite + browser at http://127.0.0.1:5173
 pnpm dev:headless # services only, for CI/smoke tests
+uv run kivora     # the installed-style CLI from the source tree
 ```
 
 `pnpm dev` is the one command that starts everything. The browser UI and the

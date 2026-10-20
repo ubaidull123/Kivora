@@ -286,6 +286,108 @@ accepts `{ "status": "doing" }`. Checklist items use:
 `GET /api/calendar?month=2026-10` returns `{ month, timezone, days: [{ date,
 count, items }] }` for every day in the month.
 
+## Notes
+
+`GET /api/notes` accepts `course_id`, `assignment_id`, and `limit`. It returns
+summaries:
+
+```json
+[
+  {
+    "id": "01M5...",
+    "title": "Week 1",
+    "updated_at": "2026-10-20T14:00:00Z",
+    "course_id": "01M5...",
+    "course_name": "CS 101",
+    "course_color": "#2563EB",
+    "assignment_id": null,
+    "assignment_title": null,
+    "has_attachment": false
+  }
+]
+```
+
+`POST /api/notes`:
+
+```json
+{
+  "title": "Week 1",
+  "body": "# Lecture 1\n\nWhat is computation?",
+  "course_id": "01M5...",
+  "assignment_id": null
+}
+```
+
+`GET /api/notes/{id}` returns the full note, including `version`, `body_bytes`,
+`last_saved_at`, and `attachment`.
+
+`PATCH /api/notes/{id}` is the autosave endpoint:
+
+```json
+{
+  "title": "Week 1 — revised",
+  "body": "Updated body",
+  "course_id": "01M5...",
+  "assignment_id": null,
+  "version": 2
+}
+```
+
+`version` is required. A stale version returns `409`:
+
+```json
+{
+  "detail": {
+    "code": "stale_note",
+    "message": "This note changed elsewhere. Reload the saved version.",
+    "server_version": 3,
+    "server_body": "The current saved body"
+  }
+}
+```
+
+`DELETE /api/notes/{id}` soft-deletes the note and removes its attachment.
+
+## Attachments
+
+`POST /api/notes/{id}/attachment` is `multipart/form-data` with a `file` field.
+Allowed: PDF, PNG, JPEG, TXT, MD. Maximum 10 MB. One file per note.
+
+`GET /api/notes/{id}/attachment` returns metadata.
+
+`DELETE /api/notes/{id}/attachment` removes the row and file.
+
+`GET /api/attachments/{id}/blob` streams the file. Add `?inline=1` for an inline
+preview; the default is `Content-Disposition: attachment`.
+
+## Search
+
+`GET /api/search?q=midterm&type=note&limit=50`
+
+- `q` must be 2–200 characters.
+- `type` may be repeated: `note`, `assignment`, `course`.
+- Results are ranked with SQLite FTS5 `bm25`.
+- Snippets use `[[...]]` markers; the UI renders them as React `<mark>`
+  elements, not raw HTML.
+
+```json
+{
+  "results": [
+    {
+      "kind": "note",
+      "id": "01M5...",
+      "title": "Midterm notes",
+      "snippet": "[[Midterm]] notes …",
+      "rank": -1.2,
+      "updated_at": "2026-10-20T14:00:00Z",
+      "due_at": null,
+      "course_name": "CS 101",
+      "course_color": "#2563EB"
+    }
+  ]
+}
+```
+
 ## Diagnostics
 
 `GET /api/diagnostics`

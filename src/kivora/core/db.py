@@ -68,6 +68,9 @@ END;
 def migrations_dir() -> Path:
     if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
         return Path(sys._MEIPASS) / "alembic"  # type: ignore[attr-defined]
+    package_dir = Path(__file__).resolve().parents[1] / "alembic"
+    if package_dir.is_dir():
+        return package_dir
     return Path(__file__).resolve().parents[3] / "alembic"
 
 

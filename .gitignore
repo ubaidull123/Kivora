@@ -10,6 +10,7 @@ __pycache__/
 node_modules/
 web/dist/
 dist/
+dist-wheel/
 build/
 *.spec.bak
 *.log

@@ -8,10 +8,13 @@ import {
   HardDrive,
   Home,
   ListChecks,
+  Search,
   Settings,
   ShieldCheck,
+  StickyNote,
 } from "lucide-react";
-import { NavLink, Outlet } from "react-router-dom";
+import { useState, type FormEvent } from "react";
+import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import { cn } from "../lib/utils";
 import { Badge } from "./ui/Badge";
@@ -20,8 +23,10 @@ const navigation = [
   { to: "/", label: "Home", icon: Home },
   { to: "/courses", label: "Courses", icon: BookOpen },
   { to: "/assignments", label: "Assignments", icon: ListChecks },
+  { to: "/notes", label: "Notes", icon: StickyNote },
   { to: "/upcoming", label: "Upcoming", icon: CalendarClock },
   { to: "/calendar", label: "Calendar", icon: CalendarDays },
+  { to: "/search", label: "Search", icon: Search },
   { to: "/artifacts", label: "Artifacts", icon: FileText },
   { to: "/settings", label: "Settings", icon: Settings },
 ];
@@ -67,6 +72,17 @@ export function AppShell() {
     refetchInterval: 15_000,
     retry: 1,
   });
+  const navigate = useNavigate();
+  const [search, setSearch] = useState("");
+
+  function submitSearch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const query = search.trim();
+    if (query) {
+      navigate(`/search?q=${encodeURIComponent(query)}`);
+      setSearch("");
+    }
+  }
 
   return (
     <div className="min-h-screen bg-paper text-ink-1">
@@ -108,7 +124,7 @@ export function AppShell() {
         </nav>
 
         <div className="space-y-2 border-t border-border p-4">
-          <Badge variant="accent">Phase 0</Badge>
+          <Badge variant="accent">Phase 2</Badge>
           <HealthBadge />
           <div className="flex items-center gap-1.5 text-[11px] text-ink-3">
             <ShieldCheck className="h-3 w-3" />
@@ -129,10 +145,27 @@ export function AppShell() {
             </div>
             <span className="text-sm font-semibold">Kivora</span>
           </div>
-          <p className="hidden text-sm text-ink-2 md:block">
-            A quiet place for everything you&apos;re carrying.
-          </p>
-          <div className="flex items-center gap-3">
+          <form
+            onSubmit={submitSearch}
+            className="relative hidden max-w-md flex-1 md:block"
+          >
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" />
+            <input
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search notes, assignments, courses"
+              aria-label="Search"
+              className="h-9 w-full rounded-lg border border-border bg-surface-1 pl-9 pr-3 text-sm text-ink-1 transition-colors placeholder:text-ink-3 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
+            />
+          </form>
+          <div className="flex items-center gap-2">
+            <Link
+              to="/search"
+              aria-label="Search"
+              className="rounded-lg p-2 text-ink-3 hover:bg-surface-2 hover:text-ink-1 md:hidden"
+            >
+              <Search className="h-4 w-4" />
+            </Link>
             <HealthBadge />
           </div>
         </header>

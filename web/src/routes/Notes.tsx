@@ -1,0 +1,133 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Plus, Search, StickyNote } from "lucide-react";
+import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { toast } from "sonner";
+import { EmptyState } from "../components/EmptyState";
+import { NoteList } from "../components/NoteRow";
+import { Button } from "../components/ui/Button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "../components/ui/Card";
+import { Select } from "../components/ui/Input";
+import { Spinner } from "../components/ui/Spinner";
+import { api } from "../lib/api";
+
+export default function Notes() {
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const [courseFilter, setCourseFilter] = useState("");
+
+  const config = useQuery({ queryKey: ["config"], queryFn: api.config });
+  const courses = useQuery({ queryKey: ["courses"], queryFn: api.courses });
+  const notes = useQuery({
+    queryKey: ["notes", { course_id: courseFilter }],
+    queryFn: () =>
+      api.notes({ course_id: courseFilter || undefined }),
+  });
+
+  const create = useMutation({
+    mutationFn: () =>
+      api.createNote({
+        title: "Untitled",
+        course_id: courseFilter || undefined,
+      }),
+    onSuccess: (note) => {
+      void queryClient.invalidateQueries({ queryKey: ["notes"] });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      navigate(`/notes/${note.id}`);
+    },
+    onError: (error: Error) =>
+      toast.error("Could not create the note", {
+        description: error.message,
+      }),
+  });
+
+  const timezone = config.data?.timezone ?? "UTC";
+  const count = notes.data?.length ?? 0;
+
+  return (
+    <div className="space-y-6">
+      <section className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-sm font-medium text-accent">Notes</p>
+          <h1 className="mt-1 text-3xl font-semibold tracking-tight text-ink-1">
+            What you are learning.
+          </h1>
+          <p className="mt-2 text-sm text-ink-2">
+            Notes save as you type. Attach one file when you need to.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Link to="/search">
+            <Button variant="secondary">
+              <Search className="h-4 w-4" />
+              Search
+            </Button>
+          </Link>
+          <Button onClick={() => create.mutate()} disabled={create.isPending}>
+            {create.isPending ? <Spinner /> : <Plus className="h-4 w-4" />}
+            New note
+          </Button>
+        </div>
+      </section>
+
+      <div className="flex flex-wrap gap-2">
+        <Select
+          aria-label="Filter notes by course"
+          value={courseFilter}
+          onChange={(event) => setCourseFilter(event.target.value)}
+          className="w-auto min-w-44"
+        >
+          <option value="">All courses</option>
+          {courses.data?.map((course) => (
+            <option key={course.id} value={course.id}>
+              {course.name}
+            </option>
+          ))}
+        </Select>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            {count} note{count === 1 ? "" : "s"}
+          </CardTitle>
+          <CardDescription>
+            Newest first. Click a note to open the editor.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {notes.isPending ? (
+            <div className="flex items-center gap-2 py-8 text-sm text-ink-3">
+              <Spinner /> Loading notes…
+            </div>
+          ) : notes.isError ? (
+            <p className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
+              {notes.error.message}
+            </p>
+          ) : notes.data?.length ? (
+            <NoteList notes={notes.data} timezone={timezone} />
+          ) : (
+            <EmptyState
+              icon={<StickyNote className="h-5 w-5" />}
+              title="No notes yet"
+              description="Start with the lecture you just sat through, or the reading you want to remember."
+              action={
+                <Button onClick={() => create.mutate()} disabled={create.isPending}>
+                  <Plus className="h-4 w-4" />
+                  Write a note
+                </Button>
+              }
+              className="border-0 shadow-none"
+            />
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

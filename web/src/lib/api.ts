@@ -238,6 +238,90 @@ export interface CalendarResponse {
   days: CalendarDay[];
 }
 
+export interface Attachment {
+  id: string;
+  note_id: string;
+  file_name: string;
+  mime: string;
+  size_bytes: number;
+  sha256: string;
+  preview_safe: boolean;
+  created_at: string;
+  download_url: string;
+}
+
+export interface Note {
+  id: string;
+  title: string;
+  body: string;
+  body_bytes: number;
+  version: number;
+  last_saved_at: string;
+  course_id: string | null;
+  course_name: string | null;
+  course_color: string | null;
+  assignment_id: string | null;
+  assignment_title: string | null;
+  attachment: Attachment | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface NoteSummary {
+  id: string;
+  title: string;
+  updated_at: string;
+  course_id: string | null;
+  course_name: string | null;
+  course_color: string | null;
+  assignment_id: string | null;
+  assignment_title: string | null;
+  has_attachment: boolean;
+}
+
+export interface NotePayload {
+  title?: string;
+  body?: string;
+  course_id?: string | null;
+  assignment_id?: string | null;
+}
+
+export interface NoteUpdatePayload extends NotePayload {
+  version: number;
+}
+
+export interface SearchResult {
+  kind: "note" | "assignment" | "course";
+  id: string;
+  title: string;
+  snippet: string;
+  rank: number;
+  updated_at: string | null;
+  due_at: string | null;
+  course_name: string | null;
+  course_color: string | null;
+}
+
+export interface SearchResponse {
+  results: SearchResult[];
+}
+
+export class ApiError extends Error {
+  status: number;
+  code?: string;
+  detail?: unknown;
+
+  constructor(message: string, status: number, detail?: unknown) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.detail = detail;
+    if (detail && typeof detail === "object" && "code" in detail) {
+      this.code = String((detail as { code: unknown }).code);
+    }
+  }
+}
+
 function queryString(
   params: Record<string, string | number | undefined | null>,
 ): string {
@@ -274,7 +358,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
         : typeof detail === "object" && detail !== null && "message" in detail
           ? String((detail as { message: unknown }).message)
           : `Request failed (${response.status})`;
-    throw new Error(message);
+    throw new ApiError(message, response.status, detail);
   }
 
   if (response.status === 204) {
@@ -367,6 +451,35 @@ export const api = {
     request<Upcoming>(`/api/upcoming${queryString({ days })}`),
   calendar: (month: string) =>
     request<CalendarResponse>(`/api/calendar${queryString({ month })}`),
+  notes: (params?: {
+    course_id?: string;
+    assignment_id?: string;
+    limit?: number;
+  }) => request<NoteSummary[]>(`/api/notes${queryString(params ?? {})}`),
+  note: (id: string) => request<Note>(`/api/notes/${id}`),
+  createNote: (payload: NotePayload) =>
+    request<Note>("/api/notes", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateNote: (id: string, payload: NoteUpdatePayload) =>
+    request<Note>(`/api/notes/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deleteNote: (id: string) =>
+    request<void>(`/api/notes/${id}`, { method: "DELETE" }),
+  getAttachment: (noteId: string) =>
+    request<Attachment>(`/api/notes/${noteId}/attachment`),
+  deleteAttachment: (noteId: string) =>
+    request<void>(`/api/notes/${noteId}/attachment`, { method: "DELETE" }),
+  search: (query: string, types?: string[], limit = 50) => {
+    const params = new URLSearchParams({ q: query, limit: String(limit) });
+    for (const type of types ?? []) {
+      params.append("type", type);
+    }
+    return request<SearchResponse>(`/api/search?${params.toString()}`);
+  },
   formats: () => request<Format[]>("/api/artifacts/formats"),
   artifacts: () => request<Artifact[]>("/api/artifacts"),
   createArtifact: (payload: CreateArtifactPayload) =>
@@ -381,6 +494,38 @@ export const api = {
     }),
 };
 
+export async function uploadAttachment(
+  noteId: string,
+  file: File,
+): Promise<Attachment> {
+  const form = new FormData();
+  form.append("file", file);
+  const response = await fetch(`/api/notes/${noteId}/attachment`, {
+    method: "POST",
+    body: form,
+  });
+  if (!response.ok) {
+    let detail: unknown;
+    try {
+      detail = (await response.json())?.detail;
+    } catch {
+      detail = null;
+    }
+    const message =
+      typeof detail === "string"
+        ? detail
+        : typeof detail === "object" && detail !== null && "message" in detail
+          ? String((detail as { message: unknown }).message)
+          : `Upload failed (${response.status})`;
+    throw new ApiError(message, response.status, detail);
+  }
+  return (await response.json()) as Attachment;
+}
+
 export function inlineDownloadUrl(artifact: Artifact): string {
   return `${artifact.download_url}?inline=1`;
+}
+
+export function inlineAttachmentUrl(attachment: Attachment): string {
+  return `${attachment.download_url}?inline=1`;
 }
