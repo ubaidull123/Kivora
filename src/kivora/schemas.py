@@ -1,11 +1,22 @@
 from __future__ import annotations
 
-from datetime import datetime
-from typing import Literal
+from datetime import UTC, date, datetime
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
 
 from kivora.artifacts.types import Block
+
+
+def _aware_utc(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        raise ValueError("Include a UTC offset in the due date")
+    return value.astimezone(UTC)
+
+
+AwareDateTime = Annotated[datetime, AfterValidator(_aware_utc)]
+AssignmentStatus = Literal["todo", "doing", "done"]
+AssignmentPriority = Literal["low", "med", "high"]
 
 
 class HealthResponse(BaseModel):
@@ -110,3 +121,155 @@ class DiagnosticsOut(BaseModel):
     disk_free_bytes: int
     keyring_available: bool
     version: str
+
+
+class CourseCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    code: str | None = Field(default=None, max_length=24)
+    term: str | None = Field(default=None, max_length=32)
+    color: str = Field(default="#6B7280", pattern=r"^#[0-9A-Fa-f]{6}$")
+    description: str | None = Field(default=None, max_length=2000)
+    position: int | None = Field(default=None, ge=0, le=10_000)
+
+
+class CourseUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    code: str | None = Field(default=None, max_length=24)
+    term: str | None = Field(default=None, max_length=32)
+    color: str | None = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")
+    description: str | None = Field(default=None, max_length=2000)
+    position: int | None = Field(default=None, ge=0, le=10_000)
+
+
+class CourseOut(BaseModel):
+    id: str
+    name: str
+    code: str | None
+    term: str | None
+    color: str
+    description: str | None
+    position: int
+    assignment_count: int
+    open_assignment_count: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class AssignmentCreate(BaseModel):
+    course_id: str
+    title: str = Field(min_length=1, max_length=160)
+    description: str | None = Field(default=None, max_length=20_000)
+    due_at: AwareDateTime
+    timezone: str | None = None
+    status: AssignmentStatus = "todo"
+    priority: AssignmentPriority = "med"
+    position: int | None = Field(default=None, ge=0, le=10_000)
+    checklist: list[str] = Field(default_factory=list, max_length=50)
+
+
+class AssignmentUpdate(BaseModel):
+    course_id: str | None = None
+    title: str | None = Field(default=None, min_length=1, max_length=160)
+    description: str | None = Field(default=None, max_length=20_000)
+    due_at: AwareDateTime | None = None
+    timezone: str | None = None
+    status: AssignmentStatus | None = None
+    priority: AssignmentPriority | None = None
+    position: int | None = Field(default=None, ge=0, le=10_000)
+
+
+class ChecklistItemCreate(BaseModel):
+    text: str = Field(min_length=1, max_length=280)
+    position: int | None = Field(default=None, ge=0, le=10_000)
+
+
+class ChecklistItemUpdate(BaseModel):
+    text: str | None = Field(default=None, min_length=1, max_length=280)
+    done: bool | None = None
+    position: int | None = Field(default=None, ge=0, le=10_000)
+
+
+class ChecklistItemOut(BaseModel):
+    id: str
+    text: str
+    done: bool
+    position: int
+
+
+class AssignmentSummary(BaseModel):
+    id: str
+    course_id: str
+    course_name: str
+    course_color: str
+    title: str
+    due_at: datetime
+    priority: AssignmentPriority
+    status: AssignmentStatus
+    checklist_done: int
+    checklist_total: int
+
+
+class AssignmentOut(BaseModel):
+    id: str
+    course_id: str
+    course_name: str
+    course_color: str
+    title: str
+    description: str | None
+    due_at: datetime
+    timezone: str
+    status: AssignmentStatus
+    priority: AssignmentPriority
+    position: int
+    checklist: list[ChecklistItemOut]
+    created_at: datetime
+    updated_at: datetime
+
+
+class StatusUpdate(BaseModel):
+    status: AssignmentStatus
+
+
+class DayGroup(BaseModel):
+    date: date
+    items: list[AssignmentSummary]
+
+
+class RecentNote(BaseModel):
+    id: str
+    title: str
+    updated_at: datetime
+    course_id: str | None
+    course_name: str | None
+    course_color: str | None
+
+
+class DashboardCounts(BaseModel):
+    courses: int
+    assignments: int
+    due_this_week: int
+
+
+class DashboardOut(BaseModel):
+    timezone: str
+    today: list[AssignmentSummary]
+    next_days: list[DayGroup]
+    recent_notes: list[RecentNote]
+    counts: DashboardCounts
+
+
+class UpcomingOut(BaseModel):
+    timezone: str
+    days: list[DayGroup]
+
+
+class CalendarDay(BaseModel):
+    date: date
+    count: int
+    items: list[AssignmentSummary]
+
+
+class CalendarOut(BaseModel):
+    month: str
+    timezone: str
+    days: list[CalendarDay]

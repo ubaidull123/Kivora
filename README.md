@@ -9,14 +9,16 @@ one app-data folder, backed by SQLite.
 
 ## Status
 
-**Phase 0 is complete.** The foundation, local database, one-command dev flow,
-real DOCX/PDF/Markdown/HTML/CSV/JSON generation, AI provider settings, the
-pywebview desktop shell, and the Windows CI packaging path are working.
+**Phase 1 is complete.** Courses, assignments, checklists, the home dashboard,
+Upcoming, and Calendar are working alongside the Phase 0 foundation: local
+SQLite, real DOCX/PDF/Markdown/HTML/CSV/JSON generation, AI provider settings,
+the pywebview desktop shell, and the Windows CI packaging path.
 
 See:
 
 - [`docs/IMPLEMENTATION.md`](docs/IMPLEMENTATION.md) — architecture and build plan
-- [`docs/PHASE-0.md`](docs/PHASE-0.md) — what shipped and what's next
+- [`docs/PHASE-0.md`](docs/PHASE-0.md) — foundation and AI connection work
+- [`docs/PHASE-1.md`](docs/PHASE-1.md) — courses, assignments, dashboard, calendar
 - [`docs/DECISIONS.md`](docs/DECISIONS.md) — locked decisions
 - [`docs/API.md`](docs/API.md), [`docs/ARTIFACTS.md`](docs/ARTIFACTS.md), [`docs/AI.md`](docs/AI.md)
 - [`docs/BUILD.md`](docs/BUILD.md) — dev, bundle, and Windows installer

@@ -191,6 +191,101 @@ Response `201`:
 The download route resolves the storage path inside the artifacts folder and
 rejects path traversal.
 
+## Courses
+
+`GET /api/courses` returns active courses with assignment counts:
+
+```json
+[
+  {
+    "id": "01M5...",
+    "name": "CS 101 — Introduction to Computing",
+    "code": "CS 101",
+    "term": "Fall 2026",
+    "color": "#2563EB",
+    "description": "Room 204",
+    "position": 1,
+    "assignment_count": 2,
+    "open_assignment_count": 1,
+    "created_at": "2026-10-20T14:00:00Z",
+    "updated_at": "2026-10-20T14:00:00Z"
+  }
+]
+```
+
+`POST /api/courses`:
+
+```json
+{
+  "name": "CS 101 — Introduction to Computing",
+  "code": "CS 101",
+  "term": "Fall 2026",
+  "color": "#2563EB",
+  "description": "Room 204"
+}
+```
+
+`GET /api/courses/{id}`, `PATCH /api/courses/{id}`, and `DELETE
+/api/courses/{id}` follow the same shape. Deleting a course is a soft delete
+and hides its assignments and notes.
+
+## Assignments
+
+`GET /api/assignments` accepts `course_id`, `status` (`todo`, `doing`, `done`),
+`from_date`, and `to_date` (`YYYY-MM-DD`). It returns summaries with checklist
+progress.
+
+`POST /api/assignments`:
+
+```json
+{
+  "course_id": "01M5...",
+  "title": "Problem set 3",
+  "description": "Chapter 4, questions 1–8.",
+  "due_at": "2026-10-25T23:59:00Z",
+  "timezone": "America/Toronto",
+  "status": "todo",
+  "priority": "high",
+  "checklist": ["Read chapter 4", "Draft answers", "Submit"]
+}
+```
+
+`due_at` must include a UTC offset. Times are stored in UTC and displayed in the
+profile timezone.
+
+`GET /api/assignments/{id}` includes the checklist. `PATCH
+/api/assignments/{id}` updates fields. `PATCH /api/assignments/{id}/status`
+accepts `{ "status": "doing" }`. Checklist items use:
+
+- `POST /api/assignments/{id}/checklist` with `{ "text": "..." }`
+- `PATCH /api/assignments/{id}/checklist/{itemId}` with `{ "done": true }`
+- `DELETE /api/assignments/{id}/checklist/{itemId}`
+
+## Dashboard, Upcoming, Calendar
+
+`GET /api/dashboard`:
+
+```json
+{
+  "timezone": "America/Toronto",
+  "today": [],
+  "next_days": [
+    { "date": "2026-10-21", "items": [] }
+  ],
+  "recent_notes": [],
+  "counts": {
+    "courses": 2,
+    "assignments": 5,
+    "due_this_week": 3
+  }
+}
+```
+
+`GET /api/upcoming?days=7` returns `{ timezone, days: [{ date, items }] }`.
+
+`GET /api/calendar?month=2026-10` returns `{ month, timezone, days: [{ date,
+count, items }] }` for every day in the month.
+
 ## Diagnostics
 
 `GET /api/diagnostics`

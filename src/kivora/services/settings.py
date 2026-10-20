@@ -26,6 +26,7 @@ from kivora.schemas import (
     ConfigOut,
     ConfigUpdate,
 )
+from kivora.services.time import validate_timezone
 
 
 def _backfill_key_hint(context: AppContext) -> str | None:
@@ -64,6 +65,14 @@ def update_config(context: AppContext, update: ConfigUpdate) -> ConfigOut:
         value = getattr(update, field)
         if value is not None:
             patch[field] = value
+    if update.timezone is not None:
+        try:
+            validate_timezone(update.timezone)
+        except ValueError as exc:
+            raise ConfigValidationError(
+                [{"field": "timezone", "message": str(exc)}]
+            ) from exc
+
     if update.ai is not None:
         patch["ai"] = update.ai.model_dump()
 

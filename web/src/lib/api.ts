@@ -109,6 +109,148 @@ export interface Diagnostics {
   version: string;
 }
 
+export type AssignmentStatus = "todo" | "doing" | "done";
+export type AssignmentPriority = "low" | "med" | "high";
+
+export interface Course {
+  id: string;
+  name: string;
+  code: string | null;
+  term: string | null;
+  color: string;
+  description: string | null;
+  position: number;
+  assignment_count: number;
+  open_assignment_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CoursePayload {
+  name: string;
+  code?: string;
+  term?: string;
+  color?: string;
+  description?: string;
+  position?: number;
+}
+
+export interface ChecklistItem {
+  id: string;
+  text: string;
+  done: boolean;
+  position: number;
+}
+
+export interface AssignmentSummary {
+  id: string;
+  course_id: string;
+  course_name: string;
+  course_color: string;
+  title: string;
+  due_at: string;
+  priority: AssignmentPriority;
+  status: AssignmentStatus;
+  checklist_done: number;
+  checklist_total: number;
+}
+
+export interface Assignment {
+  id: string;
+  course_id: string;
+  course_name: string;
+  course_color: string;
+  title: string;
+  description: string | null;
+  due_at: string;
+  timezone: string;
+  status: AssignmentStatus;
+  priority: AssignmentPriority;
+  position: number;
+  checklist: ChecklistItem[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AssignmentPayload {
+  course_id: string;
+  title: string;
+  description?: string;
+  due_at: string;
+  timezone?: string;
+  status?: AssignmentStatus;
+  priority?: AssignmentPriority;
+  position?: number;
+  checklist?: string[];
+}
+
+export interface AssignmentUpdatePayload {
+  course_id?: string;
+  title?: string;
+  description?: string;
+  due_at?: string;
+  timezone?: string;
+  status?: AssignmentStatus;
+  priority?: AssignmentPriority;
+  position?: number;
+}
+
+export interface DayGroup {
+  date: string;
+  items: AssignmentSummary[];
+}
+
+export interface RecentNote {
+  id: string;
+  title: string;
+  updated_at: string;
+  course_id: string | null;
+  course_name: string | null;
+  course_color: string | null;
+}
+
+export interface Dashboard {
+  timezone: string;
+  today: AssignmentSummary[];
+  next_days: DayGroup[];
+  recent_notes: RecentNote[];
+  counts: {
+    courses: number;
+    assignments: number;
+    due_this_week: number;
+  };
+}
+
+export interface Upcoming {
+  timezone: string;
+  days: DayGroup[];
+}
+
+export interface CalendarDay {
+  date: string;
+  count: number;
+  items: AssignmentSummary[];
+}
+
+export interface CalendarResponse {
+  month: string;
+  timezone: string;
+  days: CalendarDay[];
+}
+
+function queryString(
+  params: Record<string, string | number | undefined | null>,
+): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && value !== "") {
+      search.set(key, String(value));
+    }
+  }
+  const query = search.toString();
+  return query ? `?${query}` : "";
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
     ...init,
@@ -162,6 +304,69 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload ?? {}),
     }),
+  courses: () => request<Course[]>("/api/courses"),
+  course: (id: string) => request<Course>(`/api/courses/${id}`),
+  createCourse: (payload: CoursePayload) =>
+    request<Course>("/api/courses", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateCourse: (id: string, payload: Partial<CoursePayload>) =>
+    request<Course>(`/api/courses/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deleteCourse: (id: string) =>
+    request<void>(`/api/courses/${id}`, { method: "DELETE" }),
+  assignments: (params?: {
+    course_id?: string;
+    status?: AssignmentStatus;
+    from_date?: string;
+    to_date?: string;
+  }) => request<AssignmentSummary[]>(`/api/assignments${queryString(params ?? {})}`),
+  assignment: (id: string) =>
+    request<Assignment>(`/api/assignments/${id}`),
+  createAssignment: (payload: AssignmentPayload) =>
+    request<Assignment>("/api/assignments", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateAssignment: (id: string, payload: AssignmentUpdatePayload) =>
+    request<Assignment>(`/api/assignments/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deleteAssignment: (id: string) =>
+    request<void>(`/api/assignments/${id}`, { method: "DELETE" }),
+  setAssignmentStatus: (id: string, status: AssignmentStatus) =>
+    request<Assignment>(`/api/assignments/${id}/status`, {
+      method: "PATCH",
+      body: JSON.stringify({ status }),
+    }),
+  addChecklistItem: (assignmentId: string, text: string) =>
+    request<ChecklistItem>(`/api/assignments/${assignmentId}/checklist`, {
+      method: "POST",
+      body: JSON.stringify({ text }),
+    }),
+  updateChecklistItem: (
+    assignmentId: string,
+    itemId: string,
+    payload: { text?: string; done?: boolean; position?: number },
+  ) =>
+    request<ChecklistItem>(
+      `/api/assignments/${assignmentId}/checklist/${itemId}`,
+      { method: "PATCH", body: JSON.stringify(payload) },
+    ),
+  deleteChecklistItem: (assignmentId: string, itemId: string) =>
+    request<void>(
+      `/api/assignments/${assignmentId}/checklist/${itemId}`,
+      { method: "DELETE" },
+    ),
+  dashboard: () => request<Dashboard>("/api/dashboard"),
+  upcoming: (days = 7) =>
+    request<Upcoming>(`/api/upcoming${queryString({ days })}`),
+  calendar: (month: string) =>
+    request<CalendarResponse>(`/api/calendar${queryString({ month })}`),
   formats: () => request<Format[]>("/api/artifacts/formats"),
   artifacts: () => request<Artifact[]>("/api/artifacts"),
   createArtifact: (payload: CreateArtifactPayload) =>

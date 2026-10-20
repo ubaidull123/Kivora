@@ -1,0 +1,364 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  ArrowLeft,
+  Check,
+  ListChecks,
+  Pencil,
+  Plus,
+  Trash2,
+} from "lucide-react";
+import { useState, type FormEvent } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { toast } from "sonner";
+import { AssignmentForm } from "../components/AssignmentForm";
+import { EmptyState } from "../components/EmptyState";
+import { PriorityBadge, StatusBadge } from "../components/StatusBadge";
+import { Badge } from "../components/ui/Badge";
+import { Button } from "../components/ui/Button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "../components/ui/Card";
+import { Input } from "../components/ui/Input";
+import { Spinner } from "../components/ui/Spinner";
+import {
+  api,
+  type AssignmentPayload,
+  type AssignmentStatus,
+} from "../lib/api";
+import { formatDueLong } from "../lib/time";
+import { cn } from "../lib/utils";
+
+const STATUS_OPTIONS: Array<{ value: AssignmentStatus; label: string }> = [
+  { value: "todo", label: "To do" },
+  { value: "doing", label: "In progress" },
+  { value: "done", label: "Done" },
+];
+
+export default function AssignmentDetail() {
+  const { id } = useParams<{ id: string }>();
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const [editing, setEditing] = useState(false);
+  const [newItem, setNewItem] = useState("");
+
+  const assignment = useQuery({
+    queryKey: ["assignment", id],
+    queryFn: () => api.assignment(id ?? ""),
+    enabled: Boolean(id),
+  });
+  const courses = useQuery({ queryKey: ["courses"], queryFn: api.courses });
+  const config = useQuery({ queryKey: ["config"], queryFn: api.config });
+
+  function invalidate() {
+    void queryClient.invalidateQueries({ queryKey: ["assignment", id] });
+    void queryClient.invalidateQueries({ queryKey: ["assignments"] });
+    void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+    void queryClient.invalidateQueries({ queryKey: ["courses"] });
+  }
+
+  const update = useMutation({
+    mutationFn: (payload: AssignmentPayload) =>
+      api.updateAssignment(id ?? "", payload),
+    onSuccess: () => {
+      setEditing(false);
+      invalidate();
+      toast.success("Assignment updated");
+    },
+    onError: (error: Error) =>
+      toast.error("Could not update the assignment", {
+        description: error.message,
+      }),
+  });
+
+  const remove = useMutation({
+    mutationFn: () => api.deleteAssignment(id ?? ""),
+    onSuccess: () => {
+      invalidate();
+      toast.success("Assignment deleted");
+      navigate("/assignments");
+    },
+    onError: (error: Error) =>
+      toast.error("Could not delete the assignment", {
+        description: error.message,
+      }),
+  });
+
+  const setStatus = useMutation({
+    mutationFn: (status: AssignmentStatus) =>
+      api.setAssignmentStatus(id ?? "", status),
+    onSuccess: () => {
+      invalidate();
+      toast.success("Status updated");
+    },
+    onError: (error: Error) =>
+      toast.error("Could not update the status", {
+        description: error.message,
+      }),
+  });
+
+  const addItem = useMutation({
+    mutationFn: (text: string) => api.addChecklistItem(id ?? "", text),
+    onSuccess: () => {
+      setNewItem("");
+      invalidate();
+    },
+    onError: (error: Error) =>
+      toast.error("Could not add the item", { description: error.message }),
+  });
+
+  const toggleItem = useMutation({
+    mutationFn: ({
+      itemId,
+      done,
+    }: {
+      itemId: string;
+      done: boolean;
+    }) => api.updateChecklistItem(id ?? "", itemId, { done }),
+    onSuccess: () => invalidate(),
+    onError: (error: Error) =>
+      toast.error("Could not update the item", {
+        description: error.message,
+      }),
+  });
+
+  const deleteItem = useMutation({
+    mutationFn: (itemId: string) => api.deleteChecklistItem(id ?? "", itemId),
+    onSuccess: () => invalidate(),
+    onError: (error: Error) =>
+      toast.error("Could not delete the item", {
+        description: error.message,
+      }),
+  });
+
+  function submitItem(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!newItem.trim()) return;
+    addItem.mutate(newItem.trim());
+  }
+
+  if (assignment.isPending) {
+    return (
+      <div className="flex items-center gap-2 py-10 text-sm text-ink-3">
+        <Spinner /> Loading assignment…
+      </div>
+    );
+  }
+
+  if (assignment.isError) {
+    return (
+      <div className="space-y-4">
+        <p className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
+          {assignment.error.message}
+        </p>
+        <Link to="/assignments">
+          <Button variant="secondary">
+            <ArrowLeft className="h-4 w-4" />
+            Back to assignments
+          </Button>
+        </Link>
+      </div>
+    );
+  }
+
+  const data = assignment.data;
+  const timezone = config.data?.timezone ?? data.timezone;
+  const doneCount = data.checklist.filter((item) => item.done).length;
+  const total = data.checklist.length;
+
+  return (
+    <div className="space-y-6">
+      <Link
+        to="/assignments"
+        className="inline-flex items-center gap-1 text-sm text-ink-3 hover:text-ink-1"
+      >
+        <ArrowLeft className="h-4 w-4" />
+        Assignments
+      </Link>
+
+      <section className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex min-w-0 items-start gap-3">
+          <span
+            className="mt-1.5 h-10 w-2 shrink-0 rounded-full"
+            style={{ backgroundColor: data.course_color }}
+          />
+          <div className="min-w-0">
+            <h1 className="text-3xl font-semibold tracking-tight text-ink-1">
+              {data.title}
+            </h1>
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-ink-3">
+              <Link
+                to={`/courses/${data.course_id}`}
+                className="font-medium text-accent hover:underline"
+              >
+                {data.course_name}
+              </Link>
+              <span>·</span>
+              <span>{formatDueLong(data.due_at, timezone)}</span>
+            </div>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <PriorityBadge priority={data.priority} />
+              <StatusBadge status={data.status} />
+              {total > 0 ? (
+                <Badge variant="neutral">
+                  {doneCount}/{total} checklist
+                </Badge>
+              ) : null}
+            </div>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" onClick={() => setEditing((value) => !value)}>
+            <Pencil className="h-4 w-4" />
+            Edit
+          </Button>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              if (window.confirm(`Delete "${data.title}"?`)) {
+                remove.mutate();
+              }
+            }}
+            disabled={remove.isPending}
+          >
+            <Trash2 className="h-4 w-4" />
+            Delete
+          </Button>
+        </div>
+      </section>
+
+      <div className="flex flex-wrap gap-1">
+        {STATUS_OPTIONS.map((option) => (
+          <Button
+            key={option.value}
+            size="sm"
+            variant={data.status === option.value ? "primary" : "secondary"}
+            onClick={() => setStatus.mutate(option.value)}
+            disabled={setStatus.isPending || data.status === option.value}
+          >
+            {data.status === option.value ? <Check className="h-3.5 w-3.5" /> : null}
+            {option.label}
+          </Button>
+        ))}
+      </div>
+
+      {editing ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Edit assignment</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <AssignmentForm
+              courses={courses.data ?? []}
+              timezone={timezone}
+              initial={data}
+              onSubmit={(payload) => update.mutate(payload)}
+              onCancel={() => setEditing(false)}
+              submitting={update.isPending}
+              submitLabel="Save assignment"
+            />
+          </CardContent>
+        </Card>
+      ) : null}
+
+      <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+        <Card>
+          <CardHeader>
+            <CardTitle>Description</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {data.description ? (
+              <p className="whitespace-pre-wrap text-sm leading-6 text-ink-2">
+                {data.description}
+              </p>
+            ) : (
+              <p className="text-sm text-ink-3">No description yet.</p>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <ListChecks className="h-4 w-4 text-accent" />
+              <CardTitle>Checklist</CardTitle>
+            </div>
+            <CardDescription>
+              {total ? `${doneCount} of ${total} done` : "Break the work into small steps."}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {data.checklist.length === 0 ? (
+              <EmptyState
+                title="No subtasks yet"
+                description="Add the first step below."
+                className="border-0 px-0 shadow-none"
+              />
+            ) : (
+              <ul className="space-y-2">
+                {data.checklist.map((item) => (
+                  <li
+                    key={item.id}
+                    className="group flex items-center gap-2 rounded-lg px-1 py-1 hover:bg-surface-2"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={item.done}
+                      onChange={() =>
+                        toggleItem.mutate({
+                          itemId: item.id,
+                          done: !item.done,
+                        })
+                      }
+                      className="h-4 w-4 accent-[var(--k-accent)]"
+                      aria-label={`Mark ${item.text} ${item.done ? "not done" : "done"}`}
+                    />
+                    <span
+                      className={cn(
+                        "flex-1 text-sm",
+                        item.done
+                          ? "text-ink-3 line-through"
+                          : "text-ink-2",
+                      )}
+                    >
+                      {item.text}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label={`Delete ${item.text}`}
+                      onClick={() => deleteItem.mutate(item.id)}
+                      className="rounded p-1 text-ink-3 opacity-0 hover:bg-danger-soft hover:text-danger group-hover:opacity-100"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <form onSubmit={submitItem} className="flex gap-2">
+              <Input
+                value={newItem}
+                onChange={(event) => setNewItem(event.target.value)}
+                placeholder="Add a step"
+                aria-label="New checklist item"
+                maxLength={280}
+              />
+              <Button
+                type="submit"
+                variant="secondary"
+                disabled={!newItem.trim() || addItem.isPending}
+              >
+                {addItem.isPending ? <Spinner /> : <Plus className="h-4 w-4" />}
+                Add
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}

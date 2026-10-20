@@ -271,6 +271,18 @@ function SettingsForm({
                   placeholder="America/Toronto"
                   maxLength={64}
                 />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() =>
+                    setTimezone(
+                      Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+                    )
+                  }
+                >
+                  Use this device&apos;s timezone
+                </Button>
               </Field>
               <Button
                 onClick={() => saveProfile.mutate()}

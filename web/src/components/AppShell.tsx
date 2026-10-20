@@ -1,9 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import {
+  BookOpen,
+  CalendarClock,
+  CalendarDays,
   CircleAlert,
   FileText,
   HardDrive,
   Home,
+  ListChecks,
   Settings,
   ShieldCheck,
 } from "lucide-react";
@@ -14,6 +18,10 @@ import { Badge } from "./ui/Badge";
 
 const navigation = [
   { to: "/", label: "Home", icon: Home },
+  { to: "/courses", label: "Courses", icon: BookOpen },
+  { to: "/assignments", label: "Assignments", icon: ListChecks },
+  { to: "/upcoming", label: "Upcoming", icon: CalendarClock },
+  { to: "/calendar", label: "Calendar", icon: CalendarDays },
   { to: "/artifacts", label: "Artifacts", icon: FileText },
   { to: "/settings", label: "Settings", icon: Settings },
 ];

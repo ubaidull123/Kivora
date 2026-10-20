@@ -10,7 +10,15 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from kivora import __version__
-from kivora.api.routes import artifacts, config, diagnostics, health
+from kivora.api.routes import (
+    artifacts,
+    assignments,
+    config,
+    courses,
+    dashboard,
+    diagnostics,
+    health,
+)
 from kivora.core.context import AppContext
 
 logger = logging.getLogger(__name__)
@@ -63,6 +71,9 @@ def create_app(context: AppContext) -> FastAPI:
 
     app.include_router(health.router, prefix="/api", tags=["health"])
     app.include_router(config.router, prefix="/api", tags=["config"])
+    app.include_router(courses.router, prefix="/api", tags=["courses"])
+    app.include_router(assignments.router, prefix="/api", tags=["assignments"])
+    app.include_router(dashboard.router, prefix="/api", tags=["dashboard"])
     app.include_router(artifacts.router, prefix="/api", tags=["artifacts"])
     app.include_router(diagnostics.router, prefix="/api", tags=["diagnostics"])
 

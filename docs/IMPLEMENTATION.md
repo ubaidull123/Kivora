@@ -142,7 +142,7 @@ Key rules:
 The full schema is in `src/kivora/models/entities.py`; migrations are in
 `alembic/versions/`.
 
-## 7. API surface (Phase 0)
+## 7. API surface (Phase 1)
 
 | Method | Path | Purpose |
 | --- | --- | --- |
@@ -153,6 +153,16 @@ The full schema is in `src/kivora/models/entities.py`; migrations are in
 | DELETE | `/api/config/ai-key` | remove the key |
 | GET | `/api/ai/providers` | provider presets |
 | POST | `/api/ai/test` | LangChain connection test |
+| GET/POST | `/api/courses` | list / create courses |
+| GET/PATCH/DELETE | `/api/courses/{id}` | detail / update / soft delete |
+| GET/POST | `/api/assignments` | list / create assignments |
+| GET/PATCH/DELETE | `/api/assignments/{id}` | detail / update / soft delete |
+| PATCH | `/api/assignments/{id}/status` | todo / doing / done |
+| POST | `/api/assignments/{id}/checklist` | add a checklist item |
+| PATCH/DELETE | `/api/assignments/{id}/checklist/{itemId}` | toggle/edit/delete |
+| GET | `/api/dashboard` | today, next days, recent notes, counts |
+| GET | `/api/upcoming` | day-grouped deadlines |
+| GET | `/api/calendar` | month view |
 | GET | `/api/artifacts/formats` | supported formats |
 | GET | `/api/artifacts` | list artifacts |
 | POST | `/api/artifacts` | generate + validate + store |
@@ -161,7 +171,7 @@ The full schema is in `src/kivora/models/entities.py`; migrations are in
 | GET | `/api/diagnostics` | sizes and disk space |
 | POST | `/api/diagnostics/open-data-dir` | open the folder in the OS |
 
-Courses, assignments, notes, and search endpoints arrive in Phase 1–2.
+Notes, search, and attachment endpoints arrive in Phase 2.
 
 ## 8. AI
 
@@ -224,8 +234,8 @@ admin rights. User data is kept in `%LOCALAPPDATA%\Kivora`.
 | Phase | Scope | Status |
 | --- | --- | --- |
 | 0 | Shell, DB, one-command dev, DOCX/PDF/MD/HTML/CSV/JSON, AI settings | **Done** |
-| 1 | Courses, assignments, checklist, home/upcoming/calendar | Next |
-| 2 | Notes, autosave, FTS5 search UI, attachments | Planned |
+| 1 | Courses, assignments, checklist, home/upcoming/calendar | **Done** |
+| 2 | Notes, autosave, FTS5 search UI, attachments | Next |
 | 3 | PPTX, XLSX, `.ipynb`, code, ZIP, Mermaid/SVG | Planned |
 | 4 | LangChain summarizer, breakdown, creator planning | Planned |
 | 5 | Backup/restore, export/import, hardening, a11y | Planned |

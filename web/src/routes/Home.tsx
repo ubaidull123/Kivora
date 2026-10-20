@@ -1,15 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowDownToLine,
+  BookOpen,
+  CalendarClock,
   CheckCircle2,
   FilePlus2,
-  FileText,
-  HardDrive,
-  Sparkles,
+  ListChecks,
   Wand2,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { Link } from "react-router-dom";
 import { toast } from "sonner";
+import { AssignmentList } from "../components/AssignmentRow";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import {
@@ -22,6 +24,7 @@ import {
 import { Field, Input, Textarea } from "../components/ui/Input";
 import { Spinner } from "../components/ui/Spinner";
 import { api, inlineDownloadUrl, type Artifact } from "../lib/api";
+import { dayLabel, formatNoteDate } from "../lib/time";
 import { cn, formatBytes, formatRelative } from "../lib/utils";
 
 const DEFAULT_REQUEST =
@@ -112,10 +115,7 @@ export default function Home() {
   const config = useQuery({ queryKey: ["config"], queryFn: api.config });
   const formats = useQuery({ queryKey: ["formats"], queryFn: api.formats });
   const artifacts = useQuery({ queryKey: ["artifacts"], queryFn: api.artifacts });
-  const diagnostics = useQuery({
-    queryKey: ["diagnostics"],
-    queryFn: api.diagnostics,
-  });
+  const dashboard = useQuery({ queryKey: ["dashboard"], queryFn: api.dashboard });
 
   const activeFormat =
     formats.data?.some((item) => item.format === format)
@@ -132,7 +132,6 @@ export default function Home() {
     onSuccess: (artifact) => {
       setLastArtifact(artifact);
       void queryClient.invalidateQueries({ queryKey: ["artifacts"] });
-      void queryClient.invalidateQueries({ queryKey: ["diagnostics"] });
       toast.success("File created", {
         description: `${artifact.title} · ${formatBytes(artifact.size_bytes)}`,
       });
@@ -144,17 +143,12 @@ export default function Home() {
 
   const firstName =
     config.data?.profile_name?.trim().split(/\s+/)[0] || "there";
-  const aiStatus = config.data?.ai.enabled
-    ? config.data.ai.has_api_key ||
-      config.data.ai.provider === "ollama" ||
-      config.data.ai.provider === "lmstudio"
-      ? "Configured"
-      : "Needs a key"
-    : "Off";
   const artifactCount = artifacts.data?.length ?? 0;
-  const localBytes =
-    (diagnostics.data?.database_bytes ?? 0) +
-    (diagnostics.data?.artifacts_bytes ?? 0);
+  const timezone = dashboard.data?.timezone ?? config.data?.timezone ?? "UTC";
+  const today = dashboard.data?.today ?? [];
+  const nextDays = dashboard.data?.next_days ?? [];
+  const recentNotes = dashboard.data?.recent_notes ?? [];
+  const counts = dashboard.data?.counts;
 
   return (
     <div className="space-y-8">
@@ -172,24 +166,128 @@ export default function Home() {
 
       <section className="grid gap-4 sm:grid-cols-3">
         <StatCard
-          label="Artifacts"
-          value={String(artifactCount)}
-          hint="Real files generated locally"
-          icon={<FileText className="h-5 w-5" />}
+          label="Due this week"
+          value={String(counts?.due_this_week ?? 0)}
+          hint="Today and the next 7 days"
+          icon={<CalendarClock className="h-5 w-5" />}
         />
         <StatCard
-          label="AI"
-          value={aiStatus}
-          hint="Optional · off by default"
-          icon={<Sparkles className="h-5 w-5" />}
+          label="Courses"
+          value={String(counts?.courses ?? 0)}
+          hint="Active courses"
+          icon={<BookOpen className="h-5 w-5" />}
         />
         <StatCard
-          label="Local data"
-          value={formatBytes(localBytes)}
-          hint="Database plus generated files"
-          icon={<HardDrive className="h-5 w-5" />}
+          label="Assignments"
+          value={String(counts?.assignments ?? 0)}
+          hint="Everything still on the list"
+          icon={<ListChecks className="h-5 w-5" />}
         />
       </section>
+
+      {dashboard.isError ? (
+        <p className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
+          {dashboard.error.message}
+        </p>
+      ) : null}
+
+      <section className="grid gap-6 lg:grid-cols-[1.5fr_1fr]">
+        <Card>
+          <CardHeader>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <CardTitle>Today</CardTitle>
+                <CardDescription>
+                  {today.length
+                    ? `${today.length} deadline${today.length === 1 ? "" : "s"} today.`
+                    : "Nothing due today."}
+                </CardDescription>
+              </div>
+              <Link
+                to="/upcoming"
+                className="text-sm font-medium text-accent hover:underline"
+              >
+                View week
+              </Link>
+            </div>
+          </CardHeader>
+          <CardContent>
+            {dashboard.isPending ? (
+              <div className="flex items-center gap-2 py-4 text-sm text-ink-3">
+                <Spinner /> Loading your week…
+              </div>
+            ) : today.length ? (
+              <AssignmentList assignments={today} timezone={timezone} />
+            ) : (
+              <p className="py-4 text-sm text-ink-3">
+                Nothing due today. You can plan ahead or take a break.
+              </p>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Recent notes</CardTitle>
+            <CardDescription>
+              {recentNotes.length
+                ? "Your most recently edited notes."
+                : "The note editor arrives in Phase 2."}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {recentNotes.length ? (
+              <ul className="divide-y divide-border">
+                {recentNotes.map((note) => (
+                  <li key={note.id} className="py-2.5">
+                    <p className="truncate text-sm font-medium text-ink-1">
+                      {note.title}
+                    </p>
+                    <p className="mt-0.5 text-xs text-ink-3">
+                      {note.course_name ? `${note.course_name} · ` : ""}
+                      {formatNoteDate(note.updated_at, timezone)}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="py-4 text-sm text-ink-3">
+                No notes yet. Create a course and add notes next.
+              </p>
+            )}
+          </CardContent>
+        </Card>
+      </section>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Next 7 days</CardTitle>
+          <CardDescription>
+            A calm look at what is coming, grouped by day.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {nextDays.map((day) => (
+            <div key={day.date}>
+              <div className="flex items-center justify-between gap-3 border-b border-border pb-1">
+                <p className="text-sm font-semibold text-ink-1">
+                  {dayLabel(day.date, timezone)}
+                </p>
+                <span className="text-xs text-ink-3">{day.date}</span>
+              </div>
+              {day.items.length ? (
+                <AssignmentList
+                  assignments={day.items}
+                  timezone={timezone}
+                  className="pt-1"
+                />
+              ) : (
+                <p className="py-2 text-sm text-ink-3">Nothing due.</p>
+              )}
+            </div>
+          ))}
+        </CardContent>
+      </Card>
 
       <section className="grid gap-6 lg:grid-cols-[1.5fr_1fr]">
         <Card>
@@ -281,13 +379,14 @@ export default function Home() {
           <Card>
             <CardHeader>
               <CardTitle>What works now</CardTitle>
-              <CardDescription>The Phase 0 foundation.</CardDescription>
+              <CardDescription>The Phase 1 foundation.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3 text-sm text-ink-2">
               {[
+                "Courses, assignments, checklists, and a weekly view",
+                "A home dashboard grouped by your timezone",
                 "SQLite database in your local data folder",
                 "Real DOCX, PDF, Markdown, HTML, CSV, and JSON files",
-                "Structural validation before a file is saved",
                 "Dynamic AI provider settings with encrypted key storage",
                 "The same UI in the desktop window and your browser",
               ].map((item) => (

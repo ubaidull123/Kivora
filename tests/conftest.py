@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import threading
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
@@ -40,6 +41,44 @@ def client(app_context: AppContext) -> Iterator[TestClient]:
     app = create_app(app_context)
     with TestClient(app, raise_server_exceptions=False) as test_client:
         yield test_client
+
+
+@pytest.fixture()
+def course_factory(client: TestClient):
+    def create(**overrides):
+        payload = {
+            "name": "CS 101",
+            "code": "CS 101",
+            "term": "Fall 2026",
+            "color": "#2563EB",
+            "description": "Introduction to computing",
+        }
+        payload.update(overrides)
+        response = client.post("/api/courses", json=payload)
+        assert response.status_code == 201, response.text
+        return response.json()
+
+    return create
+
+
+@pytest.fixture()
+def assignment_factory(client: TestClient):
+    def create(course_id: str, **overrides):
+        payload = {
+            "course_id": course_id,
+            "title": "Problem set 1",
+            "description": "Read the chapter and answer the questions.",
+            "due_at": (datetime.now(UTC) + timedelta(days=1)).isoformat(),
+            "status": "todo",
+            "priority": "med",
+            "checklist": [],
+        }
+        payload.update(overrides)
+        response = client.post("/api/assignments", json=payload)
+        assert response.status_code == 201, response.text
+        return response.json()
+
+    return create
 
 
 @pytest.fixture()

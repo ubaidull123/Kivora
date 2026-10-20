@@ -1,15 +1,27 @@
 import { Route, Routes } from "react-router-dom";
 import { AppShell } from "./components/AppShell";
 import Artifacts from "./routes/Artifacts";
+import AssignmentDetail from "./routes/AssignmentDetail";
+import Assignments from "./routes/Assignments";
+import CalendarPage from "./routes/Calendar";
+import CourseDetail from "./routes/CourseDetail";
+import Courses from "./routes/Courses";
 import Home from "./routes/Home";
 import NotFound from "./routes/NotFound";
 import Settings from "./routes/Settings";
+import Upcoming from "./routes/Upcoming";
 
 export default function App() {
   return (
     <Routes>
       <Route element={<AppShell />}>
         <Route index element={<Home />} />
+        <Route path="courses" element={<Courses />} />
+        <Route path="courses/:id" element={<CourseDetail />} />
+        <Route path="assignments" element={<Assignments />} />
+        <Route path="assignments/:id" element={<AssignmentDetail />} />
+        <Route path="upcoming" element={<Upcoming />} />
+        <Route path="calendar" element={<CalendarPage />} />
         <Route path="artifacts" element={<Artifacts />} />
         <Route path="settings" element={<Settings />} />
         <Route path="*" element={<NotFound />} />
