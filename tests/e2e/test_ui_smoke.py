@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import re
 
@@ -38,3 +39,86 @@ def test_settings_page_has_profile_and_ai(page: Page) -> None:
     ).to_be_visible()
     expect(page.get_by_text("AI provider")).to_be_visible()
     expect(page.get_by_text("Local data")).to_be_visible()
+
+
+def test_openrouter_preset_fills_the_free_model(page: Page) -> None:
+    base_url = os.environ["KIVORA_E2E_URL"]
+    page.goto(f"{base_url}/settings")
+
+    provider = page.get_by_label("Provider")
+    expect(provider.locator("option")).to_have_count(7)
+    provider.select_option("openai")
+    provider.select_option("openrouter")
+
+    expect(page.get_by_label("Base URL")).to_have_value(
+        "https://openrouter.ai/api/v1"
+    )
+    expect(page.get_by_label("Model")).to_have_value(
+        "minimax/minimax-m3.1-flash:free"
+    )
+
+
+def test_ai_connection_with_mock_provider(
+    page: Page, mock_openai_server: str
+) -> None:
+    base_url = os.environ["KIVORA_E2E_URL"]
+    page.goto(f"{base_url}/settings")
+
+    provider = page.get_by_label("Provider")
+    expect(provider.locator("option")).to_have_count(7)
+    provider.select_option("custom")
+
+    page.get_by_label("Base URL").fill(mock_openai_server)
+    page.get_by_label("Model").fill("mock-model")
+    page.get_by_label("API key").fill("test-key")
+
+    toggle = page.get_by_role("switch", name="Enable AI")
+    if toggle.get_attribute("aria-checked") == "true":
+        toggle.click()
+
+    page.get_by_role("button", name="Test connection").click()
+    expect(page.get_by_text("Connection works", exact=True)).to_be_visible(
+        timeout=20_000
+    )
+    expect(page.get_by_text("Turn on the AI switch and save")).to_be_visible()
+
+
+def test_saved_key_mismatch_shows_a_switch_action(page: Page) -> None:
+    config = {
+        "profile_name": "Test",
+        "timezone": "UTC",
+        "theme": "system",
+        "locale": "en-US",
+        "ai": {
+            "enabled": False,
+            "provider": "openai",
+            "base_url": "https://api.openai.com/v1",
+            "model": "gpt-4.1-mini",
+            "temperature": 0.2,
+            "max_tokens": 2048,
+            "has_api_key": True,
+            "key_hint": "openrouter",
+        },
+        "keyring_available": True,
+        "data_dir": "/tmp/kivora-test",
+    }
+    page.route(
+        "**/api/config",
+        lambda route: route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=json.dumps(config),
+        ),
+    )
+
+    base_url = os.environ["KIVORA_E2E_URL"]
+    page.goto(f"{base_url}/settings")
+
+    expect(
+        page.get_by_text("Your saved key looks like it belongs to OpenRouter")
+    ).to_be_visible()
+    page.get_by_role("button", name="Use OpenRouter").click()
+    expect(
+        page.get_by_text("Your saved key looks like it belongs to OpenRouter")
+    ).to_have_count(0)
+    expect(page.get_by_label("Provider")).to_have_value("openrouter")

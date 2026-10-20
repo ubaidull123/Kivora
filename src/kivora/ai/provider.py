@@ -25,7 +25,7 @@ PROVIDER_PRESETS: dict[str, dict[str, str | bool]] = {
     "openrouter": {
         "label": "OpenRouter",
         "base_url": "https://openrouter.ai/api/v1",
-        "model": "openai/gpt-4.1-mini",
+        "model": "minimax/minimax-m3.1-flash:free",
         "requires_key": True,
     },
     "groq": {
@@ -111,7 +111,7 @@ def test_connection(config: AIConfig, api_key: str | None) -> AITestResult:
     except Exception as exc:  # noqa: BLE001
         return AITestResult(
             ok=False,
-            message=f"{type(exc).__name__}: {exc}"[:500],
+            message=redact(f"{type(exc).__name__}: {exc}")[:500],
             latency_ms=int((time.perf_counter() - started) * 1000),
             model=config.model,
         )

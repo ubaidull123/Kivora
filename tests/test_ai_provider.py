@@ -44,6 +44,23 @@ def test_connection_success(monkeypatch) -> None:
     assert result.model == "gpt-4.1-mini"
 
 
+def test_connection_against_a_real_openai_compatible_server(
+    mock_openai_server: str,
+) -> None:
+    config = AIConfig(
+        enabled=True,
+        provider="custom",
+        base_url=mock_openai_server,
+        model="mock-model",
+        temperature=0.1,
+        max_tokens=16,
+    )
+    result = provider.test_connection(config, "test-key")
+    assert result.ok is True, result.message
+    assert "OK" in result.message
+    assert result.model == "mock-model"
+
+
 def test_connection_failure_is_returned_not_raised(monkeypatch) -> None:
     def fail(config, key):  # noqa: ANN001
         raise RuntimeError("provider unavailable")

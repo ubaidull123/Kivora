@@ -49,7 +49,8 @@ Errors use a stable JSON shape:
     "model": "gpt-4.1-mini",
     "temperature": 0.2,
     "max_tokens": 2048,
-    "has_api_key": false
+    "has_api_key": false,
+    "key_hint": null
   },
   "keyring_available": true,
   "data_dir": "C:\\Users\\Maya\\AppData\\Local\\Kivora"
@@ -84,16 +85,48 @@ credential store. The key is never returned.
 `GET /api/ai/providers` returns the presets (`openai`, `openrouter`, `groq`,
 `together`, `ollama`, `lmstudio`, `custom`).
 
-`POST /api/ai/test` tests the currently saved provider configuration:
+`POST /api/ai/test` tests the provider. The body is optional; when supplied it
+uses the values from the settings form, so the user can test before saving. It
+does not require AI to be enabled.
+
+```json
+{
+  "provider": "openrouter",
+  "base_url": "https://openrouter.ai/api/v1",
+  "model": "minimax/minimax-m3.1-flash:free",
+  "temperature": 0.2,
+  "max_tokens": 2048,
+  "api_key": "optional; otherwise the stored key is used"
+}
+```
+
+Success:
 
 ```json
 {
   "ok": true,
   "message": "OK",
   "latency_ms": 842,
-  "model": "gpt-4.1-mini"
+  "model": "minimax/minimax-m3.1-flash:free",
+  "suggested_provider": null
 }
 ```
+
+Provider mismatch (for example, an OpenRouter key with the OpenAI provider):
+
+```json
+{
+  "ok": false,
+  "message": "This key looks like it belongs to OpenRouter. Switch the provider to OpenRouter and try again.",
+  "latency_ms": 0,
+  "model": "",
+  "suggested_provider": "openrouter"
+}
+```
+
+Invalid values return `422` with `detail.code = "invalid_config"`. An unexpected
+server error returns JSON with `detail.code = "internal_error"`, never a plain
+`500 Internal Server Error`.
 
 ## Artifacts
 

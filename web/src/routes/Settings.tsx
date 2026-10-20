@@ -51,6 +51,30 @@ function ErrorCard({ message }: { message: string }) {
   );
 }
 
+const PROVIDER_LABELS: Record<string, string> = {
+  openai: "OpenAI",
+  openrouter: "OpenRouter",
+  groq: "Groq",
+  together: "Together",
+  ollama: "Ollama",
+  lmstudio: "LM Studio",
+  custom: "Custom",
+};
+
+function clampNumber(value: number, min: number, max: number, fallback: number) {
+  if (!Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(min, value));
+}
+
+function detectKeyProvider(key: string): string | null {
+  if (!key) return null;
+  if (key.startsWith("sk-or-v1-")) return "openrouter";
+  if (key.startsWith("gsk_")) return "groq";
+  if (key.startsWith("sk-ant-")) return "anthropic";
+  if (key.startsWith("sk-")) return "openai";
+  return null;
+}
+
 function SettingsForm({
   config,
   providers,
@@ -72,6 +96,25 @@ function SettingsForm({
   const [maxTokens, setMaxTokens] = useState(config.ai.max_tokens);
   const [apiKey, setApiKey] = useState("");
   const [testResult, setTestResult] = useState<AITestResponse | null>(null);
+
+  const safeTemperature = clampNumber(temperature, 0, 2, 0.2);
+  const safeMaxTokens = Math.round(clampNumber(maxTokens, 1, 128_000, 2048));
+  const typedKeyHint = detectKeyProvider(apiKey);
+  const savedKeyHint = config.ai.key_hint;
+  const savedHintMismatch =
+    savedKeyHint !== null &&
+    ["openai", "openrouter", "groq"].includes(savedKeyHint) &&
+    savedKeyHint !== provider;
+  const typedHintMismatch =
+    typedKeyHint !== null &&
+    ["openai", "openrouter", "groq"].includes(typedKeyHint) &&
+    typedKeyHint !== provider;
+  const savedHintLabel = savedKeyHint
+    ? (PROVIDER_LABELS[savedKeyHint] ?? savedKeyHint)
+    : "";
+  const typedHintLabel = typedKeyHint
+    ? (PROVIDER_LABELS[typedKeyHint] ?? typedKeyHint)
+    : "";
 
   const saveProfile = useMutation({
     mutationFn: () =>
@@ -95,8 +138,8 @@ function SettingsForm({
           provider,
           base_url: baseUrl.trim(),
           model: model.trim(),
-          temperature,
-          max_tokens: maxTokens,
+          temperature: safeTemperature,
+          max_tokens: safeMaxTokens,
         },
       }),
     onSuccess: () => {
@@ -138,7 +181,15 @@ function SettingsForm({
   });
 
   const testAi = useMutation({
-    mutationFn: api.testAi,
+    mutationFn: () =>
+      api.testAi({
+        provider,
+        base_url: baseUrl,
+        model,
+        temperature: safeTemperature,
+        max_tokens: safeMaxTokens,
+        api_key: apiKey.trim() || undefined,
+      }),
     onSuccess: (result) => {
       setTestResult(result);
       if (result.ok) {
@@ -165,6 +216,7 @@ function SettingsForm({
 
   function handleProviderChange(value: string) {
     setProvider(value);
+    setTestResult(null);
     const preset = providers.find((item) => item.id === value);
     if (preset && value !== "custom") {
       setBaseUrl(preset.base_url);
@@ -263,6 +315,26 @@ function SettingsForm({
                   <Badge variant="warn">Credential store unavailable</Badge>
                 ) : null}
               </div>
+
+              {savedHintMismatch ? (
+                <div className="rounded-lg bg-warn-soft px-3 py-2.5 text-sm text-warn">
+                  <p>
+                    Your saved key looks like it belongs to {savedHintLabel},
+                    but the selected provider is{" "}
+                    {PROVIDER_LABELS[provider] ?? provider}.
+                  </p>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className="mt-2"
+                    onClick={() =>
+                      handleProviderChange(savedKeyHint ?? provider)
+                    }
+                  >
+                    Use {savedHintLabel}
+                  </Button>
+                </div>
+              ) : null}
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Provider" htmlFor="ai-provider">
@@ -371,6 +443,12 @@ function SettingsForm({
                     </Button>
                   ) : null}
                 </div>
+                {typedHintMismatch ? (
+                  <p className="text-xs text-warn">
+                    This key looks like it belongs to {typedHintLabel}. Select{" "}
+                    {typedHintLabel} above.
+                  </p>
+                ) : null}
               </Field>
 
               <div className="flex flex-wrap items-center gap-2">
@@ -388,13 +466,14 @@ function SettingsForm({
                 <Button
                   variant="secondary"
                   onClick={() => testAi.mutate()}
-                  disabled={testAi.isPending || !aiEnabled}
+                  disabled={testAi.isPending}
                 >
                   {testAi.isPending ? <Spinner /> : null}
                   Test connection
                 </Button>
                 <p className="text-xs text-ink-3">
-                  Save settings before testing.
+                  Tests the values above, before saving. The switch only
+                  controls whether features use AI.
                 </p>
               </div>
 
@@ -428,6 +507,25 @@ function SettingsForm({
                       ? ` · ${testResult.latency_ms} ms · ${testResult.model}`
                       : ""}
                   </p>
+                  {testResult.ok && !aiEnabled ? (
+                    <p className="mt-1 text-xs text-ink-2">
+                      Turn on the AI switch and save to use it in the workspace.
+                    </p>
+                  ) : null}
+                  {!testResult.ok && testResult.suggested_provider ? (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      className="mt-2"
+                      onClick={() =>
+                        handleProviderChange(testResult.suggested_provider ?? "")
+                      }
+                    >
+                      Use{" "}
+                      {PROVIDER_LABELS[testResult.suggested_provider] ??
+                        testResult.suggested_provider}
+                    </Button>
+                  ) : null}
                 </div>
               ) : null}
             </CardContent>

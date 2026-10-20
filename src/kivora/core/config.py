@@ -3,10 +3,11 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+import time
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, ValidationError, field_validator
 
 
 class AIConfig(BaseModel):
@@ -19,6 +20,7 @@ class AIConfig(BaseModel):
     temperature: float = 0.2
     max_tokens: int = 2048
     key_saved: bool = False
+    key_hint: str | None = None
 
     @field_validator("temperature")
     @classmethod
@@ -42,6 +44,28 @@ class AppConfig(BaseModel):
     theme: str = "system"
     locale: str = "en-US"
     ai: AIConfig = Field(default_factory=AIConfig)
+
+
+class ConfigValidationError(ValueError):
+    """A user-facing configuration validation failure."""
+
+    def __init__(self, errors: list[dict[str, str]]) -> None:
+        super().__init__("Invalid configuration")
+        self.errors = errors
+
+
+class ConfigWriteError(OSError):
+    """The config file could not be replaced atomically."""
+
+
+def format_validation_errors(exc: ValidationError) -> list[dict[str, str]]:
+    return [
+        {
+            "field": ".".join(str(part) for part in error["loc"]),
+            "message": error["msg"],
+        }
+        for error in exc.errors(include_url=False)
+    ]
 
 
 class ConfigStore:
@@ -72,23 +96,39 @@ class ConfigStore:
     def save(self, config: AppConfig) -> AppConfig:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         payload = config.model_dump_json(indent=2)
-        fd, tmp_name = tempfile.mkstemp(
-            dir=str(self.path.parent), prefix=".config-", suffix=".json"
-        )
         try:
-            with os.fdopen(fd, "w", encoding="utf-8") as handle:
-                handle.write(payload)
-            os.replace(tmp_name, self.path)
-        finally:
-            if os.path.exists(tmp_name):
-                os.unlink(tmp_name)
+            fd, tmp_name = tempfile.mkstemp(
+                dir=str(self.path.parent), prefix=".config-", suffix=".json"
+            )
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                    handle.write(payload)
+                # Windows can briefly lock the target (antivirus, indexer).
+                for attempt in range(3):
+                    try:
+                        os.replace(tmp_name, self.path)
+                        break
+                    except PermissionError:
+                        if attempt == 2:
+                            raise
+                        time.sleep(0.1)
+            finally:
+                if os.path.exists(tmp_name):
+                    os.unlink(tmp_name)
+        except OSError as exc:
+            raise ConfigWriteError(f"Could not write {self.path.name}: {exc}") from exc
+
         self._config = config
         return config
 
     def update(self, patch: dict[str, Any]) -> AppConfig:
         current = self._config.model_dump()
         _deep_merge(current, patch)
-        return self.save(AppConfig.model_validate(current))
+        try:
+            validated = AppConfig.model_validate(current)
+        except ValidationError as exc:
+            raise ConfigValidationError(format_validation_errors(exc)) from exc
+        return self.save(validated)
 
 
 def _deep_merge(target: dict[str, Any], patch: dict[str, Any]) -> None:

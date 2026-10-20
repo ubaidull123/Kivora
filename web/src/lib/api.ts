@@ -12,6 +12,7 @@ export interface AIConfig {
   temperature: number;
   max_tokens: number;
   has_api_key: boolean;
+  key_hint: string | null;
 }
 
 export interface ConfigResponse {
@@ -49,11 +50,21 @@ export interface AIProvider {
   requires_key: boolean;
 }
 
+export interface AITestPayload {
+  provider?: string;
+  base_url?: string;
+  model?: string;
+  temperature?: number;
+  max_tokens?: number;
+  api_key?: string;
+}
+
 export interface AITestResponse {
   ok: boolean;
   message: string;
   latency_ms: number;
   model: string;
+  suggested_provider: string | null;
 }
 
 export interface Format {
@@ -146,8 +157,11 @@ export const api = {
   deleteApiKey: () =>
     request<ConfigResponse>("/api/config/ai-key", { method: "DELETE" }),
   providers: () => request<AIProvider[]>("/api/ai/providers"),
-  testAi: () =>
-    request<AITestResponse>("/api/ai/test", { method: "POST" }),
+  testAi: (payload?: AITestPayload) =>
+    request<AITestResponse>("/api/ai/test", {
+      method: "POST",
+      body: JSON.stringify(payload ?? {}),
+    }),
   formats: () => request<Format[]>("/api/artifacts/formats"),
   artifacts: () => request<Artifact[]>("/api/artifacts"),
   createArtifact: (payload: CreateArtifactPayload) =>

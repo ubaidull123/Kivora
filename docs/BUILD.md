@@ -51,6 +51,22 @@ pnpm --dir web lint
 pnpm --dir web typecheck
 ```
 
+## Test AI locally without a provider key
+
+Start the bundled mock server:
+
+```bash
+uv run python scripts/mock_openai_server.py --port 4330
+```
+
+In Settings choose **Custom**, open **Advanced** values and use:
+
+- Base URL: `http://127.0.0.1:4330/v1`
+- Model: `mock-model`
+
+Click **Test connection**. This exercises the same FastAPI → LangChain →
+OpenAI-compatible HTTP path as a real provider, without network access or a key.
+
 ## Build the desktop bundle
 
 ```bash

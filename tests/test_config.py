@@ -3,6 +3,9 @@ from __future__ import annotations
 from fastapi.testclient import TestClient
 
 from kivora.core import secrets
+from kivora.core.config import ConfigWriteError
+from kivora.core.context import AppContext
+from kivora.core.secrets import SecretStoreError
 
 
 def test_config_round_trip(client: TestClient) -> None:
@@ -60,12 +63,98 @@ def test_api_key_is_never_returned(
     assert response.json()["ai"]["has_api_key"] is False
 
 
-def test_ai_test_is_disabled_by_default(client: TestClient) -> None:
+def test_ai_test_requires_a_key_by_default(client: TestClient) -> None:
     response = client.post("/api/ai/test")
     assert response.status_code == 200
     body = response.json()
     assert body["ok"] is False
-    assert "Enable AI" in body["message"]
+    assert "API key" in body["message"]
+
+
+def test_invalid_temperature_returns_422(client: TestClient) -> None:
+    response = client.put(
+        "/api/config",
+        json={
+            "ai": {
+                "enabled": True,
+                "provider": "openai",
+                "base_url": "https://api.openai.com/v1",
+                "model": "gpt-4.1-mini",
+                "temperature": 9,
+                "max_tokens": 2048,
+            }
+        },
+    )
+    assert response.status_code == 422
+    body = response.json()
+    assert body["detail"]["code"] == "invalid_config"
+    assert any(
+        "temperature" in item["field"] for item in body["detail"]["errors"]
+    )
+
+
+def test_ai_test_uses_unsaved_form_values(client: TestClient, monkeypatch) -> None:
+    captured: dict = {}
+
+    def fake_test_connection(config, key):  # noqa: ANN001
+        captured["config"] = config
+        captured["key"] = key
+        return type(
+            "Result",
+            (),
+            {"ok": True, "message": "OK", "latency_ms": 5, "model": "test-model"},
+        )()
+
+    monkeypatch.setattr(
+        "kivora.services.settings.test_connection", fake_test_connection
+    )
+
+    response = client.post(
+        "/api/ai/test",
+        json={
+            "provider": "groq",
+            "base_url": "https://api.groq.com/openai/v1",
+            "model": "test-model",
+            "temperature": 0.1,
+            "max_tokens": 512,
+            "api_key": "gsk_test_key",
+        },
+    )
+    assert response.status_code == 200
+    assert response.json()["ok"] is True
+    assert captured["config"].provider == "groq"
+    assert captured["config"].base_url == "https://api.groq.com/openai/v1"
+    assert captured["config"].model == "test-model"
+    assert captured["config"].temperature == 0.1
+    assert captured["config"].max_tokens == 512
+    assert captured["key"] == "gsk_test_key"
+
+
+def test_ai_test_suggests_provider_for_mismatched_key(client: TestClient) -> None:
+    response = client.post(
+        "/api/ai/test",
+        json={
+            "provider": "openai",
+            "base_url": "https://api.openai.com/v1",
+            "model": "gpt-4.1-mini",
+            "api_key": "sk-or-v1-test-key-long-enough",
+        },
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["ok"] is False
+    assert body["suggested_provider"] == "openrouter"
+    assert "OpenRouter" in body["message"]
+
+
+def test_saving_a_key_records_the_provider_hint(client: TestClient) -> None:
+    response = client.put(
+        "/api/config/ai-key",
+        json={"api_key": "sk-or-v1-test-key-long-enough"},
+    )
+    assert response.status_code == 200
+    assert response.json()["ai"]["key_hint"] == "openrouter"
+    assert "sk-or-v1-test-key-long-enough" not in response.text
 
 
 def test_ai_test_requires_a_key_for_remote_providers(
@@ -99,8 +188,129 @@ def test_ai_test_requires_a_key_for_remote_providers(
 def test_provider_presets_are_available(client: TestClient) -> None:
     response = client.get("/api/ai/providers")
     assert response.status_code == 200
-    ids = {item["id"] for item in response.json()}
-    assert {"openai", "openrouter", "groq", "ollama", "lmstudio", "custom"} <= ids
+    providers = {item["id"]: item for item in response.json()}
+    assert {"openai", "openrouter", "groq", "ollama", "lmstudio", "custom"} <= set(
+        providers
+    )
+    assert providers["openrouter"]["base_url"] == "https://openrouter.ai/api/v1"
+    assert providers["openrouter"]["model"] == "minimax/minimax-m3.1-flash:free"
+
+
+def test_ai_test_works_with_ai_disabled_and_a_mock_provider(
+    client: TestClient, mock_openai_server: str
+) -> None:
+    # The default config has AI disabled. Testing must still work.
+    response = client.post(
+        "/api/ai/test",
+        json={
+            "provider": "custom",
+            "base_url": mock_openai_server,
+            "model": "mock-model",
+            "temperature": 0.2,
+            "max_tokens": 64,
+            "api_key": "test-key",
+        },
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["ok"] is True, body
+    assert "OK" in body["message"]
+    assert body["suggested_provider"] is None
+
+
+def test_ai_test_does_not_read_keyring_for_a_local_provider(
+    client: TestClient, mock_openai_server: str, monkeypatch
+) -> None:
+    def fail_read() -> str | None:
+        raise AssertionError("The keyring should not be read for a local provider")
+
+    monkeypatch.setattr("kivora.services.settings.secrets.get_api_key", fail_read)
+    response = client.post(
+        "/api/ai/test",
+        json={
+            "provider": "custom",
+            "base_url": mock_openai_server,
+            "model": "mock-model",
+            "temperature": 0.2,
+            "max_tokens": 64,
+        },
+    )
+    assert response.status_code == 200
+    assert response.json()["ok"] is True
+
+
+def test_ai_test_rejects_out_of_range_values(client: TestClient) -> None:
+    response = client.post(
+        "/api/ai/test",
+        json={
+            "provider": "custom",
+            "base_url": "http://127.0.0.1:9/v1",
+            "model": "mock-model",
+            "temperature": 9,
+            "max_tokens": 64,
+        },
+    )
+    assert response.status_code == 422
+    body = response.json()
+    assert body["detail"]["code"] == "invalid_config"
+
+
+def test_config_write_failure_returns_json_instead_of_plain_500(
+    client: TestClient, app_context: AppContext, monkeypatch
+) -> None:
+    def fail_save(_config):  # noqa: ANN001
+        raise ConfigWriteError("disk is full")
+
+    monkeypatch.setattr(app_context.config_store, "save", fail_save)
+    response = client.put("/api/config", json={"profile_name": "Maya"})
+    assert response.status_code == 500
+    body = response.json()
+    assert body["detail"]["code"] == "config_write_failed"
+    assert "disk is full" in body["detail"]["message"]
+
+
+def test_secret_store_failure_returns_400(
+    client: TestClient, monkeypatch
+) -> None:
+    def fail_store(_value: str) -> None:
+        raise SecretStoreError("credential store is locked")
+
+    monkeypatch.setattr(
+        "kivora.services.settings.secrets.set_api_key", fail_store
+    )
+    response = client.put(
+        "/api/config/ai-key", json={"api_key": "sk-or-v1-test-key"}
+    )
+    assert response.status_code == 400
+    body = response.json()
+    assert body["detail"]["code"] == "secret_store_failed"
+
+
+def test_unhandled_exception_returns_json(
+    client: TestClient, monkeypatch
+) -> None:
+    def fail_config(_context):  # noqa: ANN001
+        raise RuntimeError("unexpected")
+
+    monkeypatch.setattr("kivora.services.settings.config_out", fail_config)
+    response = client.get("/api/config")
+    assert response.status_code == 500
+    body = response.json()
+    assert body["detail"]["code"] == "internal_error"
+
+
+def test_existing_key_hint_is_backfilled(
+    client: TestClient,
+    app_context: AppContext,
+    fake_secrets: dict[str, str],
+) -> None:
+    fake_secrets["key"] = "sk-or-v1-existing-key-long-enough"
+    app_context.config_store.update({"ai": {"key_saved": True, "key_hint": None}})
+
+    response = client.get("/api/config")
+    assert response.status_code == 200
+    assert response.json()["ai"]["key_hint"] == "openrouter"
+    assert app_context.config.ai.key_hint == "openrouter"
 
 
 def test_open_data_dir_endpoint(client: TestClient, monkeypatch) -> None:

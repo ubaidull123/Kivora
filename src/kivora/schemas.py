@@ -22,6 +22,7 @@ class AIConfigOut(BaseModel):
     temperature: float
     max_tokens: int
     has_api_key: bool
+    key_hint: str | None = None
 
 
 class ConfigOut(BaseModel):
@@ -55,11 +56,21 @@ class APIKeyUpdate(BaseModel):
     api_key: str = Field(min_length=1, max_length=500)
 
 
+class AITestRequest(BaseModel):
+    provider: str | None = None
+    base_url: str | None = None
+    model: str | None = None
+    temperature: float | None = None
+    max_tokens: int | None = None
+    api_key: str | None = Field(default=None, max_length=500)
+
+
 class AITestResponse(BaseModel):
     ok: bool
     message: str
     latency_ms: int = 0
     model: str = ""
+    suggested_provider: str | None = None
 
 
 class CreateArtifactRequest(BaseModel):

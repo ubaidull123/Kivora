@@ -1,11 +1,14 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Body, Depends, HTTPException, status
 
 from kivora.ai.provider import PROVIDER_PRESETS
 from kivora.api.deps import get_context
+from kivora.core.config import ConfigValidationError, ConfigWriteError
 from kivora.core.context import AppContext
+from kivora.core.secrets import SecretStoreError
 from kivora.schemas import (
+    AITestRequest,
     AITestResponse,
     APIKeyUpdate,
     ConfigOut,
@@ -14,6 +17,17 @@ from kivora.schemas import (
 from kivora.services import settings as settings_service
 
 router = APIRouter()
+
+
+def _config_validation_error(exc: ConfigValidationError) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        detail={
+            "code": "invalid_config",
+            "message": "Some settings are out of range. Check the values and try again.",
+            "errors": exc.errors,
+        },
+    )
 
 
 @router.get("/config", response_model=ConfigOut)
@@ -25,19 +39,42 @@ def read_config(context: AppContext = Depends(get_context)) -> ConfigOut:
 def write_config(
     update: ConfigUpdate, context: AppContext = Depends(get_context)
 ) -> ConfigOut:
-    return settings_service.update_config(context, update)
+    try:
+        return settings_service.update_config(context, update)
+    except ConfigValidationError as exc:
+        raise _config_validation_error(exc) from exc
+    except ConfigWriteError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail={
+                "code": "config_write_failed",
+                "message": str(exc),
+            },
+        ) from exc
 
 
 @router.put("/config/ai-key", response_model=ConfigOut)
 def save_ai_key(
     payload: APIKeyUpdate, context: AppContext = Depends(get_context)
 ) -> ConfigOut:
-    return settings_service.set_api_key(context, payload.api_key)
+    try:
+        return settings_service.set_api_key(context, payload.api_key)
+    except SecretStoreError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "secret_store_failed", "message": str(exc)},
+        ) from exc
 
 
 @router.delete("/config/ai-key", response_model=ConfigOut, status_code=status.HTTP_200_OK)
 def remove_ai_key(context: AppContext = Depends(get_context)) -> ConfigOut:
-    return settings_service.clear_api_key(context)
+    try:
+        return settings_service.clear_api_key(context)
+    except SecretStoreError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "secret_store_failed", "message": str(exc)},
+        ) from exc
 
 
 @router.get("/ai/providers")
@@ -55,5 +92,16 @@ def list_ai_providers() -> list[dict]:
 
 
 @router.post("/ai/test", response_model=AITestResponse)
-def test_ai(context: AppContext = Depends(get_context)) -> AITestResponse:
-    return settings_service.test_ai(context)
+def test_ai(
+    payload: AITestRequest | None = Body(default=None),
+    context: AppContext = Depends(get_context),
+) -> AITestResponse:
+    try:
+        return settings_service.test_ai(context, payload)
+    except ConfigValidationError as exc:
+        raise _config_validation_error(exc) from exc
+    except SecretStoreError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "secret_store_failed", "message": str(exc)},
+        ) from exc
