@@ -267,6 +267,11 @@ admin rights. User data is kept in `%LOCALAPPDATA%\Kivora`.
 Every deferred item is tracked in [`BACKLOG.md`](BACKLOG.md). A phase is not
 closed until its limits are represented there.
 
+All debugging and feature upgrades are phase-scoped: they get a backlog ID,
+are implemented in the owning phase, and must pass that phase’s tests plus the
+current full gate. Completed-phase fixes are committed as
+`Fix Phase N: ...`; upgrades are committed as `Phase N: ...`.
+
 ## 13. Non-goals for v1
 
 - Cloud sync or shared workspaces.

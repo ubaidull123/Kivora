@@ -22,7 +22,7 @@ See:
 - [`docs/PHASE-1.md`](docs/PHASE-1.md) — courses, assignments, dashboard, calendar
 - [`docs/PHASE-2.md`](docs/PHASE-2.md) — notes, autosave, search, attachments
 - [`docs/PHASE-3.md`](docs/PHASE-3.md) — Office, notebook, code, ZIP, and SVG formats
-- [`docs/BACKLOG.md`](docs/BACKLOG.md) — every deferred item, with IDs and priorities
+- [`docs/BACKLOG.md`](docs/BACKLOG.md) — every deferred item, the phase-based work rule, and debugging/upgrade ownership
 - [`docs/DECISIONS.md`](docs/DECISIONS.md) — locked decisions
 - [`docs/API.md`](docs/API.md), [`docs/ARTIFACTS.md`](docs/ARTIFACTS.md), [`docs/AI.md`](docs/AI.md)
 - [`docs/BUILD.md`](docs/BUILD.md) — dev, bundle, and Windows installer

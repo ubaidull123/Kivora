@@ -13,6 +13,52 @@ with an ID. When an item is resolved, mark it **Done** and add the commit hash.
 | 2 | Notes, autosave, FTS5 search, attachments | [`PHASE-2.md`](PHASE-2.md) §Limits and deferrals |
 | 3 | PPTX, XLSX, `.ipynb`, code, ZIP, Mermaid/SVG | [`PHASE-3.md`](PHASE-3.md) §Limits |
 
+## Phase-based work rule
+
+All debugging, fixes, and feature upgrades are **phase-scoped**. Nothing is
+implemented as an ad-hoc change with no phase and no backlog entry.
+
+### Phase ownership
+
+| Phase | Status | Backlog range | Scope |
+| --- | --- | --- | --- |
+| 0 | Done | B-001 source | Foundation, local DB, first six formats, AI settings, desktop shell |
+| 1 | Done | B-036–B-039 source | Courses, assignments, checklist, dashboard, upcoming, calendar |
+| 2 | Done | B-028–B-035 source | Notes, autosave, search, attachments |
+| 3 | Done | B-021–B-027 source | Office, notebook, code, ZIP, SVG, Mermaid |
+| 4 | Next | B-001–B-010 | LangChain agents, quotas, audit runs, redaction |
+| 5 | Planned | B-011–B-020, B-036–B-039 | Export/import, backup/restore, hardening, a11y, academic polish |
+| 6 | Planned | B-040–B-045 | Windows QA, signing, installer, release runbook |
+
+### Debugging on a completed phase
+
+1. Open a `FIX-PN-NN` entry in this file (or reuse the relevant `B-NNN`).
+2. Reproduce with a failing test **before** changing behavior.
+3. Fix the smallest cause; do not mix in unrelated phase work.
+4. Re-run that phase's tests **and** the current phase's full gate.
+5. Commit as `Fix Phase N: <summary>` and update the backlog/phase doc.
+6. If the bug changes a known limitation, update the phase's **Limits** section
+   and this file in the same commit.
+
+### Feature upgrades
+
+1. Add a `B-NNN` entry first, with a target phase and priority.
+2. Implement it only in that phase's work window.
+3. If an upgrade requires changing a locked decision, record it in
+   [`DECISIONS.md`](DECISIONS.md) before coding.
+4. New scope is never added silently to a phase; the phase plan and backlog are
+   updated together.
+
+### Phase exit criteria
+
+A phase is complete only when:
+
+- its automated tests pass;
+- the packaged-app E2E suite passes;
+- GitHub Actions is green;
+- the phase document and this backlog are updated;
+- no new non-goal has crept into the product.
+
 ## Rules
 
 1. **Every phase must update this file.** A phase is not closed until its
