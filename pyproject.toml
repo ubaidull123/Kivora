@@ -53,9 +53,7 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/kivora"]
 
-[tool.hatch.build.targets.wheel.force-include]
-"alembic" = "kivora/alembic"
-"web/dist" = "kivora/web"
+[tool.hatch.build.hooks.custom]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

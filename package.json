@@ -13,7 +13,7 @@
     "build": "pnpm build:web && pnpm build:backend",
     "test": "uv run pytest",
     "test:e2e": "uv run pytest tests/e2e",
-    "lint": "uv run ruff check src tests scripts && pnpm --dir web lint",
+    "lint": "uv run ruff check src tests scripts hatch_build.py && pnpm --dir web lint",
     "typecheck": "uv run pyright && pnpm --dir web typecheck"
   }
 }

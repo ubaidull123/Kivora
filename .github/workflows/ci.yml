@@ -16,7 +16,7 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --all-extras --frozen
-      - run: uv run ruff check src tests scripts
+      - run: uv run ruff check src tests scripts hatch_build.py
       - run: uv run pyright
       - run: uv run pytest -q
 
