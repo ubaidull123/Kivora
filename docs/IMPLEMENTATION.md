@@ -264,6 +264,9 @@ admin rights. User data is kept in `%LOCALAPPDATA%\Kivora`.
 | 5 | Backup/restore, export/import, hardening, a11y | Planned |
 | 6 | Windows installer polish, PS1 smoke, release | Planned |
 
+Every deferred item is tracked in [`BACKLOG.md`](BACKLOG.md). A phase is not
+closed until its limits are represented there.
+
 ## 13. Non-goals for v1
 
 - Cloud sync or shared workspaces.

@@ -100,6 +100,8 @@ Kivora packaged app + full E2E suite
 
 ## Decisions and limits
 
+> Tracked in [`BACKLOG.md`](BACKLOG.md).
+
 - Duplicate course names and duplicate assignment titles per course are
   enforced in the service layer. DB-level partial unique indexes are deferred
   until the schema stabilizes.

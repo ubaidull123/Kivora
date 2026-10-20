@@ -86,6 +86,8 @@ Browser coverage includes:
 
 ## Limits and deferrals
 
+> Tracked in [`BACKLOG.md`](BACKLOG.md).
+
 - The plan called for an 800 ms debounce plus a 5 s ceiling. v1 implements the
   800 ms debounce and manual save; a hard ceiling can be added later.
 - Offline edits are kept in localStorage and retried on the `online` event.

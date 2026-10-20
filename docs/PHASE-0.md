@@ -98,6 +98,8 @@ local API responded on `127.0.0.1:4317`, and the app quit cleanly.
 
 ## Known gaps
 
+> Tracked in [`BACKLOG.md`](BACKLOG.md).
+
 - PPTX, XLSX, `.ipynb`, code, ZIP, Mermaid, and SVG adapters are not built yet.
 - Courses, assignments, notes, search, attachments, and calendar are not built
   yet.

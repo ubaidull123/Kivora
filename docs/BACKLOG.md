@@ -1,0 +1,131 @@
+# Kivora — Deferred Work and Backlog
+
+This is the single place for work that was intentionally deferred. Every phase
+closes with a **Limits** section; every item from those sections is copied here
+with an ID. When an item is resolved, mark it **Done** and add the commit hash.
+
+## Phase records
+
+| Phase | What shipped | Limits recorded in |
+| --- | --- | --- |
+| 0 | Foundation, local DB, six formats, AI settings, desktop shell | [`PHASE-0.md`](PHASE-0.md) §Known gaps |
+| 1 | Courses, assignments, checklist, dashboard, upcoming, calendar | [`PHASE-1.md`](PHASE-1.md) §Decisions and limits |
+| 2 | Notes, autosave, FTS5 search, attachments | [`PHASE-2.md`](PHASE-2.md) §Limits and deferrals |
+| 3 | PPTX, XLSX, `.ipynb`, code, ZIP, Mermaid/SVG | [`PHASE-3.md`](PHASE-3.md) §Limits |
+
+## Rules
+
+1. **Every phase must update this file.** A phase is not closed until its
+   limits are represented here.
+2. New deferred work gets the next `B-NNN` ID. Do not reuse IDs.
+3. When work is done: set `Status` to **Done**, add the commit, and leave the
+   row in place (the history is useful).
+4. Items marked **Non-goal** are not planned work. Do not start them without an
+   explicit product decision recorded in [`DECISIONS.md`](DECISIONS.md).
+5. Priorities: **P0** = required for the next release, **P1** = next minor,
+   **P2** = later polish, **P3** = maintenance.
+
+## Open work
+
+### Phase 4 — AI layer (next)
+
+| ID | Area | Item | Why deferred | Target | Priority | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| B-001 | AI | Wire the Summarizer agent: 3 bullets stored on the note | Phase 4 | Phase 4 | P0 | Open |
+| B-002 | AI | Wire the Breakdown agent: 3–7 checklist items from a brief | Phase 4 | Phase 4 | P0 | Open |
+| B-003 | AI | Wire the Creator agent: prompt + source → structured plan → generator | Phase 4 | Phase 4 | P0 | Open |
+| B-004 | AI | Per-user quotas and daily request/token caps | Phase 4 | Phase 4 | P0 | Open |
+| B-005 | AI | Persist `AgentRun` records (prompt hash, model, tokens, duration, outcome) | Phase 4 | Phase 4 | P0 | Open |
+| B-006 | AI | Redaction tests for prompts and provider errors | Phase 4 | Phase 4 | P0 | Open |
+| B-007 | AI | Prompt-injection tests across note/assignment sources | Phase 4 | Phase 4 | P0 | Open |
+| B-008 | AI | Deterministic fallback when the provider is off, down, or malformed | Phase 4 | Phase 4 | P0 | Open |
+| B-009 | AI | Richer ZIP contents produced by the Creator (multi-file plans) | Phase 4 | Phase 4 | P1 | Open |
+| B-010 | AI | Native Anthropic/Gemini adapters (currently OpenAI-compatible only) | Not needed for v1 | Later | P2 | Open |
+
+### Phase 5 — Data rights and hardening (planned)
+
+| ID | Area | Item | Why deferred | Target | Priority | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| B-011 | Data | Account/data export as JSON and ZIP | Phase 5 | Phase 5 | P0 | Open |
+| B-012 | Data | Import Cogstone-style JSON and assignments CSV | Phase 5 | Phase 5 | P0 | Open |
+| B-013 | Data | Backup and restore UI (SQLite + artifacts + attachments) | Phase 5 | Phase 5 | P0 | Open |
+| B-014 | Data | Reset app data with typed confirmation | Phase 5 | Phase 5 | P0 | Open |
+| B-015 | Security | CSP, headers, and secret scan in CI | Phase 5 | Phase 5 | P0 | Open |
+| B-016 | Security | Attachment virus scanning | No good open-source Node/Python option in scope | Later | P2 | Open |
+| B-017 | UX | Typed destructive confirmations (course/note/assignment/artifact) | Phase 5 | Phase 5 | P1 | Open |
+| B-018 | UX | Audit/activity log viewer | Phase 5 | Phase 5 | P2 | Open |
+| B-019 | QA | axe-core accessibility gate on all primary screens | Phase 5 | Phase 5 | P0 | Open |
+| B-020 | QA | Bundle-size CI gate | Phase 5 | Phase 5 | P1 | Open |
+
+### Artifact engine follow-ups
+
+| ID | Area | Item | Why deferred | Target | Priority | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| B-021 | PDF | Bundle a Unicode font for non-Latin notes | Helvetica is fine for v1 demos | Phase 5 | P1 | Open |
+| B-022 | TypeScript | Compiler-grade TypeScript validation (not just balanced delimiters) | Would require bundling Node/tsc | Later | P2 | Open |
+| B-023 | Office | Inline preview for DOCX/PPTX/XLSX | Needs LibreOffice/headless conversion | Later | P2 | Open |
+| B-024 | Code/notebooks | Sandboxed execution | Explicitly out of scope for v1 | v1.1 | P2 | Open |
+| B-025 | Mermaid | Create diagrams without a browser renderer (e.g., server-side) | Browser rendering keeps the app small and safe | Later | P3 | Open |
+| B-026 | SVG | Richer static SVG layouts/themes | Current generator is intentionally simple | Later | P3 | Open |
+| B-027 | Artifacts | Artifact deletion UI/API | Not needed for the current flows | Phase 5 | P2 | Open |
+
+### Notes, search, attachments
+
+| ID | Area | Item | Why deferred | Target | Priority | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| B-028 | Notes | 5-second autosave ceiling (800 ms debounce exists) | Manual save covers the gap | Later | P2 | Open |
+| B-029 | Notes | Full offline sync queue (localStorage draft + online retry exists) | Electron/local-first queue is not needed yet | Later | P2 | Open |
+| B-030 | Notes | Multiple attachments per note | P0 keeps one file per note | Later | P1 | Open |
+| B-031 | Notes | Inline text-file attachment preview | PDF/image previews cover the common case | Later | P2 | Open |
+| B-032 | Notes | Note tags/labels | Courses already provide structure | Later | P2 | Open |
+| B-033 | Search | Cursor pagination (current cap: 200 results) | Local workspace rarely exceeds this | Later | P2 | Open |
+| B-034 | Search | Trigram/fuzzy fallback | FTS5 prefix search is sufficient for v1 | Later | P2 | Open |
+| B-035 | Tests | JPEG attachment coverage (the upload path supports it) | PNG/PDF/TXT/MD are covered | Phase 5 | P2 | Open |
+
+### Academic workspace follow-ups
+
+| ID | Area | Item | Why deferred | Target | Priority | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| B-036 | Courses | DB-level partial unique indexes (service-level checks exist) | Schema still settling | Phase 5 | P2 | Open |
+| B-037 | Assignments | Drag-and-drop reordering | Positions are stored; UI is not built | Later | P1 | Open |
+| B-038 | Assignments | Recurring assignments | Not in the v1 job list | Later | P2 | Open |
+| B-039 | Calendar | Week view and drag-to-reschedule | Month + list views are enough for v1 | Later | P2 | Open |
+
+### Release, packaging, and QA
+
+| ID | Area | Item | Why deferred | Target | Priority | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| B-040 | Windows | Manual GUI test on a real Windows 10/11 machine | This Mac can only build and smoke-test headlessly | Release | P1 | Open |
+| B-041 | Windows | Code-sign the installer to avoid SmartScreen warnings | Requires a certificate | Later | P2 | Open |
+| B-042 | macOS | Code-sign the `.app` so Keychain access is trusted | Current local builds are unsigned | Later | P2 | Open |
+| B-043 | Updates | Auto-update channel | Manual installer updates are enough for v1 | Later | P3 | Open |
+| B-044 | CI | Upgrade GitHub Actions off Node 20 warnings | Non-failing deprecation notices | Maintenance | P3 | Open |
+| B-045 | CLI | Shell completions for `kivora` | Core CLI works without them | Later | P3 | Open |
+
+## Explicit non-goals for v1
+
+These are not backlog items. Changing any of them needs a new decision in
+[`DECISIONS.md`](DECISIONS.md).
+
+- Cloud sync or hosted accounts.
+- Real-time collaboration or shared workspaces.
+- Native iOS/Android apps.
+- LMS/Teams/Classroom integrations.
+- A public plugin marketplace or third-party plugin install.
+- In-process execution of generated code or notebook cells.
+- OCR of scanned PDFs.
+- A full citation manager.
+- End-to-end encryption.
+- A general-purpose chatbot.
+- Office macros / add-ins.
+- A free public API.
+
+## Maintenance checklist
+
+When closing a phase:
+
+- [ ] Copy every new limit into this file with a new `B-NNN`.
+- [ ] Update the phase row in **Phase records**.
+- [ ] Mark completed items **Done** with the commit hash.
+- [ ] Re-check the non-goals: do not let them creep into a phase.
+- [ ] Link the phase document from `README.md` and `IMPLEMENTATION.md`.

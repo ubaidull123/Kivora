@@ -75,6 +75,8 @@ Browser coverage includes:
 
 ## Limits
 
+> Tracked in [`BACKLOG.md`](BACKLOG.md).
+
 - TypeScript validation is structural, not a full compiler check, because the
   app does not bundle a Node/TypeScript toolchain.
 - Office files have no inline preview; the user downloads them and opens them in
