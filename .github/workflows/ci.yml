@@ -126,8 +126,8 @@ jobs:
             if (-not $artifact.validation.ok) { throw "Artifact validation failed" }
             if ($artifact.size_bytes -le 0) { throw "Artifact is empty" }
 
-            $home = Invoke-WebRequest -Uri "http://127.0.0.1:4317/" -UseBasicParsing
-            if ($home.StatusCode -ne 200) { throw "Frontend was not served" }
+            $homePage = Invoke-WebRequest -Uri "http://127.0.0.1:4317/" -UseBasicParsing
+            if ($homePage.StatusCode -ne 200) { throw "Frontend was not served" }
           } finally {
             Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
           }
