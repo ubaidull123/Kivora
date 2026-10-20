@@ -1,0 +1,40 @@
+# Kivora — Decisions
+
+These decisions supersede the cloud-specific entries in
+`cogstone-planning-pack/planning/09_DECISIONS_AND_ASSUMPTIONS.md`. The product
+name in that pack was "Cogstone"; the product is now **Kivora**.
+
+| ID | Decision | Choice | Why | Replaced |
+| --- | --- | --- | --- | --- |
+| D-01 | Product name | **Kivora** | Matches the workspace and the owner's choice. | Cogstone |
+| D-02 | Delivery model | **Local-first Windows desktop app + browser UI** | Privacy, offline use, zero hosting. | Cloud SaaS |
+| D-03 | Desktop shell | **pywebview** | One Python runtime, small installer, browser mode is free. | Electron |
+| D-04 | Backend | **Python 3.12 + FastAPI** | LangChain and document libraries are Python-first. | Next.js route handlers |
+| D-05 | Database | **SQLite + SQLAlchemy 2 + Alembic** | One file, zero setup, FTS5 built in. | Postgres + Prisma |
+| D-06 | AI framework | **LangChain Core + `langchain-openai`** | Provider abstraction and structured output. | Raw provider SDK |
+| D-07 | AI configuration | **Dynamic OpenAI-compatible endpoint** | The user supplies base URL, key, and model. | Env-only provider |
+| D-08 | Local identity | **Single local user** | No login, no sessions, no tenant model. | Email/password auth |
+| D-09 | Storage | **One app-data folder** | OpenCode-style simplicity: one folder, one DB, one config. | Local files + S3 |
+| D-10 | UI surfaces | **Desktop window + `127.0.0.1` browser** | Same React bundle; no separate web app. | Desktop only |
+| D-11 | Packaging | **PyInstaller + Inno Setup** | Per-user installer, no Python/Node required. | electron-builder |
+| D-12 | Windows QA | **GitHub Actions `windows-latest`** | Builds and smoke-tests the installer without a Windows dev machine. | Manual only |
+| D-13 | Background work | **Inline generation; no queue** | Real files take 1–3 seconds. | Redis + BullMQ |
+| D-14 | Supported formats | **MD, HTML, PDF, DOCX, CSV, JSON now; PPTX, XLSX, `.ipynb`, code, ZIP, SVG later** | Ship the highest-value files first. | 15–18 formats in six days |
+| D-15 | Generated code | **Generate and validate; never execute** | Safe by construction. | Notebook execution |
+| D-16 | Cloud services | **None required** | Works offline; optional AI is the only network call. | Vercel/Fly/Neon/R2 |
+| D-17 | Secrets | **OS credential store via `keyring`** | DPAPI on Windows; Keychain on macOS. | Encrypted env vars |
+| D-18 | Search | **SQLite FTS5** | No extra service; good enough for a personal workspace. | Postgres `tsvector` |
+| D-19 | Dev data | **`.kivora-data/` in the repo** | Keeps test data out of the real profile. | AppData for dev |
+| D-20 | Distribution | **Unsigned installer in v1** | Code signing can be added later; SmartScreen warning is documented. | Signed installer |
+
+## Assumptions to validate
+
+| ID | Assumption | Confidence | Validation |
+| --- | --- | --- | --- |
+| A-01 | The target machine is Windows 10/11 x64 with WebView2. | High | Installer run on a real Windows machine. |
+| A-02 | PyInstaller can bundle LangChain, document libraries, and pywebview. | High | Phase 0 macOS bundle succeeded; Windows CI will confirm. |
+| A-03 | OpenAI-compatible endpoints cover the owner's AI use cases. | High | Settings + connection test; add native adapters later if needed. |
+| A-04 | `python-docx`, `python-pptx`, `openpyxl`, `reportlab`, `pypdf`, `nbformat` are sufficient for v1. | High | Structural tests per format. |
+| A-05 | SQLite FTS5 handles a personal workspace (tens of thousands of rows). | High | Seed test in Phase 2. |
+| A-06 | A single local user does not need authentication. | High | Owner confirmed. |
+| A-07 | Inline generation is fast enough without a queue. | High | DOCX/PDF generation measured in Phase 0. |

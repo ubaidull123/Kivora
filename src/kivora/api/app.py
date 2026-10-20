@@ -1,0 +1,88 @@
+from __future__ import annotations
+
+import logging
+import sys
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.staticfiles import StaticFiles
+
+from kivora import __version__
+from kivora.api.routes import artifacts, config, diagnostics, health
+from kivora.core.context import AppContext
+
+logger = logging.getLogger(__name__)
+
+DEV_ORIGINS = [
+    "http://127.0.0.1:5173",
+    "http://localhost:5173",
+]
+
+
+def frontend_dir() -> Path:
+    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+        return Path(sys._MEIPASS) / "web"  # type: ignore[attr-defined]
+    return Path(__file__).resolve().parents[3] / "web" / "dist"
+
+
+def create_app(context: AppContext) -> FastAPI:
+    app = FastAPI(
+        title="Kivora",
+        version=__version__,
+        docs_url="/api/docs",
+        redoc_url=None,
+        openapi_url="/api/openapi.json",
+    )
+    app.state.context = context
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=DEV_ORIGINS,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    app.include_router(health.router, prefix="/api", tags=["health"])
+    app.include_router(config.router, prefix="/api", tags=["config"])
+    app.include_router(artifacts.router, prefix="/api", tags=["artifacts"])
+    app.include_router(diagnostics.router, prefix="/api", tags=["diagnostics"])
+
+    @app.get("/api", include_in_schema=False)
+    def api_root() -> dict[str, str]:
+        return {"name": "Kivora", "version": __version__}
+
+    dist = frontend_dir()
+    index = dist / "index.html"
+    if index.exists():
+        assets = dist / "assets"
+        if assets.is_dir():
+            app.mount("/assets", StaticFiles(directory=assets), name="assets")
+
+        @app.get("/{full_path:path}", include_in_schema=False)
+        def spa(full_path: str) -> FileResponse:
+            if full_path.startswith("api/"):
+                raise HTTPException(status_code=404, detail="Not found")
+            candidate = (dist / full_path).resolve()
+            if candidate.is_file() and candidate.is_relative_to(dist.resolve()):
+                return FileResponse(candidate)
+            return FileResponse(index)
+    else:
+
+        @app.get("/", include_in_schema=False)
+        def dev_placeholder() -> HTMLResponse:
+            return HTMLResponse(
+                "<!doctype html><html><head><title>Kivora</title></head>"
+                "<body style='font-family: system-ui; padding: 40px; max-width: 640px'>"
+                "<h1>Kivora backend is running</h1>"
+                "<p>The React frontend is not built yet.</p>"
+                "<p>Run <code>pnpm dev</code> and open "
+                "<a href='http://127.0.0.1:5173'>http://127.0.0.1:5173</a>.</p>"
+                "<p>API health: <a href='/api/health'>/api/health</a></p>"
+                "</body></html>"
+            )
+
+    logger.info("Kivora API ready at %s", context.paths.root)
+    return app

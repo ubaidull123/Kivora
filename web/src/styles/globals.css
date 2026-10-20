@@ -1,0 +1,114 @@
+@import "tailwindcss" source(none);
+@source "../**/*.{ts,tsx}";
+@source "../../index.html";
+
+@theme inline {
+  --color-paper: var(--k-paper);
+  --color-surface-1: var(--k-surface-1);
+  --color-surface-2: var(--k-surface-2);
+  --color-ink-1: var(--k-ink-1);
+  --color-ink-2: var(--k-ink-2);
+  --color-ink-3: var(--k-ink-3);
+  --color-border: var(--k-border);
+  --color-accent: var(--k-accent);
+  --color-accent-soft: var(--k-accent-soft);
+  --color-danger: var(--k-danger);
+  --color-danger-soft: var(--k-danger-soft);
+  --color-success: var(--k-success);
+  --color-success-soft: var(--k-success-soft);
+  --color-warn: var(--k-warn);
+  --color-warn-soft: var(--k-warn-soft);
+  --font-sans: var(--k-font-sans);
+  --font-mono: var(--k-font-mono);
+}
+
+:root {
+  --k-paper: #fafaf7;
+  --k-surface-1: #ffffff;
+  --k-surface-2: #f1f5f9;
+  --k-ink-1: #0f172a;
+  --k-ink-2: #334155;
+  --k-ink-3: #64748b;
+  --k-border: #e2e8f0;
+  --k-accent: #4f46e5;
+  --k-accent-soft: #eef2ff;
+  --k-danger: #b91c1c;
+  --k-danger-soft: #fef2f2;
+  --k-success: #15803d;
+  --k-success-soft: #f0fdf4;
+  --k-warn: #b45309;
+  --k-warn-soft: #fffbeb;
+  --k-font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  --k-font-mono: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --k-paper: #0b0f19;
+    --k-surface-1: #111827;
+    --k-surface-2: #1f2937;
+    --k-ink-1: #e2e8f0;
+    --k-ink-2: #cbd5e1;
+    --k-ink-3: #94a3b8;
+    --k-border: #1f2937;
+    --k-accent: #a5b4fc;
+    --k-accent-soft: #1e1b4b;
+    --k-danger: #fca5a5;
+    --k-danger-soft: #3f1d1d;
+    --k-success: #86efac;
+    --k-success-soft: #14301f;
+    --k-warn: #fbbf24;
+    --k-warn-soft: #3a2a10;
+  }
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--k-paper);
+  color: var(--k-ink-1);
+  font-family: var(--k-font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+::selection {
+  background: var(--k-accent-soft);
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--k-accent);
+  outline-offset: 2px;
+}
+
+::placeholder {
+  color: var(--k-ink-3);
+  opacity: 0.8;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

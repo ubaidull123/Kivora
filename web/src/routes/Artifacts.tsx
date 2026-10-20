@@ -1,0 +1,143 @@
+import { useQuery } from "@tanstack/react-query";
+import {
+  ArrowDownToLine,
+  CheckCircle2,
+  ExternalLink,
+  FileText,
+  XCircle,
+} from "lucide-react";
+import { Link } from "react-router-dom";
+import { Badge } from "../components/ui/Badge";
+import { Button } from "../components/ui/Button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "../components/ui/Card";
+import { Spinner } from "../components/ui/Spinner";
+import { api, inlineDownloadUrl } from "../lib/api";
+import { formatBytes, formatDate } from "../lib/utils";
+
+const PREVIEWABLE = new Set(["pdf", "html", "md", "json", "csv"]);
+
+export default function Artifacts() {
+  const artifacts = useQuery({ queryKey: ["artifacts"], queryFn: api.artifacts });
+  const count = artifacts.data?.length ?? 0;
+
+  return (
+    <div className="space-y-6">
+      <section className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-sm font-medium text-accent">Artifacts</p>
+          <h1 className="mt-1 text-3xl font-semibold tracking-tight text-ink-1">
+            Files you have made.
+          </h1>
+          <p className="mt-2 text-sm text-ink-2">
+            {count
+              ? `${count} file${count === 1 ? "" : "s"} stored on this device.`
+              : "Nothing generated yet. Create a file from the home screen."}
+          </p>
+        </div>
+        <Link to="/">
+          <Button variant="secondary">
+            <FileText className="h-4 w-4" />
+            Create a file
+          </Button>
+        </Link>
+      </section>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>All artifacts</CardTitle>
+          <CardDescription>
+            Every file is validated before it is saved here.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {artifacts.isPending ? (
+            <div className="flex items-center gap-2 py-8 text-sm text-ink-3">
+              <Spinner /> Loading artifacts…
+            </div>
+          ) : artifacts.isError ? (
+            <p className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
+              {artifacts.error.message}
+            </p>
+          ) : artifacts.data?.length ? (
+            <ul className="divide-y divide-border">
+              {artifacts.data.map((artifact) => (
+                <li
+                  key={artifact.id}
+                  className="flex flex-wrap items-center justify-between gap-3 py-3"
+                >
+                  <div className="flex min-w-0 items-start gap-3">
+                    <div className="mt-0.5 rounded-lg bg-surface-2 p-2 text-ink-2">
+                      <FileText className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="truncate text-sm font-medium text-ink-1">
+                          {artifact.title}
+                        </p>
+                        <Badge variant="accent">
+                          {artifact.format.toUpperCase()}
+                        </Badge>
+                        {artifact.validation.ok ? (
+                          <span className="inline-flex items-center gap-1 text-xs text-success">
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            Validated
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-xs text-warn">
+                            <XCircle className="h-3.5 w-3.5" />
+                            Warning
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-0.5 text-xs text-ink-3">
+                        {formatBytes(artifact.size_bytes)} ·{" "}
+                        {formatDate(artifact.created_at)}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    {PREVIEWABLE.has(artifact.format) ? (
+                      <a
+                        href={inlineDownloadUrl(artifact)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface-1 px-3 text-xs font-medium text-ink-2 hover:bg-surface-2"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        Preview
+                      </a>
+                    ) : null}
+                    <a
+                      href={artifact.download_url}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-accent px-3 text-xs font-medium text-paper hover:opacity-90"
+                    >
+                      <ArrowDownToLine className="h-3.5 w-3.5" />
+                      Download
+                    </a>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="py-8 text-center">
+              <p className="text-sm text-ink-2">No artifacts yet.</p>
+              <Link
+                to="/"
+                className="mt-2 inline-block text-sm font-medium text-accent hover:underline"
+              >
+                Create your first file
+              </Link>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

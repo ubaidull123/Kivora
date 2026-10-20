@@ -1,0 +1,19 @@
+{
+  "name": "kivora",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Kivora — a local-first student workspace.",
+  "scripts": {
+    "bootstrap": "pnpm install && uv sync --all-extras && uv run playwright install chromium",
+    "dev": "uv run python scripts/dev.py",
+    "dev:web": "uv run python scripts/dev.py --web",
+    "dev:headless": "uv run python scripts/dev.py --headless",
+    "build:web": "pnpm --dir web build",
+    "build:backend": "uv run pyinstaller kivora.spec --noconfirm",
+    "build": "pnpm build:web && pnpm build:backend",
+    "test": "uv run pytest",
+    "test:e2e": "uv run pytest tests/e2e",
+    "lint": "uv run ruff check src tests scripts && pnpm --dir web lint",
+    "typecheck": "uv run pyright && pnpm --dir web typecheck"
+  }
+}

@@ -1,0 +1,118 @@
+# Building and running Kivora
+
+## Prerequisites
+
+- Windows 10/11 x64 for the packaged app.
+- Node.js 22+ (24 LTS recommended) and pnpm 10+ for the frontend.
+- `uv` and Python 3.12 for the backend.
+
+The repo pins Python with `.python-version`. `uv sync` installs Python 3.12 if it
+is missing.
+
+## First setup
+
+```bash
+pnpm bootstrap
+```
+
+This runs:
+
+- `pnpm install`
+- `uv sync --all-extras`
+- `uv run playwright install chromium`
+
+## Development
+
+```bash
+pnpm dev           # API + Vite + pywebview window
+pnpm dev:web       # API + Vite + default browser
+pnpm dev:headless  # API + Vite, no window/browser
+```
+
+Development data lives in `.kivora-data/` and is git-ignored. The packaged app
+uses the OS data folder.
+
+Ports:
+
+- API: `127.0.0.1:4317`
+- Vite: `127.0.0.1:5173`
+
+Vite proxies `/api` to the backend, so the browser UI and desktop window use the
+same code.
+
+## Checks
+
+```bash
+uv run pytest -q
+KIVORA_E2E_URL=http://127.0.0.1:4317 uv run pytest tests/e2e -q
+uv run ruff check src tests scripts
+uv run pyright
+pnpm --dir web lint
+pnpm --dir web typecheck
+```
+
+## Build the desktop bundle
+
+```bash
+pnpm build
+```
+
+On macOS this produces `dist/Kivora.app` and `dist/Kivora/`. On Windows it
+produces `dist/Kivora/Kivora.exe`, which the Inno Setup script packages.
+
+## Windows installer
+
+The installer is built in GitHub Actions on `windows-latest`:
+
+```text
+uv sync --all-extras --frozen
+pnpm install --dir web --frozen-lockfile
+pnpm --dir web build
+uv run pyinstaller kivora.spec --noconfirm
+choco install innosetup -y
+ISCC.exe installer\kivora.iss
+```
+
+The result is `dist/installer/Kivora-Setup-0.1.0.exe`.
+
+The installer:
+
+- installs per-user to `%LOCALAPPDATA%\Programs\Kivora`;
+- needs no admin rights;
+- keeps user data in `%LOCALAPPDATA%\Kivora`;
+- creates Start Menu and optional desktop shortcuts.
+
+## Troubleshooting
+
+**pnpm not found**
+
+```bash
+npm install -g pnpm@10
+```
+
+**Port 4317 or 5173 in use**
+
+Stop the old dev process. The dev script deliberately uses fixed ports so the
+Vite proxy stays predictable. The packaged app picks a free port if 4317 is
+busy.
+
+**Keychain/Credential Manager error**
+
+The settings page shows "Credential store unavailable". Kivora will not store the
+key in plaintext. On Linux, install a Secret Service provider (GNOME Keyring or
+KWallet). Windows and macOS use the built-in stores.
+
+**PyInstaller misses a module**
+
+Add the module to `hiddenimports` in `kivora.spec`, rebuild, and test the
+packaged binary. The build log lists missing imports.
+
+**Windows SmartScreen warning**
+
+The installer is unsigned in v1. Choose "More info" → "Run anyway", or add a
+code-signing certificate later.
+
+**PDF has missing glyphs**
+
+Phase 0 uses Helvetica. Non-Latin content needs a bundled Unicode font; this is
+planned for Phase 3.

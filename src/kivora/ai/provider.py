@@ -1,0 +1,144 @@
+from __future__ import annotations
+
+import hashlib
+import re
+import time
+from dataclasses import dataclass
+
+from langchain_openai import ChatOpenAI
+
+from kivora.core.config import AIConfig
+
+EMAIL_RE = re.compile(r"\b[\w.+-]+@[\w-]+\.[\w.-]+\b")
+KEY_RE = re.compile(
+    r"\b(?:sk-[A-Za-z0-9_-]{12,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\b"
+)
+LONG_DIGITS_RE = re.compile(r"\b\d{13,}\b")
+
+PROVIDER_PRESETS: dict[str, dict[str, str | bool]] = {
+    "openai": {
+        "label": "OpenAI",
+        "base_url": "https://api.openai.com/v1",
+        "model": "gpt-4.1-mini",
+        "requires_key": True,
+    },
+    "openrouter": {
+        "label": "OpenRouter",
+        "base_url": "https://openrouter.ai/api/v1",
+        "model": "openai/gpt-4.1-mini",
+        "requires_key": True,
+    },
+    "groq": {
+        "label": "Groq",
+        "base_url": "https://api.groq.com/openai/v1",
+        "model": "llama-3.3-70b-versatile",
+        "requires_key": True,
+    },
+    "together": {
+        "label": "Together",
+        "base_url": "https://api.together.xyz/v1",
+        "model": "meta-llama/Llama-3.3-70B-Instruct-Turbo",
+        "requires_key": True,
+    },
+    "ollama": {
+        "label": "Ollama (local)",
+        "base_url": "http://127.0.0.1:11434/v1",
+        "model": "llama3.2",
+        "requires_key": False,
+    },
+    "lmstudio": {
+        "label": "LM Studio (local)",
+        "base_url": "http://127.0.0.1:1234/v1",
+        "model": "local-model",
+        "requires_key": False,
+    },
+    "custom": {
+        "label": "Custom OpenAI-compatible",
+        "base_url": "",
+        "model": "",
+        "requires_key": False,
+    },
+}
+
+
+class AIUnavailableError(RuntimeError):
+    pass
+
+
+@dataclass
+class AITestResult:
+    ok: bool
+    message: str
+    latency_ms: int = 0
+    model: str = ""
+
+
+def provider_requires_key(provider: str) -> bool:
+    preset = PROVIDER_PRESETS.get(provider, PROVIDER_PRESETS["custom"])
+    return bool(preset["requires_key"])
+
+
+def build_model(config: AIConfig, api_key: str | None) -> ChatOpenAI:
+    if not config.base_url.strip():
+        raise AIUnavailableError("Add a base URL for the AI provider.")
+    if not config.model.strip():
+        raise AIUnavailableError("Add a model name for the AI provider.")
+
+    key = api_key.strip() if api_key else "not-needed"
+    return ChatOpenAI(
+        model=config.model,
+        base_url=config.base_url,
+        api_key=key,  # type: ignore[arg-type]
+        temperature=config.temperature,
+        max_completion_tokens=config.max_tokens,
+        timeout=20,
+        max_retries=1,
+    )
+
+
+def test_connection(config: AIConfig, api_key: str | None) -> AITestResult:
+    started = time.perf_counter()
+    try:
+        model = build_model(config, api_key)
+        response = model.invoke("Reply with exactly OK.")
+        content = _content_to_text(response.content).strip()
+        return AITestResult(
+            ok=True,
+            message=content[:300] or "Connected",
+            latency_ms=int((time.perf_counter() - started) * 1000),
+            model=config.model,
+        )
+    except Exception as exc:  # noqa: BLE001
+        return AITestResult(
+            ok=False,
+            message=f"{type(exc).__name__}: {exc}"[:500],
+            latency_ms=int((time.perf_counter() - started) * 1000),
+            model=config.model,
+        )
+
+
+def _content_to_text(content: object) -> str:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts: list[str] = []
+        for block in content:
+            if isinstance(block, dict):
+                text = block.get("text")
+                if isinstance(text, str):
+                    parts.append(text)
+            elif isinstance(block, str):
+                parts.append(block)
+        return "\n".join(parts)
+    return str(content)
+
+
+def redact(text: str) -> str:
+    redacted = EMAIL_RE.sub("[REDACTED_EMAIL]", text)
+    redacted = KEY_RE.sub("[REDACTED_KEY]", redacted)
+    redacted = LONG_DIGITS_RE.sub("[REDACTED_NUMBER]", redacted)
+    return redacted
+
+
+def prompt_hash(text: str) -> str:
+    return hashlib.sha256(redact(text).encode("utf-8")).hexdigest()

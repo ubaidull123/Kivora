@@ -1,0 +1,90 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+from sqlalchemy import select
+
+from kivora.artifacts import (
+    ArtifactOrchestrator,
+    Plan,
+    UnsupportedFormatError,
+    default_registry,
+    sample_plan,
+)
+from kivora.core.context import AppContext
+from kivora.core.ids import new_id
+from kivora.models import Artifact
+from kivora.schemas import CreateArtifactRequest
+
+
+class ArtifactService:
+    def __init__(self, context: AppContext) -> None:
+        self.context = context
+        self.registry = default_registry()
+        self.orchestrator = ArtifactOrchestrator(self.registry, context.paths.artifacts)
+
+    def create(self, request: CreateArtifactRequest) -> Artifact:
+        if request.format not in self.registry.formats():
+            raise UnsupportedFormatError(request.format)
+
+        plan = (
+            Plan(
+                format=request.format,
+                title=request.title or "Untitled",
+                blocks=request.blocks,
+                meta=request.options,
+            )
+            if request.blocks
+            else sample_plan(request.title or "Untitled", request.prompt, request.format)
+        )
+
+        artifact_id = new_id()
+        result = self.orchestrator.generate(plan, artifact_id)
+
+        with self.context.db.session() as session:
+            artifact = Artifact(
+                id=artifact_id,
+                note_id=request.source_note_id,
+                assignment_id=request.source_assignment_id,
+                format=result.format,
+                title=result.title or "Untitled",
+                storage_path=result.storage_path,
+                size_bytes=result.size_bytes,
+                mime=result.mime,
+                checksum_sha256=result.checksum_sha256,
+                status="ready",
+                validation_json={
+                    "ok": result.validation.ok,
+                    "details": result.validation.details,
+                    "errors": result.validation.errors,
+                },
+            )
+            session.add(artifact)
+            session.commit()
+            session.refresh(artifact)
+            return artifact
+
+    def list(self, limit: int = 50) -> list[Artifact]:
+        with self.context.db.session() as session:
+            query = (
+                select(Artifact)
+                .where(Artifact.deleted_at.is_(None))
+                .order_by(Artifact.created_at.desc())
+                .limit(limit)
+            )
+            return list(session.scalars(query).all())
+
+    def get(self, artifact_id: str) -> Artifact | None:
+        with self.context.db.session() as session:
+            return session.get(Artifact, artifact_id)
+
+    def path_for(self, artifact: Artifact) -> Path:
+        if not artifact.storage_path:
+            raise FileNotFoundError("Artifact has no stored file")
+        root = self.context.paths.artifacts.resolve()
+        path = (root / artifact.storage_path).resolve()
+        if not path.is_relative_to(root):
+            raise PermissionError("Artifact path escapes the data directory")
+        if not path.is_file():
+            raise FileNotFoundError("Artifact file is missing")
+        return path

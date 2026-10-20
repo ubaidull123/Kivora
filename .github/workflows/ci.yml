@@ -1,0 +1,138 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  python:
+    name: Python checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --all-extras --frozen
+      - run: uv run ruff check src tests scripts
+      - run: uv run pyright
+      - run: uv run pytest -q
+
+  web:
+    name: Web checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --dir web --frozen-lockfile
+      - run: pnpm --dir web lint
+      - run: pnpm --dir web typecheck
+      - run: pnpm --dir web build
+        env:
+          CI: "true"
+
+  e2e:
+    name: Browser tests
+    runs-on: ubuntu-latest
+    needs: [python, web]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: uv sync --all-extras --frozen
+      - run: pnpm install --dir web --frozen-lockfile
+      - run: pnpm --dir web build
+      - run: uv run playwright install --with-deps chromium
+      - name: Start Kivora and run Playwright
+        run: |
+          uv run python -m kivora --headless --data-dir .e2e-data --port 4317 > e2e.log 2>&1 &
+          SERVER_PID=$!
+          trap "kill $SERVER_PID" EXIT
+          for i in $(seq 1 60); do
+            if curl -sf http://127.0.0.1:4317/api/health > /dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          KIVORA_E2E_URL=http://127.0.0.1:4317 uv run pytest tests/e2e -q
+      - name: Show server log on failure
+        if: failure()
+        run: cat e2e.log
+
+  windows-installer:
+    name: Windows installer
+    runs-on: windows-latest
+    needs: [python, web]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: uv sync --all-extras --frozen
+      - run: pnpm install --dir web --frozen-lockfile
+      - run: pnpm --dir web build
+      - run: uv run pyinstaller kivora.spec --noconfirm
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+      - name: Build installer
+        shell: pwsh
+        run: '& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\kivora.iss'
+      - name: Smoke test the packaged app
+        shell: pwsh
+        run: |
+          $proc = Start-Process -FilePath "dist\Kivora\Kivora.exe" `
+            -ArgumentList "--headless", "--data-dir", ".ci-data", "--port", "4317" `
+            -PassThru
+          try {
+            $ready = $false
+            for ($i = 0; $i -lt 60; $i++) {
+              try {
+                $health = Invoke-RestMethod -Uri "http://127.0.0.1:4317/api/health" -TimeoutSec 2
+                if ($health.status -eq "ok") { $ready = $true; break }
+              } catch {}
+              Start-Sleep -Seconds 1
+            }
+            if (-not $ready) { throw "Kivora did not become healthy" }
+
+            $body = @{ title = "CI packaged check"; format = "docx"; prompt = "ci smoke" } | ConvertTo-Json
+            $artifact = Invoke-RestMethod -Uri "http://127.0.0.1:4317/api/artifacts" `
+              -Method Post -ContentType "application/json" -Body $body
+            if (-not $artifact.validation.ok) { throw "Artifact validation failed" }
+            if ($artifact.size_bytes -le 0) { throw "Artifact is empty" }
+
+            $home = Invoke-WebRequest -Uri "http://127.0.0.1:4317/" -UseBasicParsing
+            if ($home.StatusCode -ne 200) { throw "Frontend was not served" }
+          } finally {
+            Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kivora-windows-installer
+          path: dist/installer/*.exe
+          if-no-files-found: error

@@ -1,0 +1,176 @@
+# Kivora — API
+
+All endpoints are served from the local FastAPI process. The default address is
+`http://127.0.0.1:4317`. The desktop window and browser UI call the same API.
+
+Errors use a stable JSON shape:
+
+```json
+{
+  "detail": {
+    "code": "unknown_format",
+    "message": "Unsupported format: exe"
+  }
+}
+```
+
+## Health
+
+`GET /api/health`
+
+```json
+{
+  "status": "ok",
+  "version": "0.1.0",
+  "checks": {
+    "database": "ok",
+    "data_dir": "ok",
+    "keyring": "ok"
+  }
+}
+```
+
+`status` is `degraded` when the database or data folder is unavailable.
+
+## Config
+
+`GET /api/config`
+
+```json
+{
+  "profile_name": "Maya",
+  "timezone": "America/Toronto",
+  "theme": "system",
+  "locale": "en-US",
+  "ai": {
+    "enabled": false,
+    "provider": "openai",
+    "base_url": "https://api.openai.com/v1",
+    "model": "gpt-4.1-mini",
+    "temperature": 0.2,
+    "max_tokens": 2048,
+    "has_api_key": false
+  },
+  "keyring_available": true,
+  "data_dir": "C:\\Users\\Maya\\AppData\\Local\\Kivora"
+}
+```
+
+`PUT /api/config` accepts a partial profile update and, optionally, a complete
+AI update:
+
+```json
+{
+  "profile_name": "Maya",
+  "timezone": "America/Toronto",
+  "ai": {
+    "enabled": true,
+    "provider": "ollama",
+    "base_url": "http://127.0.0.1:11434/v1",
+    "model": "llama3.2",
+    "temperature": 0.2,
+    "max_tokens": 2048
+  }
+}
+```
+
+`PUT /api/config/ai-key` with `{ "api_key": "sk-..." }` stores the key in the OS
+credential store. The key is never returned.
+
+`DELETE /api/config/ai-key` removes it.
+
+## AI
+
+`GET /api/ai/providers` returns the presets (`openai`, `openrouter`, `groq`,
+`together`, `ollama`, `lmstudio`, `custom`).
+
+`POST /api/ai/test` tests the currently saved provider configuration:
+
+```json
+{
+  "ok": true,
+  "message": "OK",
+  "latency_ms": 842,
+  "model": "gpt-4.1-mini"
+}
+```
+
+## Artifacts
+
+`GET /api/artifacts/formats`
+
+```json
+[
+  {
+    "format": "docx",
+    "label": "Word document",
+    "extension": ".docx",
+    "mime": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "preview": "none"
+  }
+]
+```
+
+`POST /api/artifacts`
+
+```json
+{
+  "title": "CS 101 — Problem set outline",
+  "format": "docx",
+  "prompt": "Make a three-section outline with next steps.",
+  "blocks": [],
+  "source_note_id": null,
+  "source_assignment_id": null
+}
+```
+
+If `blocks` is empty, the deterministic sample planner builds a plan from the
+title and prompt. If `blocks` is provided, those blocks are rendered directly.
+In Phase 4 the creator agent will produce plans automatically.
+
+Response `201`:
+
+```json
+{
+  "id": "01M5CWKSQY3313RBTB84Z1WXRC",
+  "title": "CS 101 — Problem set outline",
+  "format": "docx",
+  "mime": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "size_bytes": 37634,
+  "status": "ready",
+  "created_at": "2026-10-20T14:49:26Z",
+  "download_url": "/api/artifacts/01M5CWKSQY3313RBTB84Z1WXRC/download",
+  "validation": {
+    "ok": true,
+    "details": { "paragraphs": 12, "tables": 1, "sections": 1 },
+    "errors": []
+  }
+}
+```
+
+`GET /api/artifacts?limit=50` lists artifacts, newest first.
+
+`GET /api/artifacts/{id}` returns one artifact.
+
+`GET /api/artifacts/{id}/download` downloads with
+`Content-Disposition: attachment`. Add `?inline=1` for an inline preview.
+
+The download route resolves the storage path inside the artifacts folder and
+rejects path traversal.
+
+## Diagnostics
+
+`GET /api/diagnostics`
+
+```json
+{
+  "data_dir": "C:\\Users\\Maya\\AppData\\Local\\Kivora",
+  "database_bytes": 229376,
+  "artifacts_bytes": 43184,
+  "disk_free_bytes": 185410166784,
+  "keyring_available": true,
+  "version": "0.1.0"
+}
+```
+
+`POST /api/diagnostics/open-data-dir` opens the folder in Explorer/Finder.

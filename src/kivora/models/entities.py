@@ -1,0 +1,227 @@
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from kivora.core.ids import new_id
+from kivora.models.base import Base, TimestampMixin, UTCDateTime, utcnow
+
+
+class Profile(Base, TimestampMixin):
+    __tablename__ = "profiles"
+
+    id: Mapped[str] = mapped_column(String(26), primary_key=True, default=new_id)
+    name: Mapped[str] = mapped_column(String(80), default="Student")
+    timezone: Mapped[str] = mapped_column(String(64), default="UTC")
+
+
+class Course(Base, TimestampMixin):
+    __tablename__ = "courses"
+
+    id: Mapped[str] = mapped_column(String(26), primary_key=True, default=new_id)
+    name: Mapped[str] = mapped_column(String(120))
+    code: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    term: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    color: Mapped[str] = mapped_column(String(7), default="#6B7280")
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    deleted_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+    assignments: Mapped[list[Assignment]] = relationship(
+        back_populates="course", cascade="all, delete-orphan"
+    )
+    notes: Mapped[list[Note]] = relationship(back_populates="course")
+
+    __table_args__ = (Index("ix_courses_deleted_at", "deleted_at"),)
+
+
+class Assignment(Base, TimestampMixin):
+    __tablename__ = "assignments"
+
+    id: Mapped[str] = mapped_column(String(26), primary_key=True, default=new_id)
+    course_id: Mapped[str] = mapped_column(
+        ForeignKey("courses.id", ondelete="RESTRICT"), nullable=False
+    )
+    title: Mapped[str] = mapped_column(String(160))
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    due_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
+    timezone: Mapped[str] = mapped_column(String(64), default="UTC")
+    status: Mapped[str] = mapped_column(String(16), default="todo")
+    priority: Mapped[str] = mapped_column(String(16), default="med")
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    deleted_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+    course: Mapped[Course] = relationship(back_populates="assignments")
+    checklist: Mapped[list[ChecklistItem]] = relationship(
+        back_populates="assignment",
+        cascade="all, delete-orphan",
+        order_by="ChecklistItem.position",
+    )
+    notes: Mapped[list[Note]] = relationship(back_populates="assignment")
+    artifacts: Mapped[list[Artifact]] = relationship(back_populates="assignment")
+
+    __table_args__ = (
+        Index("ix_assignments_course_id", "course_id"),
+        Index("ix_assignments_due_at", "due_at"),
+        Index("ix_assignments_status", "status"),
+        Index("ix_assignments_deleted_at", "deleted_at"),
+    )
+
+
+class ChecklistItem(Base, TimestampMixin):
+    __tablename__ = "checklist_items"
+
+    id: Mapped[str] = mapped_column(String(26), primary_key=True, default=new_id)
+    assignment_id: Mapped[str] = mapped_column(
+        ForeignKey("assignments.id", ondelete="CASCADE"), nullable=False
+    )
+    text: Mapped[str] = mapped_column(String(280))
+    done: Mapped[bool] = mapped_column(Boolean, default=False)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+
+    assignment: Mapped[Assignment] = relationship(back_populates="checklist")
+
+
+class Note(Base, TimestampMixin):
+    __tablename__ = "notes"
+
+    id: Mapped[str] = mapped_column(String(26), primary_key=True, default=new_id)
+    course_id: Mapped[str | None] = mapped_column(
+        ForeignKey("courses.id", ondelete="SET NULL"), nullable=True
+    )
+    assignment_id: Mapped[str | None] = mapped_column(
+        ForeignKey("assignments.id", ondelete="SET NULL"), nullable=True
+    )
+    title: Mapped[str] = mapped_column(String(200), default="Untitled")
+    body: Mapped[str] = mapped_column(Text, default="")
+    body_bytes: Mapped[int] = mapped_column(Integer, default=0)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    last_saved_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    deleted_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+    course: Mapped[Course | None] = relationship(back_populates="notes")
+    assignment: Mapped[Assignment | None] = relationship(back_populates="notes")
+    attachment: Mapped[Attachment | None] = relationship(
+        back_populates="note", cascade="all, delete-orphan", uselist=False
+    )
+    artifacts: Mapped[list[Artifact]] = relationship(back_populates="note")
+
+    __table_args__ = (
+        Index("ix_notes_course_id", "course_id"),
+        Index("ix_notes_assignment_id", "assignment_id"),
+        Index("ix_notes_updated_at", "updated_at"),
+        Index("ix_notes_deleted_at", "deleted_at"),
+    )
+
+
+class Attachment(Base):
+    __tablename__ = "attachments"
+
+    id: Mapped[str] = mapped_column(String(26), primary_key=True, default=new_id)
+    note_id: Mapped[str] = mapped_column(
+        ForeignKey("notes.id", ondelete="CASCADE"), nullable=False, unique=True
+    )
+    file_name: Mapped[str] = mapped_column(String(255))
+    mime: Mapped[str] = mapped_column(String(120))
+    size_bytes: Mapped[int] = mapped_column(Integer, default=0)
+    storage_path: Mapped[str] = mapped_column(String(500))
+    sha256: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    note: Mapped[Note] = relationship(back_populates="attachment")
+
+    __table_args__ = (Index("ix_attachments_sha256", "sha256"),)
+
+
+class Artifact(Base, TimestampMixin):
+    __tablename__ = "artifacts"
+
+    id: Mapped[str] = mapped_column(String(26), primary_key=True, default=new_id)
+    note_id: Mapped[str | None] = mapped_column(
+        ForeignKey("notes.id", ondelete="SET NULL"), nullable=True
+    )
+    assignment_id: Mapped[str | None] = mapped_column(
+        ForeignKey("assignments.id", ondelete="SET NULL"), nullable=True
+    )
+    capability_run_id: Mapped[str | None] = mapped_column(String(26), nullable=True)
+    format: Mapped[str] = mapped_column(String(16))
+    title: Mapped[str] = mapped_column(String(200))
+    storage_path: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    size_bytes: Mapped[int] = mapped_column(Integer, default=0)
+    mime: Mapped[str] = mapped_column(String(120))
+    checksum_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    status: Mapped[str] = mapped_column(String(16), default="ready")
+    error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    validation_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    deleted_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+    note: Mapped[Note | None] = relationship(back_populates="artifacts")
+    assignment: Mapped[Assignment | None] = relationship(back_populates="artifacts")
+
+    __table_args__ = (
+        Index("ix_artifacts_created_at", "created_at"),
+        Index("ix_artifacts_format", "format"),
+    )
+
+
+class AgentRun(Base):
+    __tablename__ = "agent_runs"
+
+    id: Mapped[str] = mapped_column(String(26), primary_key=True, default=new_id)
+    agent_type: Mapped[str] = mapped_column(String(32))
+    input_ref_type: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    input_ref_id: Mapped[str | None] = mapped_column(String(26), nullable=True)
+    prompt_hash: Mapped[str] = mapped_column(String(64))
+    provider: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    model: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    input_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    output_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    duration_ms: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String(16), default="ok")
+    error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    started_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+    __table_args__ = (Index("ix_agent_runs_started_at", "started_at"),)
+
+
+class CapabilityRun(Base):
+    __tablename__ = "capability_runs"
+
+    id: Mapped[str] = mapped_column(String(26), primary_key=True, default=new_id)
+    capability_id: Mapped[str] = mapped_column(String(64))
+    format: Mapped[str] = mapped_column(String(16))
+    input_ref_type: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    input_ref_id: Mapped[str | None] = mapped_column(String(26), nullable=True)
+    artifact_id: Mapped[str | None] = mapped_column(
+        ForeignKey("artifacts.id", ondelete="SET NULL"), nullable=True
+    )
+    duration_ms: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String(16), default="ready")
+    error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    started_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+    __table_args__ = (Index("ix_capability_runs_started_at", "started_at"),)
+
+
+class AppSetting(Base):
+    __tablename__ = "app_settings"
+
+    key: Mapped[str] = mapped_column(String(100), primary_key=True)
+    value: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    updated_at: Mapped[datetime] = mapped_column(
+        UTCDateTime, default=utcnow, onupdate=utcnow
+    )

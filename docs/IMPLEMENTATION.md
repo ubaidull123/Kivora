@@ -1,0 +1,242 @@
+# Kivora — Implementation
+
+This document supersedes the cloud-specific parts of
+`cogstone-planning-pack/planning/`. The product vision is unchanged: a calm,
+student-first workspace. The delivery model is now local-first.
+
+## 1. What Kivora is
+
+Kivora is a Windows desktop application with the same web UI available in a
+local browser. A student can:
+
+- organize courses, assignments, and notes;
+- see what is due next;
+- turn a note or a request into a real downloadable file;
+- optionally connect an OpenAI-compatible AI provider.
+
+There is no cloud account, no server to operate, and no telemetry. Data lives in
+one folder on the device.
+
+## 2. Stack
+
+| Layer | Choice | Notes |
+| --- | --- | --- |
+| Desktop shell | **pywebview 6** | Windows WebView2; macOS WebKit |
+| Backend | **Python 3.12 + FastAPI + Uvicorn** | Local HTTP on `127.0.0.1` |
+| AI | **LangChain Core + `langchain-openai`** | Any OpenAI-compatible endpoint |
+| Database | **SQLite + SQLAlchemy 2 + Alembic** | Single file, WAL mode |
+| Search | **SQLite FTS5** | Notes, assignments, courses |
+| Frontend | **React 19 + Vite + TypeScript + Tailwind 4** | Same UI in desktop and browser |
+| Data fetching | **TanStack Query** | IPC is plain local HTTP |
+| Documents | `python-docx`, `python-pptx`, `openpyxl`, `reportlab`, `pypdf`, `nbformat` | Real files, structural validation |
+| Secrets | `keyring` | Windows Credential Manager / macOS Keychain |
+| Packaging | **PyInstaller + Inno Setup** | Per-user NSIS-style installer |
+| Tests | pytest + Playwright + axe-core (planned) | Browser and API |
+| CI | GitHub Actions | Linux checks, Windows installer |
+
+Node is development-only. Production does not require Node or a Python install.
+
+## 3. Architecture
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│ pywebview window                 browser (optional)         │
+│        │                                  │                 │
+│        └──────────── HTTP 127.0.0.1 ──────┘                 │
+│                           │                                 │
+│                    FastAPI (Python)                         │
+│      ┌────────────────────┼─────────────────────┐           │
+│      │                    │                     │           │
+│  SQLite + FTS5     artifact engine        LangChain        │
+│  SQLAlchemy        (docx/pdf/...)         (optional AI)     │
+│      │                    │                     │           │
+│      └──────────── local data folder ──────────┘           │
+│         config.json, kivora.db, artifacts/,                 │
+│         attachments/, backups/, logs/                       │
+└─────────────────────────────────────────────────────────────┘
+```
+
+No queue, no Redis, no Postgres, no worker process. Document generation is fast
+enough to run inline; if a future format becomes slow, it can be moved to a
+background task without changing the API.
+
+### Request path
+
+`session-free local request → Pydantic validation → service → SQLAlchemy → response`
+
+The app binds to `127.0.0.1` only. There is no login because there is one local
+user. The security boundary is the OS user account.
+
+### Artifact path
+
+`request → deterministic planner (or AI plan) → adapter → validator → atomic write → Artifact row → download`
+
+The LLM never writes binary bytes. It returns a validated `Plan`; Python
+libraries render the file. A file is only marked `ready` after its structure is
+validated.
+
+## 4. Repository layout
+
+```
+Kivora/
+├── src/kivora/
+│   ├── __main__.py              # desktop / --web / --headless launcher
+│   ├── desktop.py               # pywebview window
+│   ├── api/                     # FastAPI app + routes
+│   ├── core/                    # paths, config, DB, logging, secrets
+│   ├── models/                  # SQLAlchemy models
+│   ├── schemas.py               # Pydantic request/response schemas
+│   ├── services/                # artifacts, settings, diagnostics
+│   ├── ai/                      # LangChain provider + redaction
+│   └── artifacts/               # plan types, registry, orchestrator, adapters
+├── web/                         # React + Vite frontend
+├── alembic/                     # migrations + FTS5 triggers
+├── tests/                       # pytest + Playwright E2E
+├── scripts/dev.py               # one-command dev launcher
+├── installer/kivora.iss         # Inno Setup
+├── kivora.spec                  # PyInstaller
+├── .github/workflows/ci.yml
+├── pyproject.toml
+├── package.json
+└── docs/
+```
+
+## 5. Data folder
+
+`platformdirs.user_data_dir("Kivora")`:
+
+```
+Windows: %LOCALAPPDATA%\Kivora\
+macOS:   ~/Library/Application Support/Kivora/
+Linux:   ~/.local/share/kivora/
+```
+
+Contents:
+
+```
+config.json      profile, theme, locale, AI provider/model (no secret)
+kivora.db        SQLite + FTS5
+artifacts/       generated files, named by ULID
+attachments/     note attachments (Phase 2)
+backups/         backup archives (Phase 5)
+logs/            rotating local logs
+```
+
+Development uses `.kivora-data/` in the repo by default. The packaged app uses
+the OS folder. `--data-dir` switches to portable mode.
+
+## 6. Data model
+
+Core tables: `profiles`, `courses`, `assignments`, `checklist_items`, `notes`,
+`attachments`, `artifacts`, `agent_runs`, `capability_runs`, `app_settings`.
+
+Key rules:
+
+- IDs are ULIDs, generated in application code.
+- Timestamps are stored as UTC and returned timezone-aware.
+- Soft delete uses `deleted_at`.
+- Notes use a `version` integer for optimistic concurrency.
+- Artifacts store a relative path; user filenames never become paths.
+- FTS5 virtual tables are maintained by SQLite triggers.
+
+The full schema is in `src/kivora/models/entities.py`; migrations are in
+`alembic/versions/`.
+
+## 7. API surface (Phase 0)
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/health` | DB, data folder, keyring status |
+| GET | `/api/config` | profile + AI settings (no secret) |
+| PUT | `/api/config` | update profile / AI settings |
+| PUT | `/api/config/ai-key` | store a key in the OS credential store |
+| DELETE | `/api/config/ai-key` | remove the key |
+| GET | `/api/ai/providers` | provider presets |
+| POST | `/api/ai/test` | LangChain connection test |
+| GET | `/api/artifacts/formats` | supported formats |
+| GET | `/api/artifacts` | list artifacts |
+| POST | `/api/artifacts` | generate + validate + store |
+| GET | `/api/artifacts/{id}` | metadata |
+| GET | `/api/artifacts/{id}/download` | download (`?inline=1` for preview) |
+| GET | `/api/diagnostics` | sizes and disk space |
+| POST | `/api/diagnostics/open-data-dir` | open the folder in the OS |
+
+Courses, assignments, notes, and search endpoints arrive in Phase 1–2.
+
+## 8. AI
+
+Settings are dynamic:
+
+- Presets: OpenAI, OpenRouter, Groq, Together, Ollama, LM Studio, Custom.
+- Base URL + model + key are user-editable.
+- The key is stored through `keyring`, never in `config.json` or SQLite.
+- AI is off by default.
+- `POST /api/ai/test` calls LangChain `ChatOpenAI` with a short prompt.
+
+Redaction replaces emails, common API-key shapes, and long digit runs before a
+prompt is sent or hashed. AI planning, summarization, and breakdown are Phase 4;
+the provider foundation and connection test are already working.
+
+## 9. Security
+
+- Bind to `127.0.0.1`; no LAN exposure.
+- No `nodeIntegration`/Electron surface; the desktop shell is pywebview.
+- All request bodies are Pydantic-validated.
+- SQL access is parameterized through SQLAlchemy.
+- Artifact downloads resolve inside the artifacts folder; path traversal is
+  rejected.
+- Stored filenames are ULIDs; user titles are metadata only.
+- HTML artifacts are sanitized with Bleach.
+- Secrets live in the OS credential store.
+- AI keys and prompts are never logged.
+
+## 10. Commands
+
+```bash
+pnpm bootstrap      # pnpm install + uv sync + Playwright Chromium
+pnpm dev            # FastAPI + Vite + pywebview window
+pnpm dev:web        # FastAPI + Vite + browser
+pnpm dev:headless   # services only (CI)
+pnpm test           # pytest
+pnpm lint           # ruff + ESLint
+pnpm typecheck      # pyright + tsc
+pnpm build          # frontend + PyInstaller bundle
+```
+
+`pnpm dev` is the one command that starts the whole product. The desktop window
+and browser use the same Vite server.
+
+## 11. Windows release
+
+1. GitHub Actions `windows-latest` runs `uv sync`, frontend build, PyInstaller,
+   and Inno Setup.
+2. The installer is uploaded as `kivora-windows-installer`.
+3. The packaged app is smoke-tested headlessly: health, create a DOCX, validate,
+   and serve the UI.
+4. A real Windows 10/11 machine is still required for the final GUI and
+   SmartScreen check.
+
+The installer is per-user (`%LOCALAPPDATA%\Programs\Kivora`) and does not need
+admin rights. User data is kept in `%LOCALAPPDATA%\Kivora`.
+
+## 12. Build phases
+
+| Phase | Scope | Status |
+| --- | --- | --- |
+| 0 | Shell, DB, one-command dev, DOCX/PDF/MD/HTML/CSV/JSON, AI settings | **Done** |
+| 1 | Courses, assignments, checklist, home/upcoming/calendar | Next |
+| 2 | Notes, autosave, FTS5 search UI, attachments | Planned |
+| 3 | PPTX, XLSX, `.ipynb`, code, ZIP, Mermaid/SVG | Planned |
+| 4 | LangChain summarizer, breakdown, creator planning | Planned |
+| 5 | Backup/restore, export/import, hardening, a11y | Planned |
+| 6 | Windows installer polish, PS1 smoke, release | Planned |
+
+## 13. Non-goals for v1
+
+- Cloud sync or shared workspaces.
+- Mobile apps.
+- Real-time collaboration.
+- Executing generated code or notebook cells.
+- LMS integrations.
+- A public plugin marketplace.
+- A general-purpose chatbot.

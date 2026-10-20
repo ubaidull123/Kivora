@@ -1,0 +1,88 @@
+# Kivora
+
+Kivora is a local-first student workspace. It runs as a Windows desktop app with
+the same web UI available in a browser on the local machine. Courses hold
+assignments and notes, and notes or requests can become real downloadable files.
+
+There is no cloud account, no external database, and no telemetry. Data lives in
+one app-data folder, backed by SQLite.
+
+## Status
+
+**Phase 0 is complete.** The foundation, local database, one-command dev flow,
+real DOCX/PDF/Markdown/HTML/CSV/JSON generation, AI provider settings, the
+pywebview desktop shell, and the Windows CI packaging path are working.
+
+See:
+
+- [`docs/IMPLEMENTATION.md`](docs/IMPLEMENTATION.md) — architecture and build plan
+- [`docs/PHASE-0.md`](docs/PHASE-0.md) — what shipped and what's next
+- [`docs/DECISIONS.md`](docs/DECISIONS.md) — locked decisions
+- [`docs/API.md`](docs/API.md), [`docs/ARTIFACTS.md`](docs/ARTIFACTS.md), [`docs/AI.md`](docs/AI.md)
+- [`docs/BUILD.md`](docs/BUILD.md) — dev, bundle, and Windows installer
+
+The original planning pack remains in `cogstone-planning-pack/` for product
+context. The cloud-specific implementation choices there are superseded by
+`docs/IMPLEMENTATION.md`.
+
+## Requirements
+
+- Windows 10/11 x64 for the packaged app
+- Node.js 22+ (24 LTS recommended), pnpm 10+
+- [uv](https://docs.astral.sh/uv/) and Python 3.12 (uv can install Python)
+
+## Develop
+
+```bash
+pnpm bootstrap    # pnpm install + uv sync + Playwright Chromium
+pnpm dev          # FastAPI + Vite + pywebview window
+pnpm dev:web      # FastAPI + Vite + browser at http://127.0.0.1:5173
+pnpm dev:headless # services only, for CI/smoke tests
+```
+
+`pnpm dev` is the one command that starts everything. The browser UI and the
+desktop window share the same React app and API.
+
+Development data lives in `.kivora-data/` (git-ignored). The packaged app uses
+the standard OS folder:
+
+```
+Windows: %LOCALAPPDATA%\Kivora\
+macOS:   ~/Library/Application Support/Kivora/
+Linux:   ~/.local/share/kivora/
+```
+
+Contents: `config.json`, `kivora.db`, `artifacts/`, `attachments/`, `backups/`,
+`logs/`. API keys live in the OS credential store through `keyring`, never in
+the config or database.
+
+Use `--data-dir <path>` for portable mode.
+
+## Checks
+
+```bash
+pnpm test          # pytest
+pnpm lint          # ruff + ESLint
+pnpm typecheck     # pyright + tsc
+KIVORA_E2E_URL=http://127.0.0.1:4317 uv run pytest tests/e2e -q
+```
+
+## Build
+
+```bash
+pnpm build        # frontend build + PyInstaller bundle
+```
+
+The Windows installer is built in GitHub Actions on `windows-latest` with Inno
+Setup. See [`docs/BUILD.md`](docs/BUILD.md).
+
+## Project layout
+
+```
+src/kivora/     Python backend, artifact engine, AI provider, desktop launcher
+web/            React + Vite + Tailwind UI
+alembic/        SQLite migrations and FTS5 triggers
+tests/          pytest and Playwright
+docs/           canonical implementation docs
+installer/      Inno Setup script
+```
