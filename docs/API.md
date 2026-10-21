@@ -409,9 +409,12 @@ Reset requires the exact phrase and returns the empty workspace summary.
 
 ## Audit
 
-`GET /api/audit?limit=100` returns recent agent runs and artifacts. Notes export
-includes an `attachments` list and a compatibility `attachment` field for the
-first file; ZIP exports include every attachment binary.
+`GET /api/audit?limit=100` returns recent agent runs and artifacts. Optional
+filters are `agent_type`, `status`, and `days` (1–3650); the status filter is
+sent as `status` and applies to agent runs, while `days` applies to both runs
+and artifact creation. Notes export includes an `attachments` list and a
+compatibility `attachment` field for the first file; ZIP exports include every
+attachment binary.
 
 ```json
 {
@@ -553,6 +556,10 @@ Checklist items use:
 
 `GET /api/calendar?month=2026-10` returns `{ month, timezone, days: [{ date,
 count, items }] }` for every day in the month.
+
+`GET /api/calendar/range?start=2026-10-19&days=7` returns `{ timezone, days:
+[{ date, items }] }` for an arbitrary local-date range (1–62 days). Week view
+uses this endpoint so ranges can cross month and year boundaries.
 
 ## Notes
 

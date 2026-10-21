@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 
@@ -14,22 +16,28 @@ router = APIRouter()
 @router.get("/audit", response_model=AuditOut)
 def audit(
     limit: int = Query(default=100, ge=1, le=500),
+    agent_type: str | None = Query(default=None, max_length=32),
+    run_status: str | None = Query(default=None, alias="status", max_length=16),
+    days: int | None = Query(default=None, ge=1, le=3650),
     context: AppContext = Depends(get_context),
 ) -> AuditOut:
+    cutoff = datetime.now(UTC) - timedelta(days=days) if days else None
     with context.db.session() as session:
-        runs = list(
-            session.scalars(
-                select(AgentRun).order_by(AgentRun.started_at.desc()).limit(limit)
-            ).all()
+        run_query = select(AgentRun).order_by(AgentRun.started_at.desc())
+        artifact_query = (
+            select(Artifact)
+            .where(Artifact.deleted_at.is_(None))
+            .order_by(Artifact.created_at.desc())
         )
-        artifacts = list(
-            session.scalars(
-                select(Artifact)
-                .where(Artifact.deleted_at.is_(None))
-                .order_by(Artifact.created_at.desc())
-                .limit(limit)
-            ).all()
-        )
+        if agent_type:
+            run_query = run_query.where(AgentRun.agent_type == agent_type)
+        if run_status:
+            run_query = run_query.where(AgentRun.status == run_status)
+        if cutoff is not None:
+            run_query = run_query.where(AgentRun.started_at >= cutoff)
+            artifact_query = artifact_query.where(Artifact.created_at >= cutoff)
+        runs = list(session.scalars(run_query.limit(limit)).all())
+        artifacts = list(session.scalars(artifact_query.limit(limit)).all())
         note_ids = {
             run.input_ref_id
             for run in runs

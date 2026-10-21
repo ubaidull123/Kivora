@@ -23,6 +23,8 @@ for Windows, with a matching macOS/Linux source install.
   compact shell, responsive mobile navigation, explicit pagination, a file-type
   dropdown, and a task-based AI assistant workspace with review, retry, history,
   and artifact actions.
+- Calendar has a Monday–Sunday week view with drag-to-reschedule and keyboard
+  move controls. Activity history can be filtered by agent, status, and date.
 - Notes can hold up to 12 attachments with per-file preview/download/delete,
   including read-only Markdown and text previews.
 - Course detail supports persisted manual assignment ordering with drag handles

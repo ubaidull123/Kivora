@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from kivora.core.context import AppContext
-from kivora.models import Course, Note
+from kivora.models import AgentRun, Course, Note
 from kivora.services import data as data_service
 
 
@@ -280,3 +280,55 @@ def test_audit_endpoint_returns_agent_and_artifact_activity(
     body = response.json()
     assert "runs" in body
     assert any(item["title"] == "Audit file" for item in body["artifacts"])
+
+
+def test_audit_filters_by_agent_status_and_date(
+    client: TestClient, app_context: AppContext
+) -> None:
+    now = datetime.now(UTC)
+    with app_context.db.session() as session:
+        session.add_all(
+            [
+                AgentRun(
+                    agent_type="summarize",
+                    prompt_hash="a" * 64,
+                    status="ok",
+                    started_at=now,
+                    finished_at=now,
+                ),
+                AgentRun(
+                    agent_type="breakdown",
+                    prompt_hash="b" * 64,
+                    status="error",
+                    error_code="provider_error",
+                    started_at=now,
+                    finished_at=now,
+                ),
+                AgentRun(
+                    agent_type="summarize",
+                    prompt_hash="c" * 64,
+                    status="ok",
+                    started_at=now - timedelta(days=40),
+                    finished_at=now - timedelta(days=40),
+                ),
+            ]
+        )
+        session.commit()
+
+    response = client.get(
+        "/api/audit",
+        params={"agent_type": "summarize", "status": "ok", "days": 7},
+    )
+    assert response.status_code == 200, response.text
+    runs = response.json()["runs"]
+    assert len(runs) == 1
+    assert runs[0]["agent_type"] == "summarize"
+    assert runs[0]["status"] == "ok"
+
+    errors = client.get(
+        "/api/audit", params={"agent_type": "breakdown", "status": "error"}
+    ).json()["runs"]
+    assert len(errors) == 1
+    assert errors[0]["error_code"] == "provider_error"
+
+    assert client.get("/api/audit", params={"days": 0}).status_code == 422

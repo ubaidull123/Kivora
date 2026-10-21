@@ -9,6 +9,14 @@ export function formatDue(value: string, timezone: string): string {
   return formatInTimeZone(new Date(value), timezone, "EEE, MMM d · h:mm a");
 }
 
+export function formatTime(value: string, timezone: string): string {
+  return formatInTimeZone(new Date(value), timezone, "h:mm a");
+}
+
+export function localDateIso(value: string, timezone: string): string {
+  return formatInTimeZone(new Date(value), timezone, "yyyy-MM-dd");
+}
+
 export function formatDueLong(value: string, timezone: string): string {
   return formatInTimeZone(
     new Date(value),

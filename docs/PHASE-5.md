@@ -131,7 +131,7 @@ B-044 maintenance item, not failures.
 - JSON import restores text data only. Artifact/attachment binaries travel in the
   ZIP export and full backup, not in the JSON import (B-055).
 - The audit viewer shows the latest 100 runs and artifacts with no filters or
-  pagination (B-056).
+  pagination (B-056). **Resolved in Phase 9.**
 - The bundle budget checks the main route; lazy Mermaid and KaTeX chunks remain
   intentionally large and are loaded on demand.
 - CSP allows jsDelivr so the local API docs can load Swagger assets; the app

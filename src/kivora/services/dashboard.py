@@ -11,6 +11,7 @@ from kivora.models import Assignment, Course, Note
 from kivora.schemas import (
     CalendarDay,
     CalendarOut,
+    CalendarRangeOut,
     DashboardCounts,
     DashboardOut,
     DayGroup,
@@ -86,6 +87,19 @@ class DashboardService:
         return UpcomingOut(
             timezone=timezone,
             days=self._group_days(assignments, start_day, days, timezone),
+        )
+
+    def calendar_range(self, start: date, days: int) -> CalendarRangeOut:
+        if days < 1 or days > 62:
+            raise DashboardValidationError("days must be between 1 and 62")
+        timezone = self._timezone()
+        start_utc = day_start_utc(start, timezone)
+        end_utc = day_start_utc(start + timedelta(days=days), timezone)
+        with self.context.db.session() as session:
+            assignments = self._query_range(session, start_utc, end_utc)
+        return CalendarRangeOut(
+            timezone=timezone,
+            days=self._group_days(assignments, start, days, timezone),
         )
 
     def dashboard(self) -> DashboardOut:

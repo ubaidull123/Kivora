@@ -149,3 +149,28 @@ def test_invalid_timezone_is_rejected(client: TestClient) -> None:
     response = client.put("/api/config", json={"timezone": "Mars/Olympus"})
     assert response.status_code == 422
     assert response.json()["detail"]["code"] == "invalid_config"
+
+
+def test_calendar_range_spans_weeks_and_timezones(
+    client: TestClient, course_factory, assignment_factory
+) -> None:
+    _set_timezone(client, "America/Toronto")
+    timezone = ZoneInfo("America/Toronto")
+    start = datetime(2026, 10, 19, tzinfo=UTC).date()
+    due = datetime(2026, 10, 21, 23, 30, tzinfo=timezone).astimezone(UTC)
+    course = course_factory()
+    assignment_factory(course["id"], title="Late night", due_at=due.isoformat())
+
+    response = client.get(
+        "/api/calendar/range", params={"start": start.isoformat(), "days": 7}
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["timezone"] == "America/Toronto"
+    assert len(body["days"]) == 7
+    assert body["days"][0]["date"] == "2026-10-19"
+    assert body["days"][2]["date"] == "2026-10-21"
+    assert [item["title"] for item in body["days"][2]["items"]] == ["Late night"]
+    assert client.get(
+        "/api/calendar/range", params={"start": start.isoformat(), "days": 63}
+    ).status_code == 422

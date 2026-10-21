@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import uuid
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -236,5 +237,77 @@ def test_attachment_and_manual_order_screens_have_no_axe_violations(
     finally:
         if note_id:
             page.request.delete(f"{BASE_URL}/api/notes/{note_id}")
+        if course_id:
+            page.request.delete(f"{BASE_URL}/api/courses/{course_id}")
+
+
+def test_calendar_week_view_has_no_axe_violations(page: Page) -> None:
+    if not AXE_PATH.is_file():
+        pytest.skip("axe-core is not installed in web/node_modules")
+    page.add_init_script(path=str(AXE_PATH))
+    suffix = uuid.uuid4().hex[:8]
+    course_id = ""
+    try:
+        course = page.request.post(
+            f"{BASE_URL}/api/courses",
+            data=json.dumps({"name": f"Axe week {suffix}"}),
+            headers={"Content-Type": "application/json"},
+        )
+        assert course.ok, course.text()
+        course_id = course.json()["id"]
+        assignment = page.request.post(
+            f"{BASE_URL}/api/assignments",
+            data=json.dumps(
+                {
+                    "course_id": course_id,
+                    "title": f"Axe deadline {suffix}",
+                    "due_at": (
+                        datetime.now(UTC) + timedelta(days=1)
+                    ).isoformat(),
+                }
+            ),
+            headers={"Content-Type": "application/json"},
+        )
+        assert assignment.ok, assignment.text()
+
+        failures: list[str] = []
+        for theme in ("light", "dark"):
+            page.goto(BASE_URL)
+            page.evaluate(
+                f"localStorage.setItem('kivora:theme', '{theme}')"
+            )
+            page.goto(f"{BASE_URL}/calendar")
+            page.get_by_role("button", name="Week", exact=True).click()
+            page.wait_for_timeout(400)
+            expect(page.get_by_text(f"Axe deadline {suffix}")).to_be_visible()
+            violations = page.evaluate(
+                """
+                async () => {
+                  const result = await axe.run(document, {
+                    runOnly: { type: "tag", values: ["wcag2a", "wcag2aa"] },
+                  });
+                  return result.violations.map((violation) => ({
+                    id: violation.id,
+                    impact: violation.impact,
+                    help: violation.help,
+                  }));
+                }
+                """
+            )
+            for violation in violations:
+                failures.append(
+                    f"{theme}: {violation['id']} ({violation['impact']})"
+                )
+        assert not failures, "\n".join(failures)
+
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.goto(f"{BASE_URL}/calendar")
+        page.get_by_role("button", name="Week", exact=True).click()
+        page.wait_for_timeout(300)
+        overflow = page.evaluate(
+            "() => document.documentElement.scrollWidth > window.innerWidth + 1"
+        )
+        assert not overflow
+    finally:
         if course_id:
             page.request.delete(f"{BASE_URL}/api/courses/{course_id}")

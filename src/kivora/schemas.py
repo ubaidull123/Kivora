@@ -291,6 +291,11 @@ class CalendarOut(BaseModel):
     days: list[CalendarDay]
 
 
+class CalendarRangeOut(BaseModel):
+    timezone: str
+    days: list[DayGroup]
+
+
 class NoteCreate(BaseModel):
     title: str = Field(default="Untitled", max_length=200)
     body: str = ""

@@ -4,7 +4,9 @@ import { useState } from "react";
 import { PageHeader } from "../components/PageHeader";
 import { Pagination } from "../components/Pagination";
 import { Badge } from "../components/ui/Badge";
+import { Button } from "../components/ui/Button";
 import { Card, CardContent } from "../components/ui/Card";
+import { Select } from "../components/ui/Input";
 import { Spinner } from "../components/ui/Spinner";
 import { api } from "../lib/api";
 import { cn, formatBytes, formatRelative } from "../lib/utils";
@@ -23,14 +25,45 @@ const STATUS_VARIANT: Record<
 type Tab = "runs" | "files";
 
 export default function ActivityPage() {
-  const audit = useQuery({ queryKey: ["audit"], queryFn: () => api.audit(500) });
   const [tab, setTab] = useState<Tab>("runs");
   const [runsPage, setRunsPage] = useState(1);
   const [filesPage, setFilesPage] = useState(1);
+  const [agentFilter, setAgentFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [rangeDays, setRangeDays] = useState("");
+  const audit = useQuery({
+    queryKey: [
+      "audit",
+      {
+        agent_type: agentFilter,
+        status: statusFilter,
+        days: rangeDays,
+      },
+    ],
+    queryFn: () =>
+      api.audit(500, {
+        agent_type: agentFilter || undefined,
+        status: statusFilter || undefined,
+        days: rangeDays ? Number(rangeDays) : undefined,
+      }),
+  });
   const runs = audit.data?.runs ?? [];
   const files = audit.data?.artifacts ?? [];
   const visibleRuns = runs.slice((runsPage - 1) * 20, runsPage * 20);
   const visibleFiles = files.slice((filesPage - 1) * 10, filesPage * 10);
+  const hasFilters = Boolean(agentFilter || statusFilter || rangeDays);
+
+  function resetPages() {
+    setRunsPage(1);
+    setFilesPage(1);
+  }
+
+  function clearFilters() {
+    setAgentFilter("");
+    setStatusFilter("");
+    setRangeDays("");
+    resetPages();
+  }
 
   return (
     <div className="space-y-6">
@@ -39,6 +72,60 @@ export default function ActivityPage() {
         title="A local audit trail"
         description="Agent runs store a hash of the redacted prompt, never the prompt body. Files are listed here too."
       />
+
+      <div className="flex flex-wrap items-center gap-2">
+        <Select
+          aria-label="Filter by agent"
+          value={agentFilter}
+          onChange={(event) => {
+            setAgentFilter(event.target.value);
+            resetPages();
+          }}
+          disabled={tab === "files"}
+          className="w-auto min-w-36"
+        >
+          <option value="">All agents</option>
+          <option value="summarize">Summarize</option>
+          <option value="breakdown">Break down</option>
+          <option value="create">Create file</option>
+        </Select>
+        <Select
+          aria-label="Filter by run status"
+          value={statusFilter}
+          onChange={(event) => {
+            setStatusFilter(event.target.value);
+            resetPages();
+          }}
+          disabled={tab === "files"}
+          className="w-auto min-w-36"
+        >
+          <option value="">All statuses</option>
+          <option value="ok">OK</option>
+          <option value="fallback">Fallback</option>
+          <option value="error">Error</option>
+          <option value="rate_limited">Rate limited</option>
+          <option value="running">Running</option>
+        </Select>
+        <Select
+          aria-label="Filter by date range"
+          value={rangeDays}
+          onChange={(event) => {
+            setRangeDays(event.target.value);
+            resetPages();
+          }}
+          className="w-auto min-w-36"
+        >
+          <option value="">Any time</option>
+          <option value="7">Last 7 days</option>
+          <option value="30">Last 30 days</option>
+          <option value="90">Last 90 days</option>
+        </Select>
+        {hasFilters ? (
+          <Button variant="ghost" size="sm" onClick={clearFilters}>
+            Clear filters
+          </Button>
+        ) : null}
+      </div>
 
       <div className="flex gap-1 border-b border-border">
         {(
@@ -147,6 +234,20 @@ export default function ActivityPage() {
                   label="runs"
                 />
               </>
+            ) : hasFilters ? (
+              <div className="py-6">
+                <p className="text-sm text-ink-3">
+                  No agent runs match these filters.
+                </p>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="mt-2"
+                  onClick={clearFilters}
+                >
+                  Clear filters
+                </Button>
+              </div>
             ) : (
               <p className="py-6 text-sm text-ink-3">
                 No agent activity yet. Enable AI and try a summary or breakdown.
@@ -198,7 +299,9 @@ export default function ActivityPage() {
               />
             </>
           ) : (
-            <p className="py-6 text-sm text-ink-3">No files yet.</p>
+            <p className="py-6 text-sm text-ink-3">
+              {rangeDays ? "No files in this date range." : "No files yet."}
+            </p>
           )}
         </CardContent>
       </Card>

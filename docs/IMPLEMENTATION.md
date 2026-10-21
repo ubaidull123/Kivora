@@ -312,6 +312,7 @@ admin rights. User data is kept in `%LOCALAPPDATA%\Kivora`.
 | 6 | Installer smoke/checksums, signing hooks, completions, release runbook | **Release candidate** |
 | 7 | Semantic themes, shell redesign, pagination, AI assistant workspace, responsive QA | **Done** |
 | 8 | Multiple attachments, text previews, course-scoped manual assignment order | **Done** |
+| 9 | Calendar week view, drag/keyboard rescheduling, Activity filters | **Done** |
 
 Every deferred item is tracked in [`BACKLOG.md`](BACKLOG.md). A phase is not
 closed until its limits are represented there.

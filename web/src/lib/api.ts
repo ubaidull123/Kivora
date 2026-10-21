@@ -252,6 +252,11 @@ export interface CalendarResponse {
   days: CalendarDay[];
 }
 
+export interface CalendarRangeResponse {
+  timezone: string;
+  days: DayGroup[];
+}
+
 export interface Attachment {
   id: string;
   note_id: string;
@@ -565,6 +570,10 @@ export const api = {
     request<Upcoming>(`/api/upcoming${queryString({ days })}`),
   calendar: (month: string) =>
     request<CalendarResponse>(`/api/calendar${queryString({ month })}`),
+  calendarRange: (start: string, days = 7) =>
+    request<CalendarRangeResponse>(
+      `/api/calendar/range${queryString({ start, days })}`,
+    ),
   notes: (params?: {
     course_id?: string;
     assignment_id?: string;
@@ -630,8 +639,13 @@ export const api = {
       body: JSON.stringify(payload),
       signal,
     }),
-  audit: (limit = 100) =>
-    request<AuditResponse>(`/api/audit${queryString({ limit })}`),
+  audit: (
+    limit = 100,
+    filters?: { agent_type?: string; status?: string; days?: number },
+  ) =>
+    request<AuditResponse>(
+      `/api/audit${queryString({ limit, ...(filters ?? {}) })}`,
+    ),
   dataSummary: () => request<DataSummary>("/api/data/summary"),
   createBackup: () =>
     request<Backup>("/api/data/backup", { method: "POST" }),
