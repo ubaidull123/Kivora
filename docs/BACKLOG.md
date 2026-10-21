@@ -14,7 +14,7 @@ with an ID. When an item is resolved, mark it **Done** and add the commit hash.
 | 3 | PPTX, XLSX, `.ipynb`, code, ZIP, Mermaid/SVG | [`PHASE-3.md`](PHASE-3.md) §Limits |
 | 4 | LangChain Summarizer, Breakdown, Creator, quotas, audit runs (commit `4032990`) | [`PHASE-4.md`](PHASE-4.md) §Limits |
 | 5 | Export/import, backup/restore, reset, hardening, a11y, audit viewer (commit `f9902a3`) | [`PHASE-5.md`](PHASE-5.md) §Limits |
-| 6 | Release candidate: installer smoke/checksums, signing hooks, completions, release runbook | [`PHASE-6.md`](PHASE-6.md) §Remaining release blockers |
+| 6 | Release candidate: installer smoke/checksums, signing hooks, completions, release runbook (code `daa9444`) | [`PHASE-6.md`](PHASE-6.md) §Remaining release blockers |
 
 ## Phase-based work rule
 
@@ -169,8 +169,8 @@ A phase is complete only when:
 | B-041 | Windows | Code-sign the installer to avoid SmartScreen warnings | Signing hook is implemented; no certificate is configured | Release | P2 | Open — needs certificate |
 | B-042 | macOS | Code-sign the `.app` so Keychain access is trusted | Signing script is implemented; no Developer ID certificate/notarization | Release | P2 | Open — needs certificate |
 | B-043 | Updates | Auto-update channel | Manual installer updates are enough for v1 | Later | P3 | Open |
-| B-044 | CI | Upgrade GitHub Actions off Node 20 warnings | Non-failing deprecation notices | Phase 6 | P3 | Done |
-| B-045 | CLI | Shell completions for `kivora` | Core CLI works without them | Phase 6 | P3 | Done |
+| B-044 | CI | Upgrade GitHub Actions off Node 20 warnings | Non-failing deprecation notices | Phase 6 | P3 | Done — `daa9444` |
+| B-045 | CLI | Shell completions for `kivora` | Core CLI works without them | Phase 6 | P3 | Done — `daa9444` |
 
 ## Explicit non-goals for v1
 

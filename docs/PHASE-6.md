@@ -1,7 +1,8 @@
 # Phase 6 — Release candidate and Windows validation
 
-Status: **release candidate** (2026-10-21). Automated release checks are in
-place; the manual Windows GUI pass and certificate signing are still pending.
+Status: **release candidate** (2026-10-21, commit `daa9444`). Automated release
+checks are in place; the manual Windows GUI pass and certificate signing are
+still pending.
 
 ## What shipped
 
@@ -53,6 +54,14 @@ completion scripts                     bash, zsh, fish, PowerShell
 macOS ad-hoc signing                   verified with codesign
 Wheel / PyInstaller bundle             built with UI, assets, and migration 0004
 ```
+
+GitHub Actions run
+[`39619277921`](https://github.com/ubaidull123/Kivora/actions/runs/39619277921)
+is green. The Windows job built the installer, ran the packaged smoke test,
+silently installed it, launched the installed app, created an artifact, ran the
+uninstaller, checked removal, wrote `SHA256SUMS.txt`, and uploaded the artifact.
+The Node 20 deprecation annotations are gone; only the Ubuntu 26 runner-label
+notice remains.
 
 The Windows CI job is the automated release gate for the installer. It cannot
 replace the manual GUI pass on physical hardware.
