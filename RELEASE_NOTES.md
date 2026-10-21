@@ -23,6 +23,10 @@ for Windows, with a matching macOS/Linux source install.
   compact shell, responsive mobile navigation, explicit pagination, a file-type
   dropdown, and a task-based AI assistant workspace with review, retry, history,
   and artifact actions.
+- Notes can hold up to 12 attachments with per-file preview/download/delete,
+  including read-only Markdown and text previews.
+- Course detail supports persisted manual assignment ordering with drag handles
+  and keyboard-accessible move controls.
 - PDF text in Latin, Greek, and Cyrillic using bundled Noto Sans.
 
 ## Install

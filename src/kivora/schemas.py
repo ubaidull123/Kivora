@@ -215,6 +215,7 @@ class AssignmentSummary(BaseModel):
     due_at: datetime
     priority: AssignmentPriority
     status: AssignmentStatus
+    position: int
     checklist_done: int
     checklist_total: int
 
@@ -238,6 +239,11 @@ class AssignmentOut(BaseModel):
 
 class StatusUpdate(BaseModel):
     status: AssignmentStatus
+
+
+class AssignmentReorder(BaseModel):
+    course_id: str
+    assignment_ids: list[str] = Field(min_length=1, max_length=500)
 
 
 class DayGroup(BaseModel):
@@ -324,7 +330,8 @@ class NoteOut(BaseModel):
     course_color: str | None
     assignment_id: str | None
     assignment_title: str | None
-    attachment: AttachmentOut | None
+    attachments: list[AttachmentOut]
+    attachment: AttachmentOut | None = None
     summary: str | None = None
     created_at: datetime
     updated_at: datetime
@@ -340,6 +347,7 @@ class NoteSummary(BaseModel):
     assignment_id: str | None
     assignment_title: str | None
     has_attachment: bool
+    attachment_count: int
 
 
 class SearchResult(BaseModel):

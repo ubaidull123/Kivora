@@ -24,6 +24,7 @@ def test_note_crud_and_autosave_versioning(
     assert note["version"] == 1
     assert note["course_name"] == "CS 101"
     assert note["attachment"] is None
+    assert note["attachments"] == []
 
     updated = client.patch(
         f"/api/notes/{note['id']}",
@@ -142,25 +143,36 @@ def test_deleting_a_note_removes_its_attachment(
     client: TestClient, app_context: AppContext
 ) -> None:
     note = client.post("/api/notes", json={"title": "Attachment note"}).json()
-    upload = client.post(
-        f"/api/notes/{note['id']}/attachment",
-        files={
-            "file": (
-                "paper.pdf",
-                b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n",
-                "application/pdf",
-            )
-        },
-    )
-    assert upload.status_code == 201, upload.text
-    attachment_id = upload.json()["id"]
-    matching = list(app_context.paths.attachments.glob(f"{attachment_id}*"))
-    assert matching
+    uploads = []
+    for name in ("paper.pdf", "second.txt"):
+        upload = client.post(
+            f"/api/notes/{note['id']}/attachment",
+            files={
+                "file": (
+                    name,
+                    b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n"
+                    if name.endswith(".pdf")
+                    else b"second file",
+                    "application/pdf" if name.endswith(".pdf") else "text/plain",
+                )
+            },
+        )
+        assert upload.status_code == 201, upload.text
+        uploads.append(upload.json())
+    matches = {
+        attachment["id"]: list(
+            app_context.paths.attachments.glob(f"{attachment['id']}*")
+        )
+        for attachment in uploads
+    }
+    assert all(matches.values())
 
     assert client.delete(f"/api/notes/{note['id']}").status_code == 204
-    assert not matching[0].exists()
+    for attachment in uploads:
+        assert not matches[attachment["id"]][0].exists()
     with app_context.db.session() as session:
-        assert session.get(Attachment, attachment_id) is None
+        for attachment in uploads:
+            assert session.get(Attachment, attachment["id"]) is None
         stored_note = session.get(Note, note["id"])
         assert stored_note is not None
         assert stored_note.deleted_at is not None

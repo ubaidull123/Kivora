@@ -250,3 +250,58 @@ def test_assignment_delete_is_soft(
         stored = session.get(Assignment, assignment["id"])
         assert stored is not None
         assert stored.deleted_at is not None
+
+
+def test_reorder_assignments_persists_positions(
+    client: TestClient, course_factory, assignment_factory
+) -> None:
+    course = course_factory()
+    other = course_factory(name="PHIL 210")
+    first = assignment_factory(course["id"], title="First")
+    second = assignment_factory(course["id"], title="Second")
+    third = assignment_factory(course["id"], title="Third")
+    foreign = assignment_factory(other["id"], title="Foreign")
+
+    reordered = client.put(
+        "/api/assignments/order",
+        json={
+            "course_id": course["id"],
+            "assignment_ids": [third["id"], first["id"], second["id"]],
+        },
+    )
+    assert reordered.status_code == 204, reordered.text
+
+    fetched = {
+        item["id"]: item
+        for item in client.get(
+            "/api/assignments", params={"course_id": course["id"]}
+        ).json()
+    }
+    assert fetched[third["id"]]["position"] == 0
+    assert fetched[first["id"]]["position"] == 1
+    assert fetched[second["id"]]["position"] == 2
+
+    missing = client.put(
+        "/api/assignments/order",
+        json={"course_id": course["id"], "assignment_ids": [third["id"]]},
+    )
+    assert missing.status_code == 422
+    assert missing.json()["detail"]["code"] == "invalid_assignment"
+
+    wrong_course = client.put(
+        "/api/assignments/order",
+        json={
+            "course_id": course["id"],
+            "assignment_ids": [third["id"], first["id"], foreign["id"]],
+        },
+    )
+    assert wrong_course.status_code == 422
+
+    duplicate = client.put(
+        "/api/assignments/order",
+        json={
+            "course_id": course["id"],
+            "assignment_ids": [third["id"], third["id"], first["id"]],
+        },
+    )
+    assert duplicate.status_code == 422

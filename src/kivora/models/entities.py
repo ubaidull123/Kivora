@@ -129,8 +129,10 @@ class Note(Base, TimestampMixin):
 
     course: Mapped[Course | None] = relationship(back_populates="notes")
     assignment: Mapped[Assignment | None] = relationship(back_populates="notes")
-    attachment: Mapped[Attachment | None] = relationship(
-        back_populates="note", cascade="all, delete-orphan", uselist=False
+    attachments: Mapped[list[Attachment]] = relationship(
+        back_populates="note",
+        cascade="all, delete-orphan",
+        order_by="Attachment.created_at",
     )
     artifacts: Mapped[list[Artifact]] = relationship(back_populates="note")
 
@@ -147,7 +149,7 @@ class Attachment(Base):
 
     id: Mapped[str] = mapped_column(String(26), primary_key=True, default=new_id)
     note_id: Mapped[str] = mapped_column(
-        ForeignKey("notes.id", ondelete="CASCADE"), nullable=False, unique=True
+        ForeignKey("notes.id", ondelete="CASCADE"), nullable=False
     )
     file_name: Mapped[str] = mapped_column(String(255))
     mime: Mapped[str] = mapped_column(String(120))
@@ -157,7 +159,7 @@ class Attachment(Base):
     preview_safe: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
-    note: Mapped[Note] = relationship(back_populates="attachment")
+    note: Mapped[Note] = relationship(back_populates="attachments")
 
     __table_args__ = (Index("ix_attachments_sha256", "sha256"),)
 

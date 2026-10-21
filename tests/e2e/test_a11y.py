@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import json
 import os
+import uuid
 from pathlib import Path
 
 import pytest
@@ -114,3 +116,125 @@ def test_dark_theme_screens_have_no_axe_violations(page: Page) -> None:
                 f"{path}: {violation['id']} ({violation['impact']})"
             )
     assert not failures, "\n".join(failures)
+
+
+def test_attachment_and_manual_order_screens_have_no_axe_violations(
+    page: Page,
+) -> None:
+    if not AXE_PATH.is_file():
+        pytest.skip("axe-core is not installed in web/node_modules")
+    page.add_init_script(path=str(AXE_PATH))
+    suffix = uuid.uuid4().hex[:8]
+    course_id = ""
+    note_id = ""
+    try:
+        course = page.request.post(
+            f"{BASE_URL}/api/courses",
+            data=json.dumps({"name": f"Axe course {suffix}"}),
+            headers={"Content-Type": "application/json"},
+        )
+        assert course.ok, course.text()
+        course_id = course.json()["id"]
+        for index in range(2):
+            assignment = page.request.post(
+                f"{BASE_URL}/api/assignments",
+                data=json.dumps(
+                    {
+                        "course_id": course_id,
+                        "title": f"Axe task {index} {suffix}",
+                        "due_at": f"2026-11-0{index + 1}T23:59:00+00:00",
+                    }
+                ),
+                headers={"Content-Type": "application/json"},
+            )
+            assert assignment.ok, assignment.text()
+        note = page.request.post(
+            f"{BASE_URL}/api/notes",
+            data=json.dumps({"title": f"Axe note {suffix}"}),
+            headers={"Content-Type": "application/json"},
+        )
+        assert note.ok, note.text()
+        note_id = note.json()["id"]
+        for name, content in (
+            ("paper.pdf", b"%PDF-1.4\n%%EOF\n"),
+            ("notes.txt", b"attachment text"),
+        ):
+            upload = page.request.post(
+                f"{BASE_URL}/api/notes/{note_id}/attachment",
+                multipart={
+                    "file": {
+                        "name": name,
+                        "mimeType": "application/pdf"
+                        if name.endswith(".pdf")
+                        else "text/plain",
+                        "buffer": content,
+                    }
+                },
+            )
+            assert upload.ok, upload.text()
+
+        failures: list[str] = []
+        for theme in ("light", "dark"):
+            page.goto(BASE_URL)
+            page.evaluate(
+                f"localStorage.setItem('kivora:theme', '{theme}')"
+            )
+            page.goto(f"{BASE_URL}/notes/{note_id}")
+            page.wait_for_timeout(300)
+            expect(page.locator("html")).to_have_attribute("data-theme", theme)
+            expect(page.get_by_text("notes.txt")).to_be_visible()
+            violations = page.evaluate(
+                """
+                async () => {
+                  const result = await axe.run(document, {
+                    runOnly: { type: "tag", values: ["wcag2a", "wcag2aa"] },
+                  });
+                  return result.violations.map((violation) => ({
+                    id: violation.id,
+                    impact: violation.impact,
+                    help: violation.help,
+                  }));
+                }
+                """
+            )
+            for violation in violations:
+                failures.append(
+                    f"{theme} note: {violation['id']} ({violation['impact']})"
+                )
+
+            page.goto(f"{BASE_URL}/courses/{course_id}")
+            page.get_by_label("Assignment order").select_option("manual")
+            page.wait_for_timeout(200)
+            violations = page.evaluate(
+                """
+                async () => {
+                  const result = await axe.run(document, {
+                    runOnly: { type: "tag", values: ["wcag2a", "wcag2aa"] },
+                  });
+                  return result.violations.map((violation) => ({
+                    id: violation.id,
+                    impact: violation.impact,
+                    help: violation.help,
+                  }));
+                }
+                """
+            )
+            for violation in violations:
+                failures.append(
+                    f"{theme} course: {violation['id']} ({violation['impact']})"
+                )
+        assert not failures, "\n".join(failures)
+
+        page.set_viewport_size({"width": 390, "height": 844})
+        for path in (f"/notes/{note_id}", f"/courses/{course_id}"):
+            page.goto(f"{BASE_URL}{path}")
+            page.wait_for_timeout(300)
+            overflow = page.evaluate(
+                "() => document.documentElement.scrollWidth > window.innerWidth + 1"
+            )
+            assert not overflow, f"{path} overflows at 390px"
+    finally:
+        if note_id:
+            page.request.delete(f"{BASE_URL}/api/notes/{note_id}")
+        if course_id:
+            page.request.delete(f"{BASE_URL}/api/courses/{course_id}")

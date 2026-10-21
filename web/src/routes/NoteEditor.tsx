@@ -59,6 +59,46 @@ function readDraft(noteId: string): LocalDraft | null {
   }
 }
 
+function TextAttachmentPreview({ attachment }: { attachment: Attachment }) {
+  const content = useQuery({
+    queryKey: ["attachment-preview", attachment.id],
+    queryFn: async () => {
+      const response = await fetch(inlineAttachmentUrl(attachment));
+      if (!response.ok) throw new Error("Could not load the text preview");
+      return (await response.text()).slice(0, 20_000);
+    },
+    retry: false,
+    staleTime: Infinity,
+  });
+
+  if (content.isPending) {
+    return (
+      <p className="flex items-center gap-2 py-2 text-xs text-ink-3">
+        <Spinner /> Loading preview…
+      </p>
+    );
+  }
+  if (content.isError) {
+    return (
+      <p className="py-2 text-xs text-ink-3">
+        This file could not be previewed. Download it to view.
+      </p>
+    );
+  }
+  if (attachment.mime === "text/markdown") {
+    return (
+      <div className="max-h-none py-2">
+        <MarkdownView>{content.data}</MarkdownView>
+      </div>
+    );
+  }
+  return (
+    <pre className="whitespace-pre-wrap break-words py-2 text-[13px] leading-6 text-ink-2">
+      {content.data}
+    </pre>
+  );
+}
+
 export default function NoteEditorPage() {
   const { id } = useParams<{ id: string }>();
   const note = useQuery({
@@ -135,8 +175,12 @@ function NoteEditor({
     readDraft(note.id),
   );
   const [preview, setPreview] = useState(false);
-  const [attachment, setAttachment] = useState<Attachment | null>(
-    note.attachment,
+  const [attachments, setAttachments] = useState<Attachment[]>(
+    note.attachments?.length
+      ? note.attachments
+      : note.attachment
+        ? [note.attachment]
+        : [],
   );
   const [summary, setSummary] = useState(note.summary);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -304,7 +348,11 @@ function NoteEditor({
   const upload = useMutation({
     mutationFn: (file: File) => uploadAttachment(note.id, file),
     onSuccess: (result) => {
-      setAttachment(result);
+      setAttachments((current) =>
+        current.some((item) => item.id === result.id)
+          ? current
+          : [...current, result],
+      );
       void queryClient.invalidateQueries({ queryKey: ["note", note.id] });
       toast.success("Attachment added");
     },
@@ -315,9 +363,11 @@ function NoteEditor({
   });
 
   const removeAttachment = useMutation({
-    mutationFn: () => api.deleteAttachment(note.id),
-    onSuccess: () => {
-      setAttachment(null);
+    mutationFn: (attachmentId: string) => api.deleteAttachment(attachmentId),
+    onSuccess: (_result, attachmentId) => {
+      setAttachments((current) =>
+        current.filter((item) => item.id !== attachmentId),
+      );
       void queryClient.invalidateQueries({ queryKey: ["note", note.id] });
       toast.success("Attachment removed");
     },
@@ -358,7 +408,13 @@ function NoteEditor({
       setVersion(fresh.version);
       setCourseId(fresh.course_id ?? "");
       setAssignmentId(fresh.assignment_id ?? "");
-      setAttachment(fresh.attachment);
+      setAttachments(
+        fresh.attachments?.length
+          ? fresh.attachments
+          : fresh.attachment
+            ? [fresh.attachment]
+            : [],
+      );
       setSummary(fresh.summary);
       setLastSavedAt(fresh.last_saved_at);
       setDirty(false);
@@ -426,7 +482,7 @@ function NoteEditor({
         Notes
       </Link>
 
-      <section className="flex flex-wrap items-start justify-between gap-4">
+      <section className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
         <div className="min-w-0 flex-1">
           <label htmlFor="note-title" className="sr-only">
             Note title
@@ -448,7 +504,7 @@ function NoteEditor({
             {bodyBytes > 0 ? <span>{formatBytes(bodyBytes)}</span> : null}
           </div>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 sm:justify-end">
           <Button
             variant="secondary"
             onClick={() => void save()}
@@ -495,7 +551,7 @@ function NoteEditor({
       <ConfirmDialog
         open={deleteOpen}
         title={`Delete “${note.title}”?`}
-        description="The note and its attachment will be removed. This cannot be undone. Type the note title to confirm."
+        description="The note and all of its attachments will be removed. This cannot be undone. Type the note title to confirm."
         confirmText={note.title}
         busy={remove.isPending}
         onCancel={() => setDeleteOpen(false)}
@@ -679,16 +735,19 @@ function NoteEditor({
         <CardHeader>
           <div className="flex items-start justify-between gap-3">
             <div>
-              <CardTitle>Attachment</CardTitle>
+              <CardTitle>Attachments</CardTitle>
               <CardDescription>
-                One file per note. PDF, PNG, JPEG, TXT, or Markdown, up to 10 MB.
+                Up to 12 files. PDF, PNG, JPEG, TXT, or Markdown, 10 MB each.
+                {attachments.length
+                  ? ` ${attachments.length} of 12 attached.`
+                  : ""}
               </CardDescription>
             </div>
             <Button
               variant="secondary"
               size="sm"
               onClick={() => fileInputRef.current?.click()}
-              disabled={Boolean(attachment) || upload.isPending}
+              disabled={attachments.length >= 12 || upload.isPending}
               className="shrink-0 whitespace-nowrap"
             >
               {upload.isPending ? <Spinner /> : <Paperclip className="h-3.5 w-3.5" />}
@@ -708,60 +767,74 @@ function NoteEditor({
           </div>
         </CardHeader>
         <CardContent>
-          {attachment ? (
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex min-w-0 items-center gap-2">
-                  <Paperclip className="h-4 w-4 shrink-0 text-ink-3" />
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-ink-1">
-                      {attachment.file_name}
-                    </p>
-                    <p className="text-xs text-ink-3">
-                      {formatBytes(attachment.size_bytes)} · {attachment.mime}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex gap-2">
-                  <a
-                    href={attachment.download_url}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface-1 px-3 text-xs font-medium text-ink-2 hover:bg-surface-2"
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    Download
-                  </a>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => removeAttachment.mutate()}
-                    disabled={removeAttachment.isPending}
-                  >
-                    {removeAttachment.isPending ? <Spinner /> : <Trash2 className="h-3.5 w-3.5" />}
-                    Remove
-                  </Button>
-                </div>
-              </div>
-              {attachment.mime === "application/pdf" ? (
-                <iframe
-                  src={inlineAttachmentUrl(attachment)}
-                  title={attachment.file_name}
-                  className="h-80 w-full rounded-lg border border-border"
-                />
-              ) : attachment.mime.startsWith("image/") ? (
-                <img
-                  src={inlineAttachmentUrl(attachment)}
-                  alt={attachment.file_name}
-                  className="max-h-80 rounded-lg border border-border"
-                />
-              ) : (
-                <p className="text-xs text-ink-3">
-                  This file type has no inline preview. Download it to view.
-                </p>
-              )}
-            </div>
+          {attachments.length ? (
+            <ul className="divide-y divide-border">
+              {attachments.map((item) => {
+                const removing =
+                  removeAttachment.isPending &&
+                  removeAttachment.variables === item.id;
+                return (
+                  <li key={item.id} className="py-3 first:pt-0 last:pb-0">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <Paperclip className="h-4 w-4 shrink-0 text-ink-3" />
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium text-ink-1">
+                            {item.file_name}
+                          </p>
+                          <p className="text-xs text-ink-3">
+                            {formatBytes(item.size_bytes)} · {item.mime}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex gap-2">
+                        <a
+                          href={item.download_url}
+                          aria-label={`Download ${item.file_name}`}
+                          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface-1 px-3 text-xs font-medium text-ink-2 hover:bg-surface-2"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          Download
+                        </a>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          aria-label={`Remove ${item.file_name}`}
+                          onClick={() => removeAttachment.mutate(item.id)}
+                          disabled={removing}
+                        >
+                          {removing ? <Spinner /> : <Trash2 className="h-3.5 w-3.5" />}
+                          Remove
+                        </Button>
+                      </div>
+                    </div>
+                    <details className="mt-2 text-xs text-ink-3">
+                      <summary className="cursor-pointer select-none hover:text-ink-2">
+                        Preview
+                      </summary>
+                      {item.mime === "application/pdf" ? (
+                        <iframe
+                          src={inlineAttachmentUrl(item)}
+                          title={item.file_name}
+                          className="mt-2 h-80 w-full rounded-lg border border-border"
+                        />
+                      ) : item.mime.startsWith("image/") ? (
+                        <img
+                          src={inlineAttachmentUrl(item)}
+                          alt={item.file_name}
+                          className="mt-2 max-h-72 rounded-lg border border-border"
+                        />
+                      ) : (
+                        <TextAttachmentPreview attachment={item} />
+                      )}
+                    </details>
+                  </li>
+                );
+              })}
+            </ul>
           ) : (
             <p className="text-sm text-ink-3">
-              No file attached. Attach a PDF, image, or text file if you need one.
+              No files attached. Add a PDF, image, or text file if you need one.
             </p>
           )}
         </CardContent>

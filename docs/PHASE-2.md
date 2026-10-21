@@ -95,8 +95,9 @@ Browser coverage includes:
 - Search returns up to 200 results; cursor pagination is deferred.
 - Attachments are not virus-scanned. The 10 MB cap, MIME sniff, allowlist, and
   `Content-Disposition` rules are in place.
-- One file per note. Multiple files are P1.
-- No inline text-file preview; text attachments download.
+- One file per note. **Resolved in Phase 8** (B-030).
+- No inline text-file preview; text attachments download. **Resolved in Phase 8**
+  (B-031).
 - AI summarization shipped in Phase 4; tags and other note metadata remain later backlog work.
 
 ## Next: Phase 3

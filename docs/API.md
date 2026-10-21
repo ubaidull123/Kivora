@@ -409,7 +409,9 @@ Reset requires the exact phrase and returns the empty workspace summary.
 
 ## Audit
 
-`GET /api/audit?limit=100` returns recent agent runs and artifacts:
+`GET /api/audit?limit=100` returns recent agent runs and artifacts. Notes export
+includes an `attachments` list and a compatibility `attachment` field for the
+first file; ZIP exports include every attachment binary.
 
 ```json
 {
@@ -510,7 +512,18 @@ profile timezone.
 
 `GET /api/assignments/{id}` includes the checklist. `PATCH
 /api/assignments/{id}` updates fields. `PATCH /api/assignments/{id}/status`
-accepts `{ "status": "doing" }`. Checklist items use:
+accepts `{ "status": "doing" }`. Manual order is persisted with
+`PUT /api/assignments/order`:
+
+```json
+{
+  "course_id": "01M5...",
+  "assignment_ids": ["01M5...", "01M5...", "01M5..."]
+}
+```
+
+The list must contain every active assignment in that course exactly once.
+Checklist items use:
 
 - `POST /api/assignments/{id}/checklist` with `{ "text": "..." }`
 - `PATCH /api/assignments/{id}/checklist/{itemId}` with `{ "done": true }`
@@ -557,7 +570,8 @@ summaries:
     "course_color": "#2563EB",
     "assignment_id": null,
     "assignment_title": null,
-    "has_attachment": false
+    "has_attachment": false,
+    "attachment_count": 0
   }
 ]
 ```
@@ -574,7 +588,8 @@ summaries:
 ```
 
 `GET /api/notes/{id}` returns the full note, including `version`, `body_bytes`,
-`last_saved_at`, `attachment`, and `summary` (the latest AI summary, or `null`).
+`last_saved_at`, `attachments`, the backward-compatible first-file `attachment`,
+and `summary` (the latest AI summary, or `null`).
 
 `PATCH /api/notes/{id}` is the autosave endpoint:
 
@@ -601,16 +616,23 @@ summaries:
 }
 ```
 
-`DELETE /api/notes/{id}` soft-deletes the note and removes its attachment.
+`DELETE /api/notes/{id}` soft-deletes the note and removes all of its
+attachments.
 
 ## Attachments
 
 `POST /api/notes/{id}/attachment` is `multipart/form-data` with a `file` field.
-Allowed: PDF, PNG, JPEG, TXT, MD. Maximum 10 MB. One file per note.
+Allowed: PDF, PNG, JPEG, TXT, MD. Maximum 10 MB per file, 12 files per note.
 
-`GET /api/notes/{id}/attachment` returns metadata.
+`GET /api/notes/{id}/attachments` returns every attachment in upload order.
 
-`DELETE /api/notes/{id}/attachment` removes the row and file.
+`GET /api/notes/{id}/attachment` remains as a compatibility endpoint and returns
+the first attachment.
+
+`DELETE /api/attachments/{id}` removes one attachment and its stored file.
+
+`DELETE /api/notes/{id}/attachment` remains as a compatibility endpoint and
+removes every attachment on the note.
 
 `GET /api/attachments/{id}/blob` streams the file. Add `?inline=1` for an inline
 preview; the default is `Content-Disposition: attachment`.

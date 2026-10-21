@@ -164,6 +164,7 @@ export interface AssignmentSummary {
   due_at: string;
   priority: AssignmentPriority;
   status: AssignmentStatus;
+  position: number;
   checklist_done: number;
   checklist_total: number;
 }
@@ -275,6 +276,7 @@ export interface Note {
   course_color: string | null;
   assignment_id: string | null;
   assignment_title: string | null;
+  attachments: Attachment[];
   attachment: Attachment | null;
   summary: string | null;
   created_at: string;
@@ -291,6 +293,7 @@ export interface NoteSummary {
   assignment_id: string | null;
   assignment_title: string | null;
   has_attachment: boolean;
+  attachment_count: number;
 }
 
 export interface NotePayload {
@@ -582,8 +585,18 @@ export const api = {
     request<void>(`/api/notes/${id}`, { method: "DELETE" }),
   getAttachment: (noteId: string) =>
     request<Attachment>(`/api/notes/${noteId}/attachment`),
-  deleteAttachment: (noteId: string) =>
-    request<void>(`/api/notes/${noteId}/attachment`, { method: "DELETE" }),
+  attachments: (noteId: string) =>
+    request<Attachment[]>(`/api/notes/${noteId}/attachments`),
+  deleteAttachment: (attachmentId: string) =>
+    request<void>(`/api/attachments/${attachmentId}`, { method: "DELETE" }),
+  reorderAssignments: (courseId: string, assignmentIds: string[]) =>
+    request<void>("/api/assignments/order", {
+      method: "PUT",
+      body: JSON.stringify({
+        course_id: courseId,
+        assignment_ids: assignmentIds,
+      }),
+    }),
   search: (query: string, types?: string[], limit = 50) => {
     const params = new URLSearchParams({ q: query, limit: String(limit) });
     for (const type of types ?? []) {

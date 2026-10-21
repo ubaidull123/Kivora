@@ -46,7 +46,7 @@ class NoteService:
             .options(
                 selectinload(Note.course),
                 selectinload(Note.assignment),
-                selectinload(Note.attachment),
+                selectinload(Note.attachments),
             )
         )
 
@@ -80,9 +80,7 @@ class NoteService:
         return assignment
 
     @staticmethod
-    def _attachment_out(attachment: Attachment | None) -> AttachmentOut | None:
-        if attachment is None:
-            return None
+    def _attachment_out(attachment: Attachment) -> AttachmentOut:
         return AttachmentOut(
             id=attachment.id,
             note_id=attachment.note_id,
@@ -96,6 +94,12 @@ class NoteService:
         )
 
     def _to_out(self, note: Note) -> NoteOut:
+        attachments = [
+            self._attachment_out(attachment)
+            for attachment in sorted(
+                note.attachments or [], key=lambda item: (item.created_at, item.id)
+            )
+        ]
         return NoteOut(
             id=note.id,
             title=note.title,
@@ -108,7 +112,8 @@ class NoteService:
             course_color=note.course.color if note.course else None,
             assignment_id=note.assignment_id,
             assignment_title=note.assignment.title if note.assignment else None,
-            attachment=self._attachment_out(note.attachment),
+            attachments=attachments,
+            attachment=attachments[0] if attachments else None,
             summary=note.summary,
             created_at=note.created_at,
             updated_at=note.updated_at,
@@ -125,7 +130,8 @@ class NoteService:
             course_color=note.course.color if note.course else None,
             assignment_id=note.assignment_id,
             assignment_title=note.assignment.title if note.assignment else None,
-            has_attachment=note.attachment is not None,
+            has_attachment=bool(note.attachments),
+            attachment_count=len(note.attachments or []),
         )
 
     def list(
@@ -239,9 +245,9 @@ class NoteService:
     def delete(self, note_id: str) -> None:
         with self.context.db.session() as session:
             note = self._find_model(session, note_id)
-            attachment = note.attachment
+            attachments = list(note.attachments or [])
             note.deleted_at = utcnow()
-            if attachment is not None:
+            for attachment in attachments:
                 path = self.context.paths.attachments / attachment.storage_path
                 try:
                     resolved = path.resolve()

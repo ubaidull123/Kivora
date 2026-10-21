@@ -6,7 +6,7 @@ from pathlib import Path
 
 import filetype
 from fastapi import UploadFile
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from kivora.core.context import AppContext
 from kivora.core.ids import new_id
@@ -14,6 +14,7 @@ from kivora.models import Attachment, Note
 from kivora.schemas import AttachmentOut
 
 MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024
+MAX_ATTACHMENTS_PER_NOTE = 12
 
 ALLOWED_SNIFFED: dict[str, tuple[str, str]] = {
     "application/pdf": ("application/pdf", ".pdf"),
@@ -31,15 +32,15 @@ class AttachmentNotFoundError(LookupError):
     pass
 
 
-class AttachmentExistsError(ValueError):
-    pass
-
-
 class AttachmentValidationError(ValueError):
     pass
 
 
 class AttachmentTooLargeError(ValueError):
+    pass
+
+
+class AttachmentLimitError(ValueError):
     pass
 
 
@@ -107,12 +108,14 @@ class AttachmentService:
 
         with self.context.db.session() as session:
             self._ensure_note(session, note_id)
-            existing = session.scalar(
-                select(Attachment).where(Attachment.note_id == note_id)
+            count = session.scalar(
+                select(func.count())
+                .select_from(Attachment)
+                .where(Attachment.note_id == note_id)
             )
-            if existing is not None:
-                raise AttachmentExistsError(
-                    "This note already has an attachment"
+            if (count or 0) >= MAX_ATTACHMENTS_PER_NOTE:
+                raise AttachmentLimitError(
+                    f"A note can have at most {MAX_ATTACHMENTS_PER_NOTE} attachments"
                 )
 
             target = self.context.paths.attachments / storage_path
@@ -138,15 +141,23 @@ class AttachmentService:
             session.refresh(attachment)
             return self._to_out(attachment)
 
-    def get_for_note(self, note_id: str) -> AttachmentOut:
+    def list_for_note(self, note_id: str) -> list[AttachmentOut]:
         with self.context.db.session() as session:
             self._ensure_note(session, note_id)
-            attachment = session.scalar(
-                select(Attachment).where(Attachment.note_id == note_id)
+            attachments = list(
+                session.scalars(
+                    select(Attachment)
+                    .where(Attachment.note_id == note_id)
+                    .order_by(Attachment.created_at, Attachment.id)
+                ).all()
             )
-            if attachment is None:
-                raise AttachmentNotFoundError("This note has no attachment")
-            return self._to_out(attachment)
+            return [self._to_out(attachment) for attachment in attachments]
+
+    def get_for_note(self, note_id: str) -> AttachmentOut:
+        attachments = self.list_for_note(note_id)
+        if not attachments:
+            raise AttachmentNotFoundError("This note has no attachment")
+        return attachments[0]
 
     def path_for(self, attachment_id: str) -> tuple[Attachment, Path]:
         with self.context.db.session() as session:
@@ -162,17 +173,15 @@ class AttachmentService:
             session.expunge(attachment)
             return attachment, path
 
-    def delete_for_note(self, note_id: str) -> None:
-        with self.context.db.session() as session:
-            self._ensure_note(session, note_id)
-            attachment = session.scalar(
-                select(Attachment).where(Attachment.note_id == note_id)
-            )
-            if attachment is None:
-                raise AttachmentNotFoundError("This note has no attachment")
-            path = self.context.paths.attachments / attachment.storage_path
+    def _delete_rows(self, session, attachments: list[Attachment]) -> None:  # noqa: ANN001
+        paths = [
+            self.context.paths.attachments / attachment.storage_path
+            for attachment in attachments
+        ]
+        for attachment in attachments:
             session.delete(attachment)
-            session.commit()
+        session.commit()
+        for path in paths:
             try:
                 resolved = path.resolve()
                 if resolved.is_relative_to(
@@ -181,3 +190,22 @@ class AttachmentService:
                     resolved.unlink(missing_ok=True)
             except OSError:
                 pass
+
+    def delete_for_note(self, note_id: str) -> None:
+        with self.context.db.session() as session:
+            self._ensure_note(session, note_id)
+            attachments = list(
+                session.scalars(
+                    select(Attachment).where(Attachment.note_id == note_id)
+                ).all()
+            )
+            if not attachments:
+                raise AttachmentNotFoundError("This note has no attachment")
+            self._delete_rows(session, attachments)
+
+    def delete(self, attachment_id: str) -> None:
+        with self.context.db.session() as session:
+            attachment = session.get(Attachment, attachment_id)
+            if attachment is None:
+                raise AttachmentNotFoundError("Attachment not found")
+            self._delete_rows(session, [attachment])

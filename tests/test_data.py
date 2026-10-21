@@ -48,6 +48,11 @@ def test_export_json_csv_and_zip(client: TestClient, course_factory, assignment_
         files={"file": ("export.txt", b"attachment bytes", "text/plain")},
     )
     assert attachment.status_code == 201
+    second_attachment = client.post(
+        f"/api/notes/{seeded['note']['id']}/attachment",
+        files={"file": ("second.md", b"# second", "text/markdown")},
+    )
+    assert second_attachment.status_code == 201
 
     response = client.get("/api/data/export/json")
     assert response.status_code == 200
@@ -55,7 +60,14 @@ def test_export_json_csv_and_zip(client: TestClient, course_factory, assignment_
     payload = response.json()
     assert payload["format"] == "kivora-export"
     assert payload["counts"]["courses"] >= 1
-    assert any(note["id"] == seeded["note"]["id"] for note in payload["notes"])
+    exported_note = next(
+        note for note in payload["notes"] if note["id"] == seeded["note"]["id"]
+    )
+    assert [item["file_name"] for item in exported_note["attachments"]] == [
+        "export.txt",
+        "second.md",
+    ]
+    assert payload["counts"]["attachments"] == 2
     assert "api_key" not in json.dumps(payload).lower()
 
     csv_response = client.get("/api/data/export/csv")
@@ -70,7 +82,10 @@ def test_export_json_csv_and_zip(client: TestClient, course_factory, assignment_
         assert {"manifest.json", "data.json", "config.json", "README.txt"} <= names
         assert "assignments.csv" in names
         assert any(name.startswith("artifacts/") for name in names)
-        assert any(name.startswith("attachments/") for name in names)
+        attachment_names = [
+            name for name in names if name.startswith("attachments/")
+        ]
+        assert len(attachment_names) == 2
         assert not any(name.endswith("kivora.db") for name in names)
 
 

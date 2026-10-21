@@ -106,6 +106,7 @@ class AssignmentService:
             due_at=assignment.due_at,
             priority=assignment.priority,  # type: ignore[arg-type]
             status=assignment.status,  # type: ignore[arg-type]
+            position=assignment.position,
             checklist_done=done,
             checklist_total=len(checklist),
         )
@@ -163,6 +164,30 @@ class AssignmentService:
     def get(self, assignment_id: str) -> AssignmentOut:
         with self.context.db.session() as session:
             return self._out(self._find_model(session, assignment_id))
+
+    def reorder(self, course_id: str, assignment_ids: list[str]) -> None:
+        with self.context.db.session() as session:
+            self._ensure_course(session, course_id)
+            rows = list(
+                session.scalars(
+                    select(Assignment).where(
+                        Assignment.course_id == course_id,
+                        Assignment.deleted_at.is_(None),
+                    )
+                ).all()
+            )
+            by_id = {row.id: row for row in rows}
+            if len(assignment_ids) != len(set(assignment_ids)):
+                raise AssignmentValidationError(
+                    "Assignment order contains duplicate ids"
+                )
+            if set(assignment_ids) != set(by_id):
+                raise AssignmentValidationError(
+                    "Assignment order must include every assignment in the course"
+                )
+            for position, assignment_id in enumerate(assignment_ids):
+                by_id[assignment_id].position = position
+            session.commit()
 
     def create(self, data: AssignmentCreate) -> AssignmentOut:
         title = data.title.strip()

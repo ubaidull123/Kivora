@@ -16,6 +16,7 @@ with an ID. When an item is resolved, mark it **Done** and add the commit hash.
 | 5 | Export/import, backup/restore, reset, hardening, a11y, audit viewer (commit `f9902a3`) | [`PHASE-5.md`](PHASE-5.md) §Limits |
 | 6 | Release candidate: installer smoke/checksums, signing hooks, completions, release runbook (code `daa9444`) | [`PHASE-6.md`](PHASE-6.md) §Remaining release blockers |
 | 7 | Premium UI/UX redesign, themes, pagination, assistant workspace, responsive QA (commit `018af78`) | [`PHASE-7.md`](PHASE-7.md) §Limits |
+| 8 | Multiple attachments, text previews, course-scoped manual assignment order | [`PHASE-8.md`](PHASE-8.md) §Limits |
 
 ## Phase-based work rule
 
@@ -34,6 +35,7 @@ implemented as an ad-hoc change with no phase and no backlog entry.
 | 5 | Done | B-011–B-021, B-027, B-035–B-036, B-046, B-051 | Export/import, backup/restore, hardening, a11y, academic polish |
 | 6 | Release candidate | B-040–B-045 | Windows QA, signing, installer, release runbook |
 | 7 | Done | B-057–B-058 | Premium UI/UX redesign |
+| 8 | Done | B-030, B-031, B-037 | Multiple attachments, text previews, assignment ordering |
 
 ### Debugging on a completed phase
 
@@ -147,8 +149,8 @@ A phase is complete only when:
 | --- | --- | --- | --- | --- | --- | --- |
 | B-028 | Notes | 5-second autosave ceiling (800 ms debounce exists) | Manual save covers the gap | Later | P2 | Open |
 | B-029 | Notes | Full offline sync queue (localStorage draft + online retry exists) | Electron/local-first queue is not needed yet | Later | P2 | Open |
-| B-030 | Notes | Multiple attachments per note | P0 keeps one file per note | Later | P1 | Open |
-| B-031 | Notes | Inline text-file attachment preview | PDF/image previews cover the common case | Later | P2 | Open |
+| B-030 | Notes | Multiple attachments per note | P0 keeps one file per note | Phase 8 | P1 | Done |
+| B-031 | Notes | Inline text-file attachment preview | PDF/image previews cover the common case | Phase 8 | P2 | Done |
 | B-032 | Notes | Note tags/labels | Courses already provide structure | Later | P2 | Open |
 | B-033 | Search | Cursor pagination (current cap: 200 results) | Local workspace rarely exceeds this | Later | P2 | Open |
 | B-034 | Search | Trigram/fuzzy fallback | FTS5 prefix search is sufficient for v1 | Later | P2 | Open |
@@ -159,9 +161,16 @@ A phase is complete only when:
 | ID | Area | Item | Why deferred | Target | Priority | Status |
 | --- | --- | --- | --- | --- | --- | --- |
 | B-036 | Courses | DB-level partial unique indexes (service-level checks exist) | Schema still settling | Phase 5 | P2 | Done — `f9902a3` |
-| B-037 | Assignments | Drag-and-drop reordering | Positions are stored; UI is not built | Later | P1 | Open |
+| B-037 | Assignments | Drag-and-drop reordering | Positions are stored; UI is not built | Phase 8 | P1 | Done |
 | B-038 | Assignments | Recurring assignments | Not in the v1 job list | Later | P2 | Open |
 | B-039 | Calendar | Week view and drag-to-reschedule | Month + list views are enough for v1 | Later | P2 | Open |
+
+### Phase 8 follow-ups
+
+| ID | Area | Item | Why deferred | Target | Priority | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| B-059 | Assignments | Global manual ordering on the main Assignments page and cross-page drag | Manual order is scoped to a course; the main list remains due-date sorted | Later | P3 | Open |
+| B-060 | Notes | Full-text attachment preview beyond the 20,000-character cap | Long text previews would load and render the entire file | Later | P3 | Open |
 
 ### Phase 7 — UI/UX redesign (complete)
 

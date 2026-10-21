@@ -60,7 +60,7 @@ export default function Notes() {
       <PageHeader
         eyebrow="Notes"
         title="What you are learning"
-        description="Notes save as you type. Attach one file when you need to."
+        description="Notes save as you type. Attach files when you need to."
         actions={
           <>
             <Link to="/search">

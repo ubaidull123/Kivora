@@ -117,7 +117,7 @@ def build_export(context: AppContext) -> dict[str, Any]:
             session.scalars(
                 select(Note)
                 .where(Note.deleted_at.is_(None))
-                .options(selectinload(Note.attachment))
+                .options(selectinload(Note.attachments))
                 .order_by(Note.updated_at.desc())
             ).all()
         )
@@ -139,7 +139,7 @@ def build_export(context: AppContext) -> dict[str, Any]:
             "assignments": len(assignments),
             "notes": len(notes),
             "artifacts": len(artifacts),
-            "attachments": sum(1 for note in notes if note.attachment),
+            "attachments": sum(len(note.attachments or []) for note in notes),
             "agent_runs": len(runs),
         }
         return {
@@ -203,15 +203,28 @@ def build_export(context: AppContext) -> dict[str, Any]:
                     "last_saved_at": _iso(note.last_saved_at),
                     "created_at": _iso(note.created_at),
                     "updated_at": _iso(note.updated_at),
+                    "attachments": [
+                        {
+                            "file_name": attachment.file_name,
+                            "mime": attachment.mime,
+                            "size_bytes": attachment.size_bytes,
+                            "sha256": attachment.sha256,
+                            "storage_path": attachment.storage_path,
+                        }
+                        for attachment in sorted(
+                            note.attachments or [],
+                            key=lambda item: (item.created_at, item.id),
+                        )
+                    ],
                     "attachment": (
                         {
-                            "file_name": note.attachment.file_name,
-                            "mime": note.attachment.mime,
-                            "size_bytes": note.attachment.size_bytes,
-                            "sha256": note.attachment.sha256,
-                            "storage_path": note.attachment.storage_path,
+                            "file_name": note.attachments[0].file_name,
+                            "mime": note.attachments[0].mime,
+                            "size_bytes": note.attachments[0].size_bytes,
+                            "sha256": note.attachments[0].sha256,
+                            "storage_path": note.attachments[0].storage_path,
                         }
-                        if note.attachment
+                        if note.attachments
                         else None
                     ),
                 }
@@ -364,15 +377,16 @@ def _write_zip(
                 archive.write(source, f"artifacts/{Path(storage_path).name}")
 
         for note in data["notes"]:
-            attachment = note.get("attachment")
-            if not attachment:
-                continue
-            source = context.paths.attachments / attachment["storage_path"]
-            if source.is_file():
-                archive.write(
-                    source,
-                    f"attachments/{Path(attachment['storage_path']).name}",
-                )
+            attachments = note.get("attachments") or []
+            if not attachments and note.get("attachment"):
+                attachments = [note["attachment"]]
+            for attachment in attachments:
+                source = context.paths.attachments / attachment["storage_path"]
+                if source.is_file():
+                    archive.write(
+                        source,
+                        f"attachments/{Path(attachment['storage_path']).name}",
+                    )
     return buffer.getvalue()
 
 

@@ -21,6 +21,7 @@ data/
 .e2e-data/
 .ci-data/
 .ui-redesign-data/
+.phase8-data/
 playwright-report/
 test-results/
 coverage/

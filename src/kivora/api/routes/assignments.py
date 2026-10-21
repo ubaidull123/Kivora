@@ -9,6 +9,7 @@ from kivora.core.context import AppContext
 from kivora.schemas import (
     AssignmentCreate,
     AssignmentOut,
+    AssignmentReorder,
     AssignmentStatus,
     AssignmentSummary,
     AssignmentUpdate,
@@ -60,6 +61,20 @@ def list_assignments(
         from_date=from_date,
         to_date=to_date,
     )
+
+
+@router.put("/assignments/order", status_code=status.HTTP_204_NO_CONTENT)
+def reorder_assignments(
+    payload: AssignmentReorder,
+    service: AssignmentService = Depends(_service),
+) -> Response:
+    try:
+        service.reorder(payload.course_id, payload.assignment_ids)
+    except CourseNotFoundError as exc:
+        raise _not_found("course_not_found", "Course not found") from exc
+    except AssignmentValidationError as exc:
+        raise _invalid(str(exc)) from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post(

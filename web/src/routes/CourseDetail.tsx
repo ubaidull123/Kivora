@@ -26,10 +26,12 @@ import {
   CardHeader,
   CardTitle,
 } from "../components/ui/Card";
+import { Select } from "../components/ui/Input";
 import { Spinner } from "../components/ui/Spinner";
 import {
   api,
   type AssignmentPayload,
+  type AssignmentSummary,
   type CoursePayload,
 } from "../lib/api";
 import { cn } from "../lib/utils";
@@ -46,6 +48,10 @@ export default function CourseDetail() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [assignmentPage, setAssignmentPage] = useState(1);
   const [notePage, setNotePage] = useState(1);
+  const [assignmentOrder, setAssignmentOrder] = useState<"due" | "manual">(
+    "due",
+  );
+  const assignmentQueryKey = ["assignments", { course_id: id }];
 
   const course = useQuery({
     queryKey: ["course", id],
@@ -108,6 +114,37 @@ export default function CourseDetail() {
       }),
   });
 
+  const reorderAssignments = useMutation({
+    mutationFn: ({ assignmentIds }: { assignmentIds: string[] }) =>
+      api.reorderAssignments(id ?? "", assignmentIds),
+    onMutate: async ({ assignmentIds }) => {
+      await queryClient.cancelQueries({ queryKey: assignmentQueryKey });
+      const previous = queryClient.getQueryData<AssignmentSummary[]>(
+        assignmentQueryKey,
+      );
+      queryClient.setQueryData<AssignmentSummary[]>(
+        assignmentQueryKey,
+        (current) =>
+          current?.map((item) => ({
+            ...item,
+            position: assignmentIds.indexOf(item.id),
+          })),
+      );
+      return { previous };
+    },
+    onError: (error: Error, _variables, context) => {
+      if (context?.previous) {
+        queryClient.setQueryData(assignmentQueryKey, context.previous);
+      }
+      toast.error("Could not save the new order", {
+        description: error.message,
+      });
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ["assignments"] });
+    },
+  });
+
   const createAssignment = useMutation({
     mutationFn: (payload: AssignmentPayload) => api.createAssignment(payload),
     onSuccess: (assignment) => {
@@ -152,11 +189,56 @@ export default function CourseDetail() {
   const timezone = config.data?.timezone ?? "UTC";
   const assignmentItems = assignments.data ?? [];
   const noteItems = notes.data ?? [];
-  const visibleAssignments = assignmentItems.slice(
+  const sortedAssignments =
+    assignmentOrder === "manual"
+      ? [...assignmentItems].sort(
+          (left, right) =>
+            left.position - right.position ||
+            left.due_at.localeCompare(right.due_at),
+        )
+      : assignmentItems;
+  const visibleAssignments = sortedAssignments.slice(
     (assignmentPage - 1) * 15,
     assignmentPage * 15,
   );
   const visibleNotes = noteItems.slice((notePage - 1) * 15, notePage * 15);
+
+  function commitAssignmentOrder(next: AssignmentSummary[]) {
+    if (reorderAssignments.isPending) return;
+    reorderAssignments.mutate({
+      assignmentIds: next.map((assignment) => assignment.id),
+    });
+  }
+
+  function dropAssignment(sourceId: string, targetId: string) {
+    if (sourceId === targetId) return;
+    const withoutSource = sortedAssignments.filter(
+      (assignment) => assignment.id !== sourceId,
+    );
+    const targetIndex = withoutSource.findIndex(
+      (assignment) => assignment.id === targetId,
+    );
+    if (targetIndex < 0) return;
+    const moved = sortedAssignments.find(
+      (assignment) => assignment.id === sourceId,
+    );
+    if (!moved) return;
+    withoutSource.splice(targetIndex, 0, moved);
+    commitAssignmentOrder(withoutSource);
+  }
+
+  function moveAssignment(assignmentId: string, direction: -1 | 1) {
+    const index = sortedAssignments.findIndex(
+      (assignment) => assignment.id === assignmentId,
+    );
+    const nextIndex = index + direction;
+    if (index < 0 || nextIndex < 0 || nextIndex >= sortedAssignments.length) {
+      return;
+    }
+    const next = [...sortedAssignments];
+    [next[index], next[nextIndex]] = [next[nextIndex], next[index]];
+    commitAssignmentOrder(next);
+  }
 
   return (
     <div className="space-y-6">
@@ -300,10 +382,37 @@ export default function CourseDetail() {
               </div>
             ) : assignmentItems.length ? (
               <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-xs text-ink-3">
+                    {assignmentOrder === "manual"
+                      ? "Drag the grip or use the arrow buttons. Order is saved for this course."
+                      : "Sorted by the next deadline."}
+                  </p>
+                  <Select
+                    aria-label="Assignment order"
+                    value={assignmentOrder}
+                    onChange={(event) => {
+                      setAssignmentOrder(
+                        event.target.value as "due" | "manual",
+                      );
+                      setAssignmentPage(1);
+                    }}
+                    className="w-auto min-w-36"
+                    disabled={assignmentItems.length < 2}
+                  >
+                    <option value="due">Due date</option>
+                    <option value="manual">Manual order</option>
+                  </Select>
+                </div>
                 <AssignmentList
                   assignments={visibleAssignments}
                   timezone={timezone}
                   showCourse={false}
+                  manual={assignmentOrder === "manual"}
+                  onReorder={dropAssignment}
+                  onMove={moveAssignment}
+                  startIndex={(assignmentPage - 1) * 15}
+                  total={assignmentItems.length}
                 />
                 <Pagination
                   page={assignmentPage}

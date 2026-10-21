@@ -98,8 +98,23 @@ def test_attachment_upload_preview_and_remove(
         b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n"
     )
     page.locator('input[type="file"]').set_input_files(str(pdf))
-
     expect(page.get_by_text("paper.pdf")).to_be_visible(timeout=10_000)
-    expect(page.locator("iframe").first).to_be_visible()
-    page.get_by_role("button", name="Remove").click()
-    expect(page.get_by_text("No file attached.")).to_be_visible(timeout=10_000)
+
+    pdf_row = page.locator("li").filter(has_text="paper.pdf")
+    pdf_row.locator("summary").click()
+    expect(pdf_row.locator("iframe")).to_be_visible()
+
+    text = tmp_path / "notes.txt"
+    text.write_text("plain text from E2E", encoding="utf-8")
+    page.locator('input[type="file"]').set_input_files(str(text))
+    expect(page.get_by_text("notes.txt")).to_be_visible(timeout=10_000)
+    text_row = page.locator("li").filter(has_text="notes.txt")
+    text_row.locator("summary").click()
+    expect(text_row.get_by_text("plain text from E2E")).to_be_visible()
+
+    page.get_by_role("button", name="Remove paper.pdf").click()
+    expect(page.get_by_text("paper.pdf")).to_have_count(0)
+    expect(page.get_by_text("notes.txt")).to_be_visible()
+
+    page.get_by_role("button", name="Remove notes.txt").click()
+    expect(page.get_by_text("No files attached.")).to_be_visible(timeout=10_000)

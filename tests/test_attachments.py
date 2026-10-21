@@ -37,6 +37,9 @@ def test_upload_and_download_pdf(client: TestClient) -> None:
 
     note_out = client.get(f"/api/notes/{note['id']}").json()
     assert note_out["attachment"]["id"] == attachment["id"]
+    assert [item["id"] for item in note_out["attachments"]] == [
+        attachment["id"]
+    ]
 
     download = client.get(attachment["download_url"])
     assert download.status_code == 200
@@ -87,7 +90,9 @@ def test_upload_jpeg(client: TestClient) -> None:
     assert attachment["size_bytes"] == len(JPEG)
 
 
-def test_only_one_attachment_per_note(client: TestClient) -> None:
+def test_multiple_attachments_per_note_and_per_file_delete(
+    client: TestClient,
+) -> None:
     note = _note(client)
     first = client.post(
         f"/api/notes/{note['id']}/attachment",
@@ -98,8 +103,39 @@ def test_only_one_attachment_per_note(client: TestClient) -> None:
         f"/api/notes/{note['id']}/attachment",
         files={"file": ("two.txt", b"two", "text/plain")},
     )
-    assert second.status_code == 409
-    assert second.json()["detail"]["code"] == "attachment_exists"
+    assert second.status_code == 201
+
+    listed = client.get(f"/api/notes/{note['id']}/attachments")
+    assert listed.status_code == 200
+    assert [item["file_name"] for item in listed.json()] == ["one.txt", "two.txt"]
+
+    note_out = client.get(f"/api/notes/{note['id']}").json()
+    assert len(note_out["attachments"]) == 2
+    assert note_out["attachment"]["id"] == first.json()["id"]
+
+    assert (
+        client.delete(f"/api/attachments/{first.json()['id']}").status_code
+        == 204
+    )
+    remaining = client.get(f"/api/notes/{note['id']}/attachments").json()
+    assert [item["id"] for item in remaining] == [second.json()["id"]]
+    assert client.get(first.json()["download_url"]).status_code == 404
+
+
+def test_attachment_limit_is_enforced(client: TestClient) -> None:
+    note = _note(client, "Bounded attachments")
+    for index in range(12):
+        response = client.post(
+            f"/api/notes/{note['id']}/attachment",
+            files={"file": (f"file-{index}.txt", b"data", "text/plain")},
+        )
+        assert response.status_code == 201, response.text
+    rejected = client.post(
+        f"/api/notes/{note['id']}/attachment",
+        files={"file": ("overflow.txt", b"data", "text/plain")},
+    )
+    assert rejected.status_code == 409
+    assert rejected.json()["detail"]["code"] == "attachment_limit"
 
 
 def test_unsupported_type_is_rejected(client: TestClient) -> None:
@@ -129,15 +165,21 @@ def test_oversized_attachment_is_rejected(client: TestClient) -> None:
     assert response.json()["detail"]["code"] == "attachment_too_large"
 
 
-def test_delete_attachment(client: TestClient) -> None:
+def test_delete_all_attachments_legacy_endpoint(client: TestClient) -> None:
     note = _note(client)
-    attachment = client.post(
+    first = client.post(
         f"/api/notes/{note['id']}/attachment",
         files={"file": ("notes.txt", b"text", "text/plain")},
     ).json()
+    second = client.post(
+        f"/api/notes/{note['id']}/attachment",
+        files={"file": ("more.txt", b"more text", "text/plain")},
+    ).json()
     assert client.delete(f"/api/notes/{note['id']}/attachment").status_code == 204
     assert client.get(f"/api/notes/{note['id']}/attachment").status_code == 404
-    assert client.get(attachment["download_url"]).status_code == 404
+    assert client.get(f"/api/notes/{note['id']}/attachments").json() == []
+    assert client.get(first["download_url"]).status_code == 404
+    assert client.get(second["download_url"]).status_code == 404
 
 
 def test_attachment_path_traversal_is_rejected(

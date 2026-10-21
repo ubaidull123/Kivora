@@ -7,7 +7,7 @@ from kivora.api.deps import get_context
 from kivora.core.context import AppContext
 from kivora.schemas import AttachmentOut
 from kivora.services.attachments import (
-    AttachmentExistsError,
+    AttachmentLimitError,
     AttachmentNotFoundError,
     AttachmentService,
     AttachmentTooLargeError,
@@ -42,10 +42,10 @@ async def upload_attachment(
         return await service.upload(note_id, file)
     except AttachmentNotFoundError as exc:
         raise _not_found("Note not found") from exc
-    except AttachmentExistsError as exc:
+    except AttachmentLimitError as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail={"code": "attachment_exists", "message": str(exc)},
+            detail={"code": "attachment_limit", "message": str(exc)},
         ) from exc
     except AttachmentTooLargeError as exc:
         raise HTTPException(
@@ -57,6 +57,16 @@ async def upload_attachment(
             status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
             detail={"code": "unsupported_attachment", "message": str(exc)},
         ) from exc
+
+
+@router.get("/notes/{note_id}/attachments", response_model=list[AttachmentOut])
+def list_attachments(
+    note_id: str, service: AttachmentService = Depends(_service)
+) -> list[AttachmentOut]:
+    try:
+        return service.list_for_note(note_id)
+    except AttachmentNotFoundError as exc:
+        raise _not_found("Note not found") from exc
 
 
 @router.get("/notes/{note_id}/attachment", response_model=AttachmentOut)
@@ -77,6 +87,19 @@ def delete_attachment(
 ) -> Response:
     try:
         service.delete_for_note(note_id)
+    except AttachmentNotFoundError as exc:
+        raise _not_found(str(exc)) from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.delete(
+    "/attachments/{attachment_id}", status_code=status.HTTP_204_NO_CONTENT
+)
+def delete_attachment_by_id(
+    attachment_id: str, service: AttachmentService = Depends(_service)
+) -> Response:
+    try:
+        service.delete(attachment_id)
     except AttachmentNotFoundError as exc:
         raise _not_found(str(exc)) from exc
     return Response(status_code=status.HTTP_204_NO_CONTENT)
