@@ -17,7 +17,7 @@ with an ID. When an item is resolved, mark it **Done** and add the commit hash.
 | 6 | Release candidate: installer smoke/checksums, signing hooks, completions, release runbook (code `daa9444`) | [`PHASE-6.md`](PHASE-6.md) §Remaining release blockers |
 | 7 | Premium UI/UX redesign, themes, pagination, assistant workspace, responsive QA (commit `018af78`) | [`PHASE-7.md`](PHASE-7.md) §Limits |
 | 8 | Multiple attachments, text previews, course-scoped manual assignment order (commit `bebd113`) | [`PHASE-8.md`](PHASE-8.md) §Limits |
-| 9 | Calendar week view with rescheduling and Activity filters | [`PHASE-9.md`](PHASE-9.md) §Limits |
+| 9 | Calendar week view with rescheduling and Activity filters (commit `8cd617a`) | [`PHASE-9.md`](PHASE-9.md) §Limits |
 
 ## Phase-based work rule
 
@@ -131,7 +131,7 @@ A phase is complete only when:
 | B-053 | Backups | Per-record restore/merge preview instead of whole-workspace replace | Whole-database restore is simpler and safer | Later | P2 | Open |
 | B-054 | PDF | CJK/Arabic font coverage on top of Noto Sans | Font assets are large; Latin/Greek/Cyrillic cover the common case | Later | P1 | Open |
 | B-055 | Import | Restore artifact and attachment binaries from JSON (not just ZIP/backup) | Binaries already travel in ZIP/backup | Later | P2 | Open |
-| B-056 | Audit | Filters and pagination in the Activity viewer | Latest 100 runs are enough for v1 | Phase 9 | P2 | Done |
+| B-056 | Audit | Filters and pagination in the Activity viewer | Latest 100 runs are enough for v1 | Phase 9 | P2 | Done — `8cd617a` |
 
 ### Artifact engine follow-ups
 
@@ -165,7 +165,7 @@ A phase is complete only when:
 | B-036 | Courses | DB-level partial unique indexes (service-level checks exist) | Schema still settling | Phase 5 | P2 | Done — `f9902a3` |
 | B-037 | Assignments | Drag-and-drop reordering | Positions are stored; UI is not built | Phase 8 | P1 | Done — `bebd113` |
 | B-038 | Assignments | Recurring assignments | Not in the v1 job list | Later | P2 | Open |
-| B-039 | Calendar | Week view and drag-to-reschedule | Month + list views are enough for v1 | Phase 9 | P2 | Done |
+| B-039 | Calendar | Week view and drag-to-reschedule | Month + list views are enough for v1 | Phase 9 | P2 | Done — `8cd617a` |
 
 ### Phase 9 follow-ups
 

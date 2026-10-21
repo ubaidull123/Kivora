@@ -1,6 +1,6 @@
 # Phase 9 — Calendar planning and audit review
 
-Status: **complete** (2026-10-22).
+Status: **complete** (2026-10-22, commit `8cd617a`).
 
 ## Scope
 
