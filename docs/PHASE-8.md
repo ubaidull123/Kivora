@@ -60,6 +60,12 @@ Migration 0004 → 0005                 old attachment preserved; second added
 Main bundle                           within the 250 kB gzip budget
 ```
 
+GitHub Actions run
+[`39653098070`](https://github.com/ubaidull123/Kivora/actions/runs/39653098070)
+is green across Python, Web, Browser, and Windows installer jobs. The Windows
+job built, installed, launched, and uninstalled the app; the browser job passed
+the full 26-test suite.
+
 The new screens were also checked visually at desktop, tablet, and mobile widths
 in both themes. Screenshots:
 
