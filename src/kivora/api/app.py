@@ -15,9 +15,11 @@ from kivora.api.routes import (
     artifacts,
     assignments,
     attachments,
+    audit,
     config,
     courses,
     dashboard,
+    data,
     diagnostics,
     health,
     notes,
@@ -76,6 +78,37 @@ def create_app(context: AppContext) -> FastAPI:
         allow_headers=["*"],
     )
 
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next):  # noqa: ANN001
+        response = await call_next(request)
+        script_src = "'self' https://cdn.jsdelivr.net"
+        if request.url.path == "/api/docs":
+            # FastAPI's Swagger page uses one inline bootstrap script.
+            script_src += " 'unsafe-inline'"
+        response.headers.setdefault(
+            "Content-Security-Policy",
+            (
+                "default-src 'self'; "
+                f"script-src {script_src}; "
+                "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+                "img-src 'self' data: blob:; "
+                "font-src 'self' data:; "
+                "connect-src 'self'; "
+                "frame-src 'self' blob: data:; "
+                "object-src 'none'; "
+                "base-uri 'none'; "
+                "form-action 'self'; "
+                "frame-ancestors 'self'"
+            ),
+        )
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        response.headers.setdefault(
+            "Permissions-Policy", "camera=(), microphone=(), geolocation=()"
+        )
+        return response
+
     app.include_router(health.router, prefix="/api", tags=["health"])
     app.include_router(config.router, prefix="/api", tags=["config"])
     app.include_router(courses.router, prefix="/api", tags=["courses"])
@@ -86,6 +119,8 @@ def create_app(context: AppContext) -> FastAPI:
     app.include_router(search.router, prefix="/api", tags=["search"])
     app.include_router(agents.router, prefix="/api", tags=["agents"])
     app.include_router(artifacts.router, prefix="/api", tags=["artifacts"])
+    app.include_router(audit.router, prefix="/api", tags=["audit"])
+    app.include_router(data.router, prefix="/api", tags=["data"])
     app.include_router(diagnostics.router, prefix="/api", tags=["diagnostics"])
 
     @app.get("/api", include_in_schema=False)

@@ -42,7 +42,7 @@ file system. The orchestrator owns validation, atomic writes, and checksums.
 | JSON `.json` | standard library | parses; root is object or array |
 | CSV `.csv` | standard library | parses; header present; columns consistent |
 | DOCX `.docx` | `python-docx` | reopens; text exists; core title exists |
-| PDF `.pdf` | `reportlab` + `pypdf` | `%PDF-` header; pages > 0; first-page text exists |
+| PDF `.pdf` | `reportlab` + `pypdf` + Noto Sans | `%PDF-` header; pages > 0; first-page text exists |
 | PPTX `.pptx` | `python-pptx` | reopens; slides > 0; text exists |
 | XLSX `.xlsx` | `openpyxl` | reopens; sheets > 0; first sheet non-empty |
 | `.ipynb` | `nbformat` | `nbformat.validate`; cells and types; never executed |
@@ -57,6 +57,9 @@ file system. The orchestrator owns validation, atomic writes, and checksums.
 Mermaid is rendered in the frontend and sent to the backend as `options.svg`.
 The backend never runs Chromium. TypeScript validation is structural in v1; a
 full `tsc` check would require bundling a Node toolchain.
+
+Phase 5 bundles Noto Sans regular/bold/italic for PDF text. It covers Latin,
+Greek, and Cyrillic; CJK/Arabic coverage is tracked as B-054.
 
 ## Orchestration
 

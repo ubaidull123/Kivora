@@ -13,7 +13,7 @@ from kivora.artifacts import (
 )
 from kivora.core.context import AppContext
 from kivora.core.ids import new_id
-from kivora.models import Artifact
+from kivora.models import Artifact, utcnow
 from kivora.schemas import CreateArtifactRequest
 
 
@@ -96,6 +96,20 @@ class ArtifactService:
     def get(self, artifact_id: str) -> Artifact | None:
         with self.context.db.session() as session:
             return session.get(Artifact, artifact_id)
+
+    def delete(self, artifact_id: str) -> bool:
+        with self.context.db.session() as session:
+            artifact = session.get(Artifact, artifact_id)
+            if artifact is None or artifact.deleted_at is not None:
+                return False
+            storage_path = artifact.storage_path
+            artifact.deleted_at = utcnow()
+            session.commit()
+        if storage_path:
+            target = (self.context.paths.artifacts.resolve() / storage_path).resolve()
+            if target.is_relative_to(self.context.paths.artifacts.resolve()):
+                target.unlink(missing_ok=True)
+        return True
 
     def path_for(self, artifact: Artifact) -> Path:
         if not artifact.storage_path:

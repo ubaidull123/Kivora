@@ -1,0 +1,1384 @@
+from __future__ import annotations
+
+import contextlib
+import csv
+import io
+import json
+import os
+import shutil
+import sqlite3
+import tempfile
+import zipfile
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime
+from datetime import time as dt_time
+from pathlib import Path, PurePosixPath
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import selectinload
+
+from kivora import __version__
+from kivora.core.config import AppConfig
+from kivora.core.context import AppContext
+from kivora.core.db import Database
+from kivora.core.ids import new_id
+from kivora.models import (
+    AgentRun,
+    Artifact,
+    Assignment,
+    ChecklistItem,
+    Course,
+    Note,
+    utcnow,
+)
+from kivora.services.notes import MAX_NOTE_BYTES
+from kivora.services.time import timezone_or_utc
+
+DATA_FORMAT = "kivora-export"
+DATA_VERSION = 1
+BACKUP_KIND = "kivora-backup"
+BACKUP_VERSION = 1
+MAX_BACKUP_BYTES = 250 * 1024 * 1024
+MAX_BACKUP_FILES = 5_000
+MAX_IMPORT_BYTES = 20 * 1024 * 1024
+RESET_PHRASE = "DELETE ALL DATA"
+DEFAULT_ASSIGNMENT_TIME = dt_time(23, 59)
+
+
+class DataError(ValueError):
+    pass
+
+
+class DataImportError(ValueError):
+    def __init__(self, errors: list[dict[str, str]]) -> None:
+        super().__init__("The import could not be applied")
+        self.errors = errors
+
+
+class DataRestoreError(ValueError):
+    pass
+
+
+@dataclass
+class ImportResult:
+    dry_run: bool
+    courses_created: int = 0
+    courses_reused: int = 0
+    assignments_created: int = 0
+    notes_created: int = 0
+    checklist_created: int = 0
+    warnings: list[str] = field(default_factory=list)
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "dry_run": self.dry_run,
+            "courses_created": self.courses_created,
+            "courses_reused": self.courses_reused,
+            "assignments_created": self.assignments_created,
+            "notes_created": self.notes_created,
+            "checklist_created": self.checklist_created,
+            "warnings": self.warnings,
+        }
+
+
+def _iso(value: datetime | None) -> str | None:
+    return value.isoformat() if value is not None else None
+
+
+def _export_config(context: AppContext) -> dict[str, Any]:
+    return context.config.model_dump(
+        mode="json",
+        exclude={"ai": {"key_saved", "key_hint"}},
+    )
+
+
+def build_export(context: AppContext) -> dict[str, Any]:
+    """Build the portable, non-secret JSON export for one workspace."""
+    with context.db.session() as session:
+        courses = list(
+            session.scalars(
+                select(Course)
+                .where(Course.deleted_at.is_(None))
+                .order_by(Course.position, func.lower(Course.name))
+            ).all()
+        )
+        assignments = list(
+            session.scalars(
+                select(Assignment)
+                .where(Assignment.deleted_at.is_(None))
+                .options(selectinload(Assignment.checklist))
+                .order_by(Assignment.due_at, Assignment.position)
+            ).all()
+        )
+        notes = list(
+            session.scalars(
+                select(Note)
+                .where(Note.deleted_at.is_(None))
+                .options(selectinload(Note.attachment))
+                .order_by(Note.updated_at.desc())
+            ).all()
+        )
+        artifacts = list(
+            session.scalars(
+                select(Artifact)
+                .where(Artifact.deleted_at.is_(None))
+                .order_by(Artifact.created_at.desc())
+            ).all()
+        )
+        runs = list(
+            session.scalars(
+                select(AgentRun).order_by(AgentRun.started_at.desc()).limit(500)
+            ).all()
+        )
+
+        counts = {
+            "courses": len(courses),
+            "assignments": len(assignments),
+            "notes": len(notes),
+            "artifacts": len(artifacts),
+            "attachments": sum(1 for note in notes if note.attachment),
+            "agent_runs": len(runs),
+        }
+        return {
+            "format": DATA_FORMAT,
+            "version": DATA_VERSION,
+            "app_version": __version__,
+            "exported_at": datetime.now(UTC).isoformat(),
+            "counts": counts,
+            "config": _export_config(context),
+            "courses": [
+                {
+                    "id": course.id,
+                    "name": course.name,
+                    "code": course.code,
+                    "term": course.term,
+                    "color": course.color,
+                    "description": course.description,
+                    "position": course.position,
+                    "created_at": _iso(course.created_at),
+                    "updated_at": _iso(course.updated_at),
+                }
+                for course in courses
+            ],
+            "assignments": [
+                {
+                    "id": assignment.id,
+                    "course_id": assignment.course_id,
+                    "title": assignment.title,
+                    "description": assignment.description,
+                    "due_at": _iso(assignment.due_at),
+                    "timezone": assignment.timezone,
+                    "status": assignment.status,
+                    "priority": assignment.priority,
+                    "position": assignment.position,
+                    "created_at": _iso(assignment.created_at),
+                    "updated_at": _iso(assignment.updated_at),
+                    "checklist": [
+                        {
+                            "text": item.text,
+                            "done": item.done,
+                            "position": item.position,
+                        }
+                        for item in sorted(
+                            assignment.checklist or [],
+                            key=lambda item: item.position,
+                        )
+                    ],
+                }
+                for assignment in assignments
+            ],
+            "notes": [
+                {
+                    "id": note.id,
+                    "course_id": note.course_id,
+                    "assignment_id": note.assignment_id,
+                    "title": note.title,
+                    "body": note.body,
+                    "body_bytes": note.body_bytes,
+                    "version": note.version,
+                    "summary": note.summary,
+                    "last_saved_at": _iso(note.last_saved_at),
+                    "created_at": _iso(note.created_at),
+                    "updated_at": _iso(note.updated_at),
+                    "attachment": (
+                        {
+                            "file_name": note.attachment.file_name,
+                            "mime": note.attachment.mime,
+                            "size_bytes": note.attachment.size_bytes,
+                            "sha256": note.attachment.sha256,
+                            "storage_path": note.attachment.storage_path,
+                        }
+                        if note.attachment
+                        else None
+                    ),
+                }
+                for note in notes
+            ],
+            "artifacts": [
+                {
+                    "id": artifact.id,
+                    "note_id": artifact.note_id,
+                    "assignment_id": artifact.assignment_id,
+                    "format": artifact.format,
+                    "title": artifact.title,
+                    "mime": artifact.mime,
+                    "size_bytes": artifact.size_bytes,
+                    "status": artifact.status,
+                    "checksum_sha256": artifact.checksum_sha256,
+                    "storage_path": artifact.storage_path,
+                    "validation": artifact.validation_json,
+                    "created_at": _iso(artifact.created_at),
+                    "updated_at": _iso(artifact.updated_at),
+                }
+                for artifact in artifacts
+            ],
+            "agent_runs": [
+                {
+                    "id": run.id,
+                    "agent_type": run.agent_type,
+                    "input_ref_type": run.input_ref_type,
+                    "input_ref_id": run.input_ref_id,
+                    "prompt_hash": run.prompt_hash,
+                    "provider": run.provider,
+                    "model": run.model,
+                    "input_tokens": run.input_tokens,
+                    "output_tokens": run.output_tokens,
+                    "duration_ms": run.duration_ms,
+                    "status": run.status,
+                    "error_code": run.error_code,
+                    "started_at": _iso(run.started_at),
+                    "finished_at": _iso(run.finished_at),
+                }
+                for run in runs
+            ],
+        }
+
+
+def export_json_bytes(context: AppContext) -> bytes:
+    return json.dumps(
+        build_export(context), ensure_ascii=False, indent=2
+    ).encode("utf-8")
+
+
+def export_assignments_csv(context: AppContext) -> bytes:
+    data = build_export(context)
+    course_names = {course["id"]: course for course in data["courses"]}
+    buffer = io.StringIO(newline="")
+    writer = csv.writer(buffer)
+    writer.writerow(
+        [
+            "course",
+            "course_code",
+            "course_term",
+            "title",
+            "description",
+            "due_at",
+            "status",
+            "priority",
+            "checklist",
+        ]
+    )
+    for assignment in data["assignments"]:
+        course = course_names.get(assignment["course_id"], {})
+        writer.writerow(
+            [
+                course.get("name") or "",
+                course.get("code") or "",
+                course.get("term") or "",
+                assignment["title"],
+                assignment["description"] or "",
+                assignment["due_at"] or "",
+                assignment["status"],
+                assignment["priority"],
+                "; ".join(item["text"] for item in assignment["checklist"]),
+            ]
+        )
+    return buffer.getvalue().encode("utf-8")
+
+
+def _manifest(context: AppContext, data: dict[str, Any], kind: str) -> dict[str, Any]:
+    return {
+        "kind": kind,
+        "format_version": BACKUP_VERSION if kind == BACKUP_KIND else DATA_VERSION,
+        "app_version": __version__,
+        "created_at": datetime.now(UTC).isoformat(),
+        "counts": data["counts"],
+        "profile_name": context.config.profile_name,
+        "timezone": context.config.timezone,
+    }
+
+
+def _write_zip(
+    context: AppContext,
+    data: dict[str, Any],
+    *,
+    kind: str,
+    database: Path | None = None,
+) -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr(
+            "manifest.json",
+            json.dumps(_manifest(context, data, kind), indent=2, ensure_ascii=False),
+        )
+        archive.writestr(
+            "data.json",
+            json.dumps(data, ensure_ascii=False, indent=2),
+        )
+        archive.writestr(
+            "config.json",
+            json.dumps(_export_config(context), indent=2, ensure_ascii=False),
+        )
+        archive.writestr(
+            "assignments.csv",
+            export_assignments_csv(context).decode("utf-8"),
+        )
+        archive.writestr(
+            "README.txt",
+            (
+                "Kivora local workspace export\n"
+                f"Created: {datetime.now(UTC).isoformat()}\n\n"
+                "Contents:\n"
+                "- manifest.json: format and counts\n"
+                "- data.json: courses, assignments, notes, artifact metadata\n"
+                "- assignments.csv: spreadsheet-friendly assignments\n"
+                "- config.json: profile and non-secret settings\n"
+                "- artifacts/: generated files\n"
+                "- attachments/: note attachments\n"
+                + ("- kivora.db: complete SQLite backup\n" if database else "")
+                + "\nNo API key is included. Keys stay in the OS credential store.\n"
+            ),
+        )
+        if database is not None:
+            archive.write(database, "kivora.db")
+
+        for artifact in data["artifacts"]:
+            storage_path = artifact.get("storage_path")
+            if not storage_path:
+                continue
+            source = context.paths.artifacts / storage_path
+            if source.is_file():
+                archive.write(source, f"artifacts/{Path(storage_path).name}")
+
+        for note in data["notes"]:
+            attachment = note.get("attachment")
+            if not attachment:
+                continue
+            source = context.paths.attachments / attachment["storage_path"]
+            if source.is_file():
+                archive.write(
+                    source,
+                    f"attachments/{Path(attachment['storage_path']).name}",
+                )
+    return buffer.getvalue()
+
+
+def export_zip_bytes(context: AppContext) -> bytes:
+    return _write_zip(context, build_export(context), kind=DATA_FORMAT)
+
+
+def _backup_metadata(path: Path) -> dict[str, Any]:
+    stat = path.stat()
+    return {
+        "name": path.name,
+        "size_bytes": stat.st_size,
+        "created_at": datetime.fromtimestamp(stat.st_mtime, UTC).isoformat(),
+        "download_url": f"/api/data/backups/{path.name}",
+    }
+
+
+def list_backups(context: AppContext) -> list[dict[str, Any]]:
+    backups = sorted(
+        (
+            path
+            for path in context.paths.backups.glob("kivora-backup-*.zip")
+            if path.is_file()
+        ),
+        key=lambda path: path.stat().st_mtime,
+        reverse=True,
+    )
+    return [_backup_metadata(path) for path in backups]
+
+
+def backup_path(context: AppContext, name: str) -> Path:
+    if (
+        Path(name).name != name
+        or not name.endswith(".zip")
+        or "\\" in name
+        or ":" in name
+        or "/" in name
+    ):
+        raise DataRestoreError("Invalid backup name")
+    path = context.paths.backups / name
+    if not path.is_file() or not path.resolve().is_relative_to(
+        context.paths.backups.resolve()
+    ):
+        raise DataRestoreError("Backup not found")
+    return path
+
+
+def create_backup(context: AppContext, *, reason: str = "manual") -> dict[str, Any]:
+    data = build_export(context)
+    stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
+    name = f"kivora-backup-{stamp}-{new_id()[:6]}.zip"
+    target = context.paths.backups / name
+    temp_dir = Path(tempfile.mkdtemp(dir=context.paths.root, prefix=".backup-"))
+    db_copy = temp_dir / "kivora.db"
+    try:
+        source = sqlite3.connect(context.paths.database)
+        destination = sqlite3.connect(db_copy)
+        try:
+            source.backup(destination)
+        finally:
+            destination.close()
+            source.close()
+        payload = _write_zip(
+            context,
+            {**data, "backup_reason": reason},
+            kind=BACKUP_KIND,
+            database=db_copy,
+        )
+        target.write_bytes(payload)
+    finally:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+    return _backup_metadata(target)
+
+
+def _validate_zip_names(archive: zipfile.ZipFile) -> None:
+    names = archive.namelist()
+    if not names:
+        raise DataRestoreError("The backup is empty")
+    if len(names) != len(set(names)):
+        raise DataRestoreError("The backup contains duplicate entries")
+    if len(names) > MAX_BACKUP_FILES:
+        raise DataRestoreError("The backup contains too many files")
+    total = 0
+    for info in archive.infolist():
+        raw_name = info.filename.replace("\\", "/")
+        path = PurePosixPath(raw_name)
+        if (
+            path.is_absolute()
+            or ".." in path.parts
+            or not path.parts
+            or ":" in raw_name
+            or "\\" in info.filename
+        ):
+            raise DataRestoreError("The backup contains an unsafe path")
+        allowed = (
+            raw_name in {"manifest.json", "data.json", "config.json", "kivora.db", "README.txt", "assignments.csv"}
+            or raw_name.startswith("artifacts/")
+            or raw_name.startswith("attachments/")
+        )
+        if not allowed:
+            raise DataRestoreError(f"Unexpected backup entry: {info.filename}")
+        total += info.file_size
+    if total > MAX_BACKUP_BYTES:
+        raise DataRestoreError("The backup is larger than the 250 MB limit")
+
+
+def _safe_extract(archive: zipfile.ZipFile, target: Path) -> None:
+    for info in archive.infolist():
+        raw_name = info.filename.replace("\\", "/")
+        destination = (target / raw_name).resolve()
+        if not destination.is_relative_to(target.resolve()):
+            raise DataRestoreError("The backup contains an unsafe path")
+        if info.is_dir():
+            destination.mkdir(parents=True, exist_ok=True)
+            continue
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        with archive.open(info) as source, destination.open("wb") as output:
+            shutil.copyfileobj(source, output)
+
+
+def _validate_backup_database(path: Path) -> None:
+    try:
+        connection = sqlite3.connect(path)
+        try:
+            integrity = connection.execute("PRAGMA integrity_check").fetchone()
+            if not integrity or integrity[0] != "ok":
+                raise DataRestoreError("The backup database failed its integrity check")
+            tables = {
+                row[0]
+                for row in connection.execute(
+                    "SELECT name FROM sqlite_master WHERE type = 'table'"
+                ).fetchall()
+            }
+        finally:
+            connection.close()
+    except sqlite3.DatabaseError as exc:
+        raise DataRestoreError("The backup database is not a valid SQLite file") from exc
+    required = {"courses", "assignments", "notes", "artifacts", "attachments"}
+    if not required.issubset(tables):
+        raise DataRestoreError("The backup database is missing Kivora tables")
+
+
+def restore_backup(context: AppContext, payload: bytes) -> dict[str, Any]:
+    if len(payload) > MAX_BACKUP_BYTES:
+        raise DataRestoreError("The backup is larger than the 250 MB limit")
+    try:
+        archive = zipfile.ZipFile(io.BytesIO(payload))
+    except zipfile.BadZipFile as exc:
+        raise DataRestoreError("That file is not a valid ZIP backup") from exc
+
+    staging = Path(tempfile.mkdtemp(dir=context.paths.root, prefix=".restore-"))
+    old_artifacts = context.paths.artifacts.with_name("artifacts.restore-old")
+    old_attachments = context.paths.attachments.with_name("attachments.restore-old")
+    old_database = context.paths.database.with_name("kivora.restore-old.db")
+    old_config = context.paths.config.with_name("config.restore-old.json")
+    for leftover in (old_database, old_config):
+        leftover.unlink(missing_ok=True)
+    for leftover in (old_artifacts, old_attachments):
+        shutil.rmtree(leftover, ignore_errors=True)
+    had_old_artifacts = context.paths.artifacts.exists()
+    had_old_attachments = context.paths.attachments.exists()
+    had_old_database = context.paths.database.exists()
+    had_old_config = context.paths.config.exists()
+    swap_started = False
+    safety: dict[str, Any] | None = None
+    try:
+        with archive:
+            _validate_zip_names(archive)
+            try:
+                manifest = json.loads(archive.read("manifest.json"))
+            except (KeyError, json.JSONDecodeError) as exc:
+                raise DataRestoreError("The backup manifest is invalid") from exc
+            if not isinstance(manifest, dict):
+                raise DataRestoreError("The backup manifest is invalid")
+            if manifest.get("kind") != BACKUP_KIND:
+                raise DataRestoreError("That ZIP is an export, not a restorable backup")
+            if manifest.get("format_version") != BACKUP_VERSION:
+                raise DataRestoreError("That backup format version is not supported")
+            _safe_extract(archive, staging)
+
+        staged_db = staging / "kivora.db"
+        if not staged_db.is_file():
+            raise DataRestoreError("The backup is missing its database")
+        _validate_backup_database(staged_db)
+        try:
+            staged_data = json.loads((staging / "data.json").read_text("utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise DataRestoreError("The backup data file is invalid") from exc
+        staged_config: AppConfig | None = None
+        if (staging / "config.json").is_file():
+            try:
+                staged_config = AppConfig.model_validate_json(
+                    (staging / "config.json").read_text("utf-8")
+                )
+            except ValueError as exc:
+                raise DataRestoreError("The backup config is invalid") from exc
+
+        # Keep a recovery point in the backups folder before replacing anything.
+        safety = create_backup(context, reason="pre-restore")
+
+        swap_started = True
+        context.db.close()
+        if had_old_database:
+            os.replace(context.paths.database, old_database)
+        if had_old_config:
+            os.replace(context.paths.config, old_config)
+
+        if had_old_artifacts:
+            os.replace(context.paths.artifacts, old_artifacts)
+        if had_old_attachments:
+            os.replace(context.paths.attachments, old_attachments)
+        context.paths.artifacts.mkdir(parents=True, exist_ok=True)
+        context.paths.attachments.mkdir(parents=True, exist_ok=True)
+        if (staging / "artifacts").is_dir():
+            shutil.copytree(
+                staging / "artifacts",
+                context.paths.artifacts,
+                dirs_exist_ok=True,
+            )
+        if (staging / "attachments").is_dir():
+            shutil.copytree(
+                staging / "attachments",
+                context.paths.attachments,
+                dirs_exist_ok=True,
+            )
+        shutil.copy2(staged_db, context.paths.database)
+        for suffix in ("-wal", "-shm"):
+            Path(str(context.paths.database) + suffix).unlink(missing_ok=True)
+        if staged_config is not None:
+            context.config_store.save(staged_config)
+        else:
+            context.config_store.load()
+
+        context.db = Database(context.paths.database)
+        context.db.migrate()
+        context.ensure_profile()
+    except Exception:
+        if not swap_started:
+            raise
+        # Put the previous state back if the swap failed partway through.
+        with contextlib.suppress(Exception):
+            context.db.close()
+        if old_database.exists():
+            if context.paths.database.exists():
+                context.paths.database.unlink()
+            os.replace(old_database, context.paths.database)
+        if old_config.exists():
+            if context.paths.config.exists():
+                context.paths.config.unlink()
+            os.replace(old_config, context.paths.config)
+        for current, previous, existed in (
+            (context.paths.artifacts, old_artifacts, had_old_artifacts),
+            (context.paths.attachments, old_attachments, had_old_attachments),
+        ):
+            if existed and previous.exists():
+                if current.exists():
+                    shutil.rmtree(current, ignore_errors=True)
+                os.replace(previous, current)
+            elif not existed and current.exists():
+                shutil.rmtree(current, ignore_errors=True)
+        context.paths.ensure()
+        try:
+            context.config_store.load()
+            context.db = Database(context.paths.database)
+            context.db.migrate()
+            context.ensure_profile()
+        except Exception:  # noqa: BLE001
+            pass
+        raise
+    else:
+        for path in (old_database, old_config):
+            path.unlink(missing_ok=True)
+        for path in (old_artifacts, old_attachments):
+            shutil.rmtree(path, ignore_errors=True)
+        counts = staged_data.get("counts", {})
+        return {
+            "restored": True,
+            "counts": counts,
+            "safety_backup": safety["name"] if safety else None,
+            "message": "Backup restored. Reload the window to use the restored data.",
+        }
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+
+
+def _clean_text(
+    value: Any,
+    field_name: str,
+    max_length: int,
+    *,
+    row: str,
+    errors: list[dict[str, str]],
+    required: bool = False,
+) -> str | None:
+    if value is None:
+        if required:
+            errors.append({"row": row, "message": f"{field_name} is required"})
+        return None
+    if not isinstance(value, str):
+        errors.append({"row": row, "message": f"{field_name} must be text"})
+        return None
+    cleaned = value.strip()
+    if required and not cleaned:
+        errors.append({"row": row, "message": f"{field_name} is required"})
+        return None
+    if len(cleaned) > max_length:
+        errors.append(
+            {
+                "row": row,
+                "message": f"{field_name} must be at most {max_length} characters",
+            }
+        )
+        return None
+    return cleaned or None
+
+
+def _parse_position(value: Any, row: str, errors: list[dict[str, str]]) -> int | None:
+    if value is None or value == "":
+        return None
+    try:
+        position = int(value)
+    except (TypeError, ValueError):
+        errors.append({"row": row, "message": "position must be a whole number"})
+        return None
+    if not 0 <= position <= 10_000:
+        errors.append({"row": row, "message": "position must be between 0 and 10000"})
+        return None
+    return position
+
+
+def _parse_due_at(
+    value: Any,
+    timezone: str,
+    row: str,
+    errors: list[dict[str, str]],
+) -> datetime | None:
+    if not isinstance(value, str) or not value.strip():
+        errors.append({"row": row, "message": "due_at is required"})
+        return None
+    raw = value.strip().replace("Z", "+00:00")
+    try:
+        if len(raw) == 10:
+            parsed_date = date.fromisoformat(raw)
+            local = datetime.combine(
+                parsed_date,
+                DEFAULT_ASSIGNMENT_TIME,
+                tzinfo=ZoneInfo(timezone),
+            )
+            return local.astimezone(UTC)
+        parsed = datetime.fromisoformat(raw)
+    except ValueError:
+        errors.append(
+            {
+                "row": row,
+                "message": "due_at must be an ISO date or date-time",
+            }
+        )
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=ZoneInfo(timezone))
+    return parsed.astimezone(UTC)
+
+
+def _parse_bool(value: Any) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        return value.strip().lower() in {"1", "true", "yes", "done"}
+    return bool(value)
+
+
+def _unwrap_import(payload: Any) -> dict[str, Any]:
+    if not isinstance(payload, dict):
+        raise DataImportError(
+            [{"row": "file", "message": "The JSON root must be an object"}]
+        )
+    nested = payload.get("data")
+    if isinstance(nested, dict) and not any(
+        key in payload for key in ("courses", "assignments", "notes")
+    ):
+        payload = nested
+    return payload
+
+
+def _flatten_payload(payload: dict[str, Any]) -> tuple[list[Any], list[Any], list[Any]]:
+    raw_courses = payload.get("courses", [])
+    raw_assignments = payload.get("assignments", [])
+    raw_notes = payload.get("notes", [])
+    if not isinstance(raw_courses, list):
+        raise DataImportError(
+            [{"row": "courses", "message": "courses must be a list"}]
+        )
+    if not isinstance(raw_assignments, list):
+        raise DataImportError(
+            [{"row": "assignments", "message": "assignments must be a list"}]
+        )
+    if not isinstance(raw_notes, list):
+        raise DataImportError(
+            [{"row": "notes", "message": "notes must be a list"}]
+        )
+
+    courses = list(raw_courses)
+    assignments = list(raw_assignments)
+    notes = list(raw_notes)
+    for index, course in enumerate(raw_courses):
+        if not isinstance(course, dict):
+            continue
+        course_name = course.get("name")
+        for nested in course.get("assignments", []) or []:
+            if isinstance(nested, dict):
+                item = dict(nested)
+                item.setdefault("course_id", course.get("id"))
+                if course_name and not item.get("course_name"):
+                    item.setdefault("course_name", course_name)
+                if "code" not in item and course.get("code"):
+                    item.setdefault("course_code", course.get("code"))
+                item.setdefault("_row", f"courses[{index}].assignments")
+                assignments.append(item)
+        for nested in course.get("notes", []) or []:
+            if isinstance(nested, dict):
+                item = dict(nested)
+                item.setdefault("course_id", course.get("id"))
+                item.setdefault("_row", f"courses[{index}].notes")
+                notes.append(item)
+    return courses, assignments, notes
+
+
+def _resolve_course(
+    session: Any,
+    raw: dict[str, Any],
+    *,
+    old_course_ids: dict[str, Course],
+    courses_by_name: dict[str, Course],
+    courses_by_code: dict[str, Course],
+    timezone: str,
+    row: str,
+    errors: list[dict[str, str]],
+    created: list[Course],
+) -> Course | None:
+    reference = raw.get("course_id")
+    course: Course | None = None
+    if reference:
+        course = old_course_ids.get(str(reference))
+        if course is None:
+            existing = session.get(Course, str(reference))
+            if existing is not None and existing.deleted_at is None:
+                course = existing
+    if course is None:
+        name = raw.get("course_name") or raw.get("course")
+        if isinstance(name, str) and name.strip():
+            course = courses_by_name.get(name.strip().casefold())
+    if course is None:
+        code = raw.get("course_code") or raw.get("code")
+        if isinstance(code, str) and code.strip():
+            course = courses_by_code.get(code.strip().casefold())
+    if course is None:
+        name = raw.get("course_name") or raw.get("course")
+        if isinstance(name, str) and name.strip():
+            name = name.strip()
+            code_value = raw.get("course_code") or raw.get("code")
+            code = (
+                str(code_value).strip()[:24]
+                if isinstance(code_value, str) and code_value.strip()
+                else None
+            )
+            course = Course(
+                id=new_id(),
+                name=name[:120],
+                code=code,
+                term=None,
+                color="#6B7280",
+                position=0,
+            )
+            session.add(course)
+            courses_by_name[name.casefold()] = course
+            if code:
+                courses_by_code[code.casefold()] = course
+            created.append(course)
+    if course is None:
+        errors.append(
+            {
+                "row": row,
+                "message": "Course is required (course_id, course_name, or course_code)",
+            }
+        )
+    return course
+
+
+def _import_payload(
+    context: AppContext, payload: dict[str, Any], *, dry_run: bool
+) -> ImportResult:
+    payload = _unwrap_import(payload)
+    courses_raw, assignments_raw, notes_raw = _flatten_payload(payload)
+    errors: list[dict[str, str]] = []
+    result = ImportResult(dry_run=dry_run)
+    timezone = timezone_or_utc(
+        str(payload.get("timezone") or context.config.timezone)
+    )
+
+    with context.db.session() as session:
+        existing_courses = list(
+            session.scalars(
+                select(Course).where(Course.deleted_at.is_(None))
+            ).all()
+        )
+        courses_by_name = {course.name.casefold(): course for course in existing_courses}
+        courses_by_code = {
+            course.code.casefold(): course
+            for course in existing_courses
+            if course.code
+        }
+        old_course_ids: dict[str, Course] = {}
+        created_courses: list[Course] = []
+        payload_names: set[str] = set()
+        max_course_position = max(
+            (course.position for course in existing_courses), default=0
+        )
+
+        for index, raw in enumerate(courses_raw):
+            row = f"courses[{index}]"
+            if not isinstance(raw, dict):
+                errors.append({"row": row, "message": "Course must be an object"})
+                continue
+            name = _clean_text(
+                raw.get("name"),
+                "name",
+                120,
+                row=row,
+                errors=errors,
+                required=True,
+            )
+            if not name:
+                continue
+            key = name.casefold()
+            if key in payload_names:
+                errors.append(
+                    {"row": row, "message": f"Duplicate course name: {name}"}
+                )
+                continue
+            payload_names.add(key)
+            course = courses_by_name.get(key)
+            if course is None:
+                code = _clean_text(
+                    raw.get("code"), "code", 24, row=row, errors=errors
+                )
+                term = _clean_text(
+                    raw.get("term"), "term", 32, row=row, errors=errors
+                )
+                description = _clean_text(
+                    raw.get("description"),
+                    "description",
+                    2_000,
+                    row=row,
+                    errors=errors,
+                )
+                color = _clean_text(
+                    raw.get("color"), "color", 7, row=row, errors=errors
+                )
+                if color and not (
+                    len(color) == 7
+                    and color.startswith("#")
+                    and all(
+                        character in "0123456789abcdefABCDEF"
+                        for character in color[1:]
+                    )
+                ):
+                    errors.append(
+                        {"row": row, "message": "color must look like #2563EB"}
+                    )
+                    color = None
+                position = _parse_position(raw.get("position"), row, errors)
+                max_course_position += 1
+                course = Course(
+                    id=new_id(),
+                    name=name,
+                    code=code,
+                    term=term,
+                    color=(color or "#6B7280").upper(),
+                    description=description,
+                    position=(
+                        position
+                        if position is not None
+                        else max_course_position
+                    ),
+                )
+                session.add(course)
+                created_courses.append(course)
+                result.courses_created += 1
+            else:
+                result.courses_reused += 1
+            if isinstance(raw.get("id"), str):
+                old_course_ids[raw["id"]] = course
+            courses_by_name[key] = course
+            if course.code:
+                courses_by_code[course.code.casefold()] = course
+
+        existing_assignments = {
+            (assignment.course_id, assignment.title.casefold())
+            for assignment in session.scalars(
+                select(Assignment).where(Assignment.deleted_at.is_(None))
+            ).all()
+        }
+        old_assignment_ids: dict[str, Assignment] = {}
+        assignment_titles: set[tuple[str, str]] = set()
+
+        for index, raw in enumerate(assignments_raw):
+            row = str(raw.get("_row", f"assignments[{index}]"))
+            if not isinstance(raw, dict):
+                errors.append({"row": row, "message": "Assignment must be an object"})
+                continue
+            title = _clean_text(
+                raw.get("title"),
+                "title",
+                160,
+                row=row,
+                errors=errors,
+                required=True,
+            )
+            course = _resolve_course(
+                session,
+                raw,
+                old_course_ids=old_course_ids,
+                courses_by_name=courses_by_name,
+                courses_by_code=courses_by_code,
+                timezone=timezone,
+                row=row,
+                errors=errors,
+                created=created_courses,
+            )
+            if not title or course is None:
+                continue
+            due_at = _parse_due_at(raw.get("due_at"), timezone, row, errors)
+            if due_at is None:
+                continue
+            status = raw.get("status", "todo")
+            if status not in {"todo", "doing", "done"}:
+                errors.append(
+                    {
+                        "row": row,
+                        "message": "status must be todo, doing, or done",
+                    }
+                )
+                continue
+            priority = raw.get("priority", "med")
+            if priority not in {"low", "med", "high"}:
+                errors.append(
+                    {
+                        "row": row,
+                        "message": "priority must be low, med, or high",
+                    }
+                )
+                continue
+            title_key = (course.id, title.casefold())
+            if title_key in existing_assignments or title_key in assignment_titles:
+                errors.append(
+                    {
+                        "row": row,
+                        "message": (
+                            f'Assignment "{title}" already exists in '
+                            f'"{course.name}"'
+                        ),
+                    }
+                )
+                continue
+            assignment_titles.add(title_key)
+            description = _clean_text(
+                raw.get("description"),
+                "description",
+                20_000,
+                row=row,
+                errors=errors,
+            )
+            position = _parse_position(raw.get("position"), row, errors)
+            assignment = Assignment(
+                id=new_id(),
+                course_id=course.id,
+                title=title,
+                description=description,
+                due_at=due_at,
+                timezone=timezone,
+                status=status,
+                priority=priority,
+                position=(
+                    position
+                    if position is not None
+                    else len(assignment_titles)
+                ),
+            )
+            session.add(assignment)
+            result.assignments_created += 1
+            if isinstance(raw.get("id"), str):
+                old_assignment_ids[raw["id"]] = assignment
+
+            checklist = raw.get("checklist", [])
+            if checklist is None:
+                checklist = []
+            if not isinstance(checklist, list):
+                errors.append({"row": row, "message": "checklist must be a list"})
+                continue
+            for item_index, item in enumerate(checklist):
+                if isinstance(item, str):
+                    text = item.strip()
+                    done = False
+                    item_position = item_index
+                elif isinstance(item, dict):
+                    text = _clean_text(
+                        item.get("text"),
+                        "checklist text",
+                        280,
+                        row=row,
+                        errors=errors,
+                        required=True,
+                    )
+                    done = _parse_bool(item.get("done", False))
+                    parsed_position = _parse_position(
+                        item.get("position"), row, errors
+                    )
+                    item_position = (
+                        parsed_position
+                        if parsed_position is not None
+                        else item_index
+                    )
+                else:
+                    errors.append(
+                        {"row": row, "message": "checklist items must be text"}
+                    )
+                    continue
+                if not text:
+                    continue
+                session.add(
+                    ChecklistItem(
+                        assignment_id=assignment.id,
+                        text=text[:280],
+                        done=done,
+                        position=item_position,
+                    )
+                )
+                result.checklist_created += 1
+
+        result.courses_created = len(created_courses)
+        for index, raw in enumerate(notes_raw):
+            row = str(raw.get("_row", f"notes[{index}]"))
+            if not isinstance(raw, dict):
+                errors.append({"row": row, "message": "Note must be an object"})
+                continue
+            title = _clean_text(
+                raw.get("title"), "title", 200, row=row, errors=errors
+            ) or "Untitled"
+            body = raw.get("body", "")
+            if not isinstance(body, str):
+                errors.append({"row": row, "message": "body must be text"})
+                continue
+            body_bytes = len(body.encode("utf-8"))
+            if body_bytes > MAX_NOTE_BYTES:
+                errors.append({"row": row, "message": "note body must be at most 1 MB"})
+                continue
+            summary = raw.get("summary")
+            if summary is not None and not isinstance(summary, str):
+                errors.append({"row": row, "message": "summary must be text"})
+                continue
+
+            course = None
+            course_ref = raw.get("course_id")
+            if course_ref:
+                course = old_course_ids.get(str(course_ref))
+                if course is None:
+                    existing = session.get(Course, str(course_ref))
+                    if existing is not None and existing.deleted_at is None:
+                        course = existing
+            if course is None:
+                course_name = raw.get("course_name") or raw.get("course")
+                if isinstance(course_name, str) and course_name.strip():
+                    course = courses_by_name.get(course_name.strip().casefold())
+            assignment = None
+            assignment_ref = raw.get("assignment_id")
+            if assignment_ref:
+                assignment = old_assignment_ids.get(str(assignment_ref))
+                if assignment is None:
+                    existing_assignment = session.get(Assignment, str(assignment_ref))
+                    if (
+                        existing_assignment is not None
+                        and existing_assignment.deleted_at is None
+                    ):
+                        assignment = existing_assignment
+                if assignment is None:
+                    result.warnings.append(
+                        f"{row}: assignment reference was not found; note kept without it"
+                    )
+            if assignment is not None:
+                if course is not None and course.id != assignment.course_id:
+                    errors.append(
+                        {
+                            "row": row,
+                            "message": "note course does not match assignment course",
+                        }
+                    )
+                    continue
+                course = session.get(Course, assignment.course_id)
+                if course is None:
+                    course = next(
+                        (
+                            item
+                            for item in old_course_ids.values()
+                            if item.id == assignment.course_id
+                        ),
+                        None,
+                    )
+            note = Note(
+                id=new_id(),
+                course_id=course.id if course else None,
+                assignment_id=assignment.id if assignment else None,
+                title=title,
+                body=body,
+                body_bytes=body_bytes,
+                version=1,
+                summary=summary,
+                last_saved_at=utcnow(),
+            )
+            session.add(note)
+            result.notes_created += 1
+
+        if errors:
+            raise DataImportError(errors[:100])
+        if dry_run:
+            return result
+        try:
+            session.commit()
+        except IntegrityError as exc:
+            session.rollback()
+            raise DataImportError(
+                [
+                    {
+                        "row": "database",
+                        "message": "The import conflicts with existing data",
+                    }
+                ]
+            ) from exc
+    return result
+
+
+def import_json(
+    context: AppContext, content: bytes, *, dry_run: bool
+) -> ImportResult:
+    if len(content) > MAX_IMPORT_BYTES:
+        raise DataImportError(
+            [{"row": "file", "message": "JSON imports must be 20 MB or smaller"}]
+        )
+    try:
+        payload = json.loads(content.decode("utf-8-sig"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise DataImportError(
+            [{"row": "file", "message": f"Invalid JSON: {exc}"}]
+        ) from exc
+    return _import_payload(context, payload, dry_run=dry_run)
+
+
+def import_assignments_csv(
+    context: AppContext, content: bytes, *, dry_run: bool
+) -> ImportResult:
+    if len(content) > MAX_IMPORT_BYTES:
+        raise DataImportError(
+            [{"row": "file", "message": "CSV imports must be 20 MB or smaller"}]
+        )
+    try:
+        text = content.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise DataImportError(
+            [{"row": "file", "message": "CSV must be UTF-8 text"}]
+        ) from exc
+    reader = csv.DictReader(io.StringIO(text))
+    if not reader.fieldnames:
+        raise DataImportError([{"row": "file", "message": "CSV has no header row"}])
+    fields = {field.strip() for field in reader.fieldnames}
+    if "title" not in fields or not ({"due_at", "dueAt"} & fields):
+        raise DataImportError(
+            [
+                {
+                    "row": "file",
+                    "message": 'CSV needs at least "title" and "due_at" (or "dueAt") columns',
+                }
+            ]
+        )
+    if not ({"course", "course_name", "courseName", "course_id"} & fields):
+        raise DataImportError(
+            [
+                {
+                    "row": "file",
+                    "message": (
+                        'CSV needs a "course", "course_name", "courseName", '
+                        'or "course_id" column'
+                    ),
+                }
+            ]
+        )
+
+    payload_courses: dict[str, dict[str, Any]] = {}
+    payload_assignments: list[dict[str, Any]] = []
+    errors: list[dict[str, str]] = []
+    for line_number, raw in enumerate(reader, start=2):
+        if not any(value.strip() for value in raw.values() if isinstance(value, str)):
+            continue
+        row = f"row {line_number}"
+        course_name = (
+            raw.get("course")
+            or raw.get("course_name")
+            or raw.get("courseName")
+            or ""
+        ).strip()
+        course_code = (
+            raw.get("course_code") or raw.get("courseCode") or raw.get("code") or ""
+        ).strip()
+        course_term = (
+            raw.get("course_term") or raw.get("courseTerm") or raw.get("term") or ""
+        ).strip()
+        if course_name:
+            key = course_name.casefold()
+            payload_courses.setdefault(
+                key,
+                {
+                    "name": course_name,
+                    "code": course_code or None,
+                    "term": course_term or None,
+                },
+            )
+        checklist = [
+            item.strip()
+            for item in (raw.get("checklist") or "").replace("|", ";").split(";")
+            if item.strip()
+        ]
+        payload_assignments.append(
+            {
+                "_row": row,
+                "course_id": (raw.get("course_id") or "").strip() or None,
+                "course_name": course_name or None,
+                "course_code": course_code or None,
+                "title": raw.get("title"),
+                "description": raw.get("description"),
+                "due_at": raw.get("due_at") or raw.get("dueAt"),
+                "status": (raw.get("status") or "todo").strip(),
+                "priority": (raw.get("priority") or "med").strip(),
+                "checklist": checklist,
+            }
+        )
+    if errors:
+        raise DataImportError(errors)
+    return _import_payload(
+        context,
+        {
+            "format": "assignments-csv",
+            "version": DATA_VERSION,
+            "courses": list(payload_courses.values()),
+            "assignments": payload_assignments,
+            "notes": [],
+        },
+        dry_run=dry_run,
+    )
+
+
+def import_file(
+    context: AppContext,
+    content: bytes,
+    filename: str,
+    *,
+    dry_run: bool,
+) -> ImportResult:
+    extension = Path(filename or "").suffix.lower()
+    if extension == ".json":
+        return import_json(context, content, dry_run=dry_run)
+    if extension == ".csv":
+        return import_assignments_csv(context, content, dry_run=dry_run)
+    raise DataImportError(
+        [
+            {
+                "row": "file",
+                "message": "Import a .json export or an assignments .csv file",
+            }
+        ]
+    )
+
+
+def reset_data(context: AppContext, confirmation: str) -> None:
+    if confirmation.strip() != RESET_PHRASE:
+        raise DataError(f'Type "{RESET_PHRASE}" exactly to reset the workspace.')
+    context.db.close()
+    for path in (
+        context.paths.database,
+        Path(str(context.paths.database) + "-wal"),
+        Path(str(context.paths.database) + "-shm"),
+    ):
+        path.unlink(missing_ok=True)
+    for directory in (
+        context.paths.artifacts,
+        context.paths.attachments,
+        context.paths.backups,
+    ):
+        shutil.rmtree(directory, ignore_errors=True)
+    context.paths.config.unlink(missing_ok=True)
+    context.paths.ensure()
+    try:
+        from kivora.core import secrets
+
+        secrets.delete_api_key()
+    except Exception:  # noqa: BLE001
+        pass
+    context.config_store.save(AppConfig())
+    context.config_store.load()
+    context.db = Database(context.paths.database)
+    context.db.migrate()
+    context.ensure_profile()

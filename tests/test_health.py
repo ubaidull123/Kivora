@@ -18,3 +18,15 @@ def test_api_root(client: TestClient) -> None:
     response = client.get("/api")
     assert response.status_code == 200
     assert response.json() == {"name": "Kivora", "version": "0.1.0"}
+
+
+def test_security_headers_are_present(client: TestClient) -> None:
+    response = client.get("/api/health")
+    assert response.status_code == 200
+    csp = response.headers["content-security-policy"]
+    assert "default-src 'self'" in csp
+    assert "frame-ancestors 'self'" in csp
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["x-frame-options"] == "SAMEORIGIN"
+    assert response.headers["referrer-policy"] == "no-referrer"
+    assert "camera=()" in response.headers["permissions-policy"]

@@ -63,7 +63,8 @@ The Creator output is format-specific and is normalized before rendering:
 
 ## Quotas and audit runs
 
-Quotas are local to the single workspace and are currently hardcoded:
+Quotas are local to the single workspace. Phase 5 makes them editable in
+Settings; these were the Phase 4 defaults:
 
 | Agent | Per minute | Per day | Shared daily token cap |
 | --- | --- | --- | --- |
@@ -154,7 +155,7 @@ does not need a provider key or network access.
 
 > Tracked in [`BACKLOG.md`](BACKLOG.md).
 
-- Quotas are hardcoded, not editable in Settings (B-046).
+- Quotas were hardcoded in Phase 4; Phase 5 added editable limits (B-046).
 - There is no AgentRun/activity viewer yet; B-018 covers the Phase 5 audit UI.
 - Summaries are single-use and overwritten on the next run; there is no summary
   history or stale marker when the note changes later (B-047).

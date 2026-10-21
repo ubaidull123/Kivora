@@ -12,6 +12,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { AssignmentForm } from "../components/AssignmentForm";
 import { AssignmentList } from "../components/AssignmentRow";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import { CourseForm } from "../components/CourseForm";
 import { EmptyState } from "../components/EmptyState";
 import { NoteList } from "../components/NoteRow";
@@ -41,6 +42,7 @@ export default function CourseDetail() {
   const [tab, setTab] = useState<Tab>("assignments");
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
   const course = useQuery({
     queryKey: ["course", id],
@@ -77,6 +79,7 @@ export default function CourseDetail() {
   const remove = useMutation({
     mutationFn: () => api.deleteCourse(id ?? ""),
     onSuccess: () => {
+      setDeleteOpen(false);
       void queryClient.invalidateQueries({ queryKey: ["courses"] });
       void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
       toast.success("Course deleted");
@@ -187,15 +190,7 @@ export default function CourseDetail() {
           </Button>
           <Button
             variant="ghost"
-            onClick={() => {
-              if (
-                window.confirm(
-                  `Delete "${data.name}"? Its assignments and notes will be hidden.`,
-                )
-              ) {
-                remove.mutate();
-              }
-            }}
+            onClick={() => setDeleteOpen(true)}
             disabled={remove.isPending}
           >
             <Trash2 className="h-4 w-4" />
@@ -245,6 +240,16 @@ export default function CourseDetail() {
           </CardContent>
         </Card>
       ) : null}
+
+      <ConfirmDialog
+        open={deleteOpen}
+        title={`Delete “${data.name}”?`}
+        description="Its assignments and notes will be hidden. Type the course name to confirm."
+        confirmText={data.name}
+        busy={remove.isPending}
+        onCancel={() => setDeleteOpen(false)}
+        onConfirm={() => remove.mutate()}
+      />
 
       <div className="flex gap-1 border-b border-border">
         <button

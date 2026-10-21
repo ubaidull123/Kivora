@@ -67,6 +67,7 @@ if WEB_DIST.is_dir():
     datas.append((str(WEB_DIST), "web"))
 datas.append((str(ROOT / "alembic"), "alembic"))
 datas.append((str(ROOT / "alembic.ini"), "."))
+datas.append((str(SRC / "kivora" / "assets"), "kivora/assets"))
 
 a = Analysis(  # noqa: F821
     [str(SRC / "kivora" / "__main__.py")],

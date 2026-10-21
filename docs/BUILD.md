@@ -70,11 +70,17 @@ same code.
 ```bash
 uv run pytest -q
 KIVORA_E2E_URL=http://127.0.0.1:4317 uv run pytest tests/e2e -q
-uv run ruff check src tests scripts
+uv run ruff check src tests scripts hatch_build.py
 uv run pyright
+uv run python scripts/secret_scan.py
 pnpm --dir web lint
 pnpm --dir web typecheck
+pnpm --dir web build
+uv run python scripts/check_bundle_size.py
 ```
+
+The browser suite includes an axe-core WCAG A/AA scan of the primary screens.
+It needs `axe-core` from `web/node_modules`; `pnpm bootstrap` installs it.
 
 ## Test AI locally without a provider key
 
@@ -162,5 +168,6 @@ code-signing certificate later.
 
 **PDF has missing glyphs**
 
-Phase 0 uses Helvetica. Non-Latin content needs a bundled Unicode font; this is
-deferred to Phase 5 (B-021).
+Kivora bundles Noto Sans regular/bold/italic. It covers Latin, Greek, and
+Cyrillic. CJK, Arabic, and other large scripts still need additional fonts
+(B-054). If the assets are missing, the renderer falls back to Helvetica.

@@ -91,6 +91,15 @@ def get_artifact(
     return _artifact_out(artifact)
 
 
+@router.delete("/artifacts/{artifact_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_artifact(
+    artifact_id: str,
+    service: ArtifactService = Depends(get_artifact_service),
+) -> None:
+    if not service.delete(artifact_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Artifact not found")
+
+
 @router.get("/artifacts/{artifact_id}/download")
 def download_artifact(
     artifact_id: str,

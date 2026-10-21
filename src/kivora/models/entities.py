@@ -11,6 +11,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -43,7 +44,15 @@ class Course(Base, TimestampMixin):
     )
     notes: Mapped[list[Note]] = relationship(back_populates="course")
 
-    __table_args__ = (Index("ix_courses_deleted_at", "deleted_at"),)
+    __table_args__ = (
+        Index("ix_courses_deleted_at", "deleted_at"),
+        Index(
+            "ux_courses_active_name",
+            func.lower(name),
+            unique=True,
+            sqlite_where=deleted_at.is_(None),
+        ),
+    )
 
 
 class Assignment(Base, TimestampMixin):
@@ -76,6 +85,13 @@ class Assignment(Base, TimestampMixin):
         Index("ix_assignments_due_at", "due_at"),
         Index("ix_assignments_status", "status"),
         Index("ix_assignments_deleted_at", "deleted_at"),
+        Index(
+            "ux_assignments_active_course_title",
+            course_id,
+            func.lower(title),
+            unique=True,
+            sqlite_where=deleted_at.is_(None),
+        ),
     )
 
 

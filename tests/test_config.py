@@ -41,6 +41,36 @@ def test_config_round_trip(client: TestClient) -> None:
     assert body["ai"]["enabled"] is True
     assert body["ai"]["temperature"] == 0.1
     assert body["ai"]["max_tokens"] == 1024
+    assert body["ai"]["summary_per_minute"] == 5
+    assert body["ai"]["daily_token_cap"] == 100_000
+
+
+def test_ai_quota_settings_round_trip(client: TestClient) -> None:
+    response = client.put(
+        "/api/config",
+        json={
+            "ai": {
+                "enabled": True,
+                "provider": "ollama",
+                "base_url": "http://127.0.0.1:11434/v1",
+                "model": "llama3.2",
+                "temperature": 0.2,
+                "max_tokens": 2048,
+                "summary_per_minute": 8,
+                "breakdown_per_minute": 4,
+                "create_per_minute": 1,
+                "create_per_day": 12,
+                "daily_token_cap": 50_000,
+            }
+        },
+    )
+    assert response.status_code == 200, response.text
+    ai = response.json()["ai"]
+    assert ai["summary_per_minute"] == 8
+    assert ai["breakdown_per_minute"] == 4
+    assert ai["create_per_minute"] == 1
+    assert ai["create_per_day"] == 12
+    assert ai["daily_token_cap"] == 50_000
 
 
 def test_api_key_is_never_returned(

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+from pathlib import Path
 from xml.sax.saxutils import escape
 
 from pypdf import PdfReader
@@ -8,6 +9,8 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import (
     Paragraph,
     Preformatted,
@@ -18,6 +21,35 @@ from reportlab.platypus import (
 )
 
 from kivora.artifacts.types import Plan, ValidationResult
+
+ASSET_DIR = Path(__file__).resolve().parents[2] / "assets"
+
+
+def _register_fonts() -> tuple[str, str, str]:
+    """Register the bundled Noto Sans family, falling back to Helvetica."""
+    family = "KivoraSans"
+    if family in pdfmetrics.getRegisteredFontNames():
+        return family, f"{family}-Bold", f"{family}-Italic"
+    try:
+        pdfmetrics.registerFont(
+            TTFont(family, str(ASSET_DIR / "NotoSans-Regular.ttf"))
+        )
+        pdfmetrics.registerFont(
+            TTFont(f"{family}-Bold", str(ASSET_DIR / "NotoSans-Bold.ttf"))
+        )
+        pdfmetrics.registerFont(
+            TTFont(f"{family}-Italic", str(ASSET_DIR / "NotoSans-Italic.ttf"))
+        )
+        pdfmetrics.registerFontFamily(
+            family,
+            normal=family,
+            bold=f"{family}-Bold",
+            italic=f"{family}-Italic",
+            boldItalic=f"{family}-Bold",
+        )
+        return family, f"{family}-Bold", f"{family}-Italic"
+    except Exception:  # noqa: BLE001 - fall back if the asset is missing
+        return "Helvetica", "Helvetica-Bold", "Helvetica-Oblique"
 
 
 class PdfAdapter:
@@ -40,11 +72,12 @@ class PdfAdapter:
             subject="Generated locally by Kivora",
         )
 
+        body_font, bold_font, italic_font = _register_fonts()
         styles = getSampleStyleSheet()
         title_style = ParagraphStyle(
             "KivoraTitle",
             parent=styles["Title"],
-            fontName="Helvetica-Bold",
+            fontName=bold_font,
             fontSize=22,
             leading=26,
             spaceAfter=14,
@@ -53,7 +86,7 @@ class PdfAdapter:
         heading_style = ParagraphStyle(
             "KivoraHeading",
             parent=styles["Heading2"],
-            fontName="Helvetica-Bold",
+            fontName=bold_font,
             fontSize=15,
             leading=19,
             spaceBefore=14,
@@ -63,7 +96,7 @@ class PdfAdapter:
         body_style = ParagraphStyle(
             "KivoraBody",
             parent=styles["BodyText"],
-            fontName="Helvetica",
+            fontName=body_font,
             fontSize=10.5,
             leading=15,
             spaceAfter=8,
@@ -92,7 +125,7 @@ class PdfAdapter:
         callout_style = ParagraphStyle(
             "KivoraCallout",
             parent=body_style,
-            fontName="Helvetica-Oblique",
+            fontName=italic_font,
             textColor=colors.HexColor("#334155"),
             backColor=colors.HexColor("#EEF2FF"),
             borderPadding=8,
@@ -109,7 +142,7 @@ class PdfAdapter:
         header_cell_style = ParagraphStyle(
             "KivoraHeaderCell",
             parent=cell_style,
-            fontName="Helvetica-Bold",
+            fontName=bold_font,
         )
 
         story: list = [Paragraph(escape(plan.title or "Untitled"), title_style)]

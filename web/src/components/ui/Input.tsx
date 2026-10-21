@@ -1,5 +1,5 @@
 import type {
-  InputHTMLAttributes,
+  ComponentPropsWithRef,
   LabelHTMLAttributes,
   ReactNode,
   SelectHTMLAttributes,
@@ -10,7 +10,7 @@ import { cn } from "../../lib/utils";
 export function Input({
   className,
   ...props
-}: InputHTMLAttributes<HTMLInputElement>) {
+}: ComponentPropsWithRef<"input">) {
   return (
     <input
       className={cn(

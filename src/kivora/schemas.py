@@ -32,6 +32,11 @@ class AIConfigOut(BaseModel):
     model: str
     temperature: float
     max_tokens: int
+    summary_per_minute: int
+    breakdown_per_minute: int
+    create_per_minute: int
+    create_per_day: int
+    daily_token_cap: int
     has_api_key: bool
     key_hint: str | None = None
 
@@ -53,6 +58,11 @@ class AIConfigUpdate(BaseModel):
     model: str = ""
     temperature: float = 0.2
     max_tokens: int = 2048
+    summary_per_minute: int = 5
+    breakdown_per_minute: int = 3
+    create_per_minute: int = 2
+    create_per_day: int = 20
+    daily_token_cap: int = 100_000
 
 
 class ConfigUpdate(BaseModel):
@@ -381,3 +391,77 @@ class AgentCreateResponse(BaseModel):
     artifact: ArtifactOut
     ai_used: bool
     notice: str | None = None
+
+
+class DataCounts(BaseModel):
+    courses: int = 0
+    assignments: int = 0
+    notes: int = 0
+    artifacts: int = 0
+    attachments: int = 0
+    agent_runs: int = 0
+
+
+class BackupOut(BaseModel):
+    name: str
+    size_bytes: int
+    created_at: datetime
+    download_url: str
+
+
+class DataSummaryOut(BaseModel):
+    counts: DataCounts
+    backups: list[BackupOut]
+    reset_phrase: str
+
+
+class ImportResultOut(BaseModel):
+    dry_run: bool
+    courses_created: int
+    courses_reused: int
+    assignments_created: int
+    notes_created: int
+    checklist_created: int
+    warnings: list[str]
+
+
+class RestoreResultOut(BaseModel):
+    restored: bool
+    counts: dict
+    safety_backup: str | None
+    message: str
+
+
+class ResetRequest(BaseModel):
+    confirmation: str = Field(min_length=1, max_length=100)
+
+
+class AuditRunOut(BaseModel):
+    id: str
+    agent_type: str
+    status: str
+    input_ref_type: str | None
+    input_ref_id: str | None
+    input_title: str | None
+    provider: str | None
+    model: str | None
+    input_tokens: int
+    output_tokens: int
+    duration_ms: int
+    error_code: str | None
+    started_at: datetime
+    finished_at: datetime | None
+
+
+class AuditArtifactOut(BaseModel):
+    id: str
+    title: str
+    format: str
+    status: str
+    size_bytes: int
+    created_at: datetime
+
+
+class AuditOut(BaseModel):
+    runs: list[AuditRunOut]
+    artifacts: list[AuditArtifactOut]

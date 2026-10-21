@@ -55,6 +55,28 @@ def test_generates_and_downloads_every_phase_zero_format(
             assert (reader.pages[0].extract_text() or "").strip()
 
 
+def test_pdf_uses_the_bundled_unicode_font(client: TestClient) -> None:
+    response = client.post(
+        "/api/artifacts",
+        json={
+            "title": "Unicode notes",
+            "format": "pdf",
+            "blocks": [
+                {
+                    "type": "paragraph",
+                    "text": "Привет, Καλημέρα, Grüße, café.",
+                }
+            ],
+        },
+    )
+    assert response.status_code == 201, response.text
+    assert response.json()["validation"]["ok"] is True
+    download = client.get(response.json()["download_url"])
+    text = PdfReader(io.BytesIO(download.content)).pages[0].extract_text() or ""
+    assert "Привет" in text
+    assert "Καλημέρα" in text
+
+
 def test_generates_and_downloads_every_phase_three_format(
     client: TestClient,
 ) -> None:

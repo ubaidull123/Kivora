@@ -146,7 +146,8 @@ Mermaid remains browser-rendered and is not sent to the AI planner.
 
 ### Quotas
 
-Hardcoded per local workspace:
+Editable in Settings → AI provider → Agent limits. These are the defaults for a
+new workspace:
 
 | Agent | Per minute | Per day | Shared daily token cap |
 | --- | --- | --- | --- |
@@ -156,8 +157,8 @@ Hardcoded per local workspace:
 
 Every attempt, including a rate-limited one, creates an `AgentRun`. The response
 is `429` with `Retry-After` and a stable code (`rate_limited`,
-`daily_cap_reached`, or `daily_token_cap_reached`). Editing these limits in the
-UI is B-046.
+`daily_cap_reached`, or `daily_token_cap_reached`). The token cap is shared by
+all agents.
 
 ### Audit record
 

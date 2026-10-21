@@ -13,6 +13,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { AssignmentForm } from "../components/AssignmentForm";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import { EmptyState } from "../components/EmptyState";
 import { NoteList } from "../components/NoteRow";
 import { PriorityBadge, StatusBadge } from "../components/StatusBadge";
@@ -47,6 +48,7 @@ export default function AssignmentDetail() {
   const navigate = useNavigate();
   const [editing, setEditing] = useState(false);
   const [newItem, setNewItem] = useState("");
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
   const assignment = useQuery({
     queryKey: ["assignment", id],
@@ -86,6 +88,7 @@ export default function AssignmentDetail() {
   const remove = useMutation({
     mutationFn: () => api.deleteAssignment(id ?? ""),
     onSuccess: () => {
+      setDeleteOpen(false);
       invalidate();
       toast.success("Assignment deleted");
       navigate("/assignments");
@@ -255,11 +258,7 @@ export default function AssignmentDetail() {
           </Button>
           <Button
             variant="ghost"
-            onClick={() => {
-              if (window.confirm(`Delete "${data.title}"?`)) {
-                remove.mutate();
-              }
-            }}
+            onClick={() => setDeleteOpen(true)}
             disabled={remove.isPending}
           >
             <Trash2 className="h-4 w-4" />
@@ -267,6 +266,16 @@ export default function AssignmentDetail() {
           </Button>
         </div>
       </section>
+
+      <ConfirmDialog
+        open={deleteOpen}
+        title={`Delete “${data.title}”?`}
+        description="The assignment will be hidden with its checklist and linked notes. Type the assignment title to confirm."
+        confirmText={data.title}
+        busy={remove.isPending}
+        onCancel={() => setDeleteOpen(false)}
+        onConfirm={() => remove.mutate()}
+      />
 
       <div className="flex flex-wrap gap-1">
         {STATUS_OPTIONS.map((option) => (

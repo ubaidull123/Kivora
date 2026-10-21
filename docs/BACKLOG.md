@@ -13,6 +13,7 @@ with an ID. When an item is resolved, mark it **Done** and add the commit hash.
 | 2 | Notes, autosave, FTS5 search, attachments | [`PHASE-2.md`](PHASE-2.md) §Limits and deferrals |
 | 3 | PPTX, XLSX, `.ipynb`, code, ZIP, Mermaid/SVG | [`PHASE-3.md`](PHASE-3.md) §Limits |
 | 4 | LangChain Summarizer, Breakdown, Creator, quotas, audit runs (commit `4032990`) | [`PHASE-4.md`](PHASE-4.md) §Limits |
+| 5 | Export/import, backup/restore, reset, hardening, a11y, audit viewer | [`PHASE-5.md`](PHASE-5.md) §Limits |
 
 ## Phase-based work rule
 
@@ -28,8 +29,8 @@ implemented as an ad-hoc change with no phase and no backlog entry.
 | 2 | Done | B-028–B-035 source | Notes, autosave, search, attachments |
 | 3 | Done | B-021–B-027 source | Office, notebook, code, ZIP, SVG, Mermaid |
 | 4 | Done | B-001–B-010 | LangChain agents, quotas, audit runs, redaction |
-| 5 | Next | B-011–B-020, B-036–B-039, B-046, B-051 | Export/import, backup/restore, hardening, a11y, academic polish |
-| 6 | Planned | B-040–B-045 | Windows QA, signing, installer, release runbook |
+| 5 | Done | B-011–B-021, B-027, B-035–B-036, B-046, B-051 | Export/import, backup/restore, hardening, a11y, academic polish |
+| 6 | Next | B-040–B-045 | Windows QA, signing, installer, release runbook |
 
 ### Debugging on a completed phase
 
@@ -93,39 +94,49 @@ A phase is complete only when:
 
 | ID | Area | Item | Why deferred | Target | Priority | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| B-046 | AI | Editable quota settings (per-minute, daily request, daily token cap) | Phase 4 uses safe hardcoded defaults | Phase 5 | P1 | Open |
+| B-046 | AI | Editable quota settings (per-minute, daily request, daily token cap) | Phase 4 uses safe hardcoded defaults | Phase 5 | P1 | Done |
 | B-047 | AI | Summary history and a stale-summary marker after note edits | The current summary is a single saved field | Later | P2 | Open |
 | B-048 | AI | Background queue for long Creator/provider calls | Inline calls are acceptable for local files | Later | P2 | Open |
 | B-049 | AI | AI-generated Mermaid source rendered locally | The browser renderer remains the safest path | Later | P2 | Open |
 | B-050 | AI | De-duplicate checklist steps when Breakdown is run repeatedly | Appending is predictable for v1 | Later | P2 | Open |
-| B-051 | AI | Adversarial prompt-injection evaluation suite | Current tests cover note, assignment, and Creator sources | Phase 5 | P1 | Open |
+| B-051 | AI | Adversarial prompt-injection evaluation suite | Current tests cover note, assignment, and Creator sources | Phase 5 | P1 | Done |
 
-### Phase 5 — Data rights and hardening (planned)
+### Phase 5 — Data rights and hardening (complete)
 
 | ID | Area | Item | Why deferred | Target | Priority | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| B-011 | Data | Account/data export as JSON and ZIP | Phase 5 | Phase 5 | P0 | Open |
-| B-012 | Data | Import Cogstone-style JSON and assignments CSV | Phase 5 | Phase 5 | P0 | Open |
-| B-013 | Data | Backup and restore UI (SQLite + artifacts + attachments) | Phase 5 | Phase 5 | P0 | Open |
-| B-014 | Data | Reset app data with typed confirmation | Phase 5 | Phase 5 | P0 | Open |
-| B-015 | Security | CSP, headers, and secret scan in CI | Phase 5 | Phase 5 | P0 | Open |
+| B-011 | Data | Account/data export as JSON and ZIP | Phase 5 | Phase 5 | P0 | Done |
+| B-012 | Data | Import Cogstone-style JSON and assignments CSV | Phase 5 | Phase 5 | P0 | Done |
+| B-013 | Data | Backup and restore UI (SQLite + artifacts + attachments) | Phase 5 | Phase 5 | P0 | Done |
+| B-014 | Data | Reset app data with typed confirmation | Phase 5 | Phase 5 | P0 | Done |
+| B-015 | Security | CSP, headers, and secret scan in CI | Phase 5 | Phase 5 | P0 | Done |
 | B-016 | Security | Attachment virus scanning | No good open-source Node/Python option in scope | Later | P2 | Open |
-| B-017 | UX | Typed destructive confirmations (course/note/assignment/artifact) | Phase 5 | Phase 5 | P1 | Open |
-| B-018 | UX | Audit/activity log viewer | Phase 5 | Phase 5 | P2 | Open |
-| B-019 | QA | axe-core accessibility gate on all primary screens | Phase 5 | Phase 5 | P0 | Open |
-| B-020 | QA | Bundle-size CI gate | Phase 5 | Phase 5 | P1 | Open |
+| B-017 | UX | Typed destructive confirmations (course/note/assignment/artifact) | Phase 5 | Phase 5 | P1 | Done |
+| B-018 | UX | Audit/activity log viewer | Phase 5 | Phase 5 | P2 | Done |
+| B-019 | QA | axe-core accessibility gate on all primary screens | Phase 5 | Phase 5 | P0 | Done |
+| B-020 | QA | Bundle-size CI gate | Phase 5 | Phase 5 | P1 | Done |
+
+### Phase 5 follow-ups
+
+| ID | Area | Item | Why deferred | Target | Priority | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| B-052 | Backups | Backup schedule, retention policy, and automatic cleanup | Manual backups are predictable for v1 | Later | P2 | Open |
+| B-053 | Backups | Per-record restore/merge preview instead of whole-workspace replace | Whole-database restore is simpler and safer | Later | P2 | Open |
+| B-054 | PDF | CJK/Arabic font coverage on top of Noto Sans | Font assets are large; Latin/Greek/Cyrillic cover the common case | Later | P1 | Open |
+| B-055 | Import | Restore artifact and attachment binaries from JSON (not just ZIP/backup) | Binaries already travel in ZIP/backup | Later | P2 | Open |
+| B-056 | Audit | Filters and pagination in the Activity viewer | Latest 100 runs are enough for v1 | Later | P2 | Open |
 
 ### Artifact engine follow-ups
 
 | ID | Area | Item | Why deferred | Target | Priority | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| B-021 | PDF | Bundle a Unicode font for non-Latin notes | Helvetica is fine for v1 demos | Phase 5 | P1 | Open |
+| B-021 | PDF | Bundle a Unicode font for non-Latin notes | Helvetica is fine for v1 demos | Phase 5 | P1 | Done |
 | B-022 | TypeScript | Compiler-grade TypeScript validation (not just balanced delimiters) | Would require bundling Node/tsc | Later | P2 | Open |
 | B-023 | Office | Inline preview for DOCX/PPTX/XLSX | Needs LibreOffice/headless conversion | Later | P2 | Open |
 | B-024 | Code/notebooks | Sandboxed execution | Explicitly out of scope for v1 | v1.1 | P2 | Open |
 | B-025 | Mermaid | Create diagrams without a browser renderer (e.g., server-side) | Browser rendering keeps the app small and safe | Later | P3 | Open |
 | B-026 | SVG | Richer static SVG layouts/themes | Current generator is intentionally simple | Later | P3 | Open |
-| B-027 | Artifacts | Artifact deletion UI/API | Not needed for the current flows | Phase 5 | P2 | Open |
+| B-027 | Artifacts | Artifact deletion UI/API | Not needed for the current flows | Phase 5 | P2 | Done |
 
 ### Notes, search, attachments
 
@@ -138,13 +149,13 @@ A phase is complete only when:
 | B-032 | Notes | Note tags/labels | Courses already provide structure | Later | P2 | Open |
 | B-033 | Search | Cursor pagination (current cap: 200 results) | Local workspace rarely exceeds this | Later | P2 | Open |
 | B-034 | Search | Trigram/fuzzy fallback | FTS5 prefix search is sufficient for v1 | Later | P2 | Open |
-| B-035 | Tests | JPEG attachment coverage (the upload path supports it) | PNG/PDF/TXT/MD are covered | Phase 5 | P2 | Open |
+| B-035 | Tests | JPEG attachment coverage (the upload path supports it) | PNG/PDF/TXT/MD are covered | Phase 5 | P2 | Done |
 
 ### Academic workspace follow-ups
 
 | ID | Area | Item | Why deferred | Target | Priority | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| B-036 | Courses | DB-level partial unique indexes (service-level checks exist) | Schema still settling | Phase 5 | P2 | Open |
+| B-036 | Courses | DB-level partial unique indexes (service-level checks exist) | Schema still settling | Phase 5 | P2 | Done |
 | B-037 | Assignments | Drag-and-drop reordering | Positions are stored; UI is not built | Later | P1 | Open |
 | B-038 | Assignments | Recurring assignments | Not in the v1 job list | Later | P2 | Open |
 | B-039 | Calendar | Week view and drag-to-reschedule | Month + list views are enough for v1 | Later | P2 | Open |

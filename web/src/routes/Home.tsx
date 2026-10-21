@@ -312,7 +312,7 @@ export default function Home() {
             <CardDescription>
               {recentNotes.length
                 ? "Your most recently edited notes."
-                : "The note editor arrives in Phase 2."}
+                : "Create your first note to see it here."}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -466,7 +466,7 @@ export default function Home() {
                     )}
                   >
                     <span className="font-semibold">{item.label}</span>
-                    <span className="ml-1 text-ink-3">{item.extension}</span>
+                    <span className="ml-1">{item.extension}</span>
                   </button>
                 ))}
               </div>
@@ -532,16 +532,16 @@ export default function Home() {
           <Card>
             <CardHeader>
               <CardTitle>What works now</CardTitle>
-              <CardDescription>The Phase 4 foundation.</CardDescription>
+              <CardDescription>The Phase 5 foundation.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3 text-sm text-ink-2">
               {[
                 "Courses, assignments, notes, checklists, and a weekly view",
                 "AI summaries, assignment breakdowns, and artifact planning",
-                "Every AI feature falls back to a local deterministic path",
+                "JSON, CSV, and ZIP export with validated imports",
+                "Local backups, restore, and a typed workspace reset",
                 "Real Office, PDF, notebook, code, ZIP, and SVG files",
-                "Mermaid diagrams rendered locally before saving",
-                "Quotas and an audit trail for every agent run",
+                "Mermaid diagrams and an audit trail, all on this device",
               ].map((item) => (
                 <div key={item} className="flex items-start gap-2">
                   <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" />

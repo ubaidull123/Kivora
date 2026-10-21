@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { DataSettings } from "../components/DataSettings";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import {
@@ -94,6 +95,19 @@ function SettingsForm({
   const [model, setModel] = useState(config.ai.model);
   const [temperature, setTemperature] = useState(config.ai.temperature);
   const [maxTokens, setMaxTokens] = useState(config.ai.max_tokens);
+  const [summaryPerMinute, setSummaryPerMinute] = useState(
+    config.ai.summary_per_minute,
+  );
+  const [breakdownPerMinute, setBreakdownPerMinute] = useState(
+    config.ai.breakdown_per_minute,
+  );
+  const [createPerMinute, setCreatePerMinute] = useState(
+    config.ai.create_per_minute,
+  );
+  const [createPerDay, setCreatePerDay] = useState(config.ai.create_per_day);
+  const [dailyTokenCap, setDailyTokenCap] = useState(
+    config.ai.daily_token_cap,
+  );
   const [apiKey, setApiKey] = useState("");
   const [testResult, setTestResult] = useState<AITestResponse | null>(null);
 
@@ -140,6 +154,21 @@ function SettingsForm({
           model: model.trim(),
           temperature: safeTemperature,
           max_tokens: safeMaxTokens,
+          summary_per_minute: Math.round(
+            clampNumber(summaryPerMinute, 1, 100, 5),
+          ),
+          breakdown_per_minute: Math.round(
+            clampNumber(breakdownPerMinute, 1, 100, 3),
+          ),
+          create_per_minute: Math.round(
+            clampNumber(createPerMinute, 1, 50, 2),
+          ),
+          create_per_day: Math.round(
+            clampNumber(createPerDay, 1, 1000, 20),
+          ),
+          daily_token_cap: Math.round(
+            clampNumber(dailyTokenCap, 1000, 10_000_000, 100_000),
+          ),
         },
       }),
     onSuccess: () => {
@@ -418,6 +447,86 @@ function SettingsForm({
                 </Field>
               </div>
 
+              <div className="rounded-lg border border-border bg-surface-2/50 p-3">
+                <p className="text-xs font-medium text-ink-2">Agent limits</p>
+                <p className="mt-1 text-xs text-ink-3">
+                  Local rate limits. The token cap is shared across all agents.
+                </p>
+                <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  <Field
+                    label="Summaries / minute"
+                    htmlFor="ai-summary-limit"
+                  >
+                    <Input
+                      id="ai-summary-limit"
+                      type="number"
+                      min={1}
+                      max={100}
+                      value={summaryPerMinute}
+                      onChange={(event) =>
+                        setSummaryPerMinute(Number(event.target.value) || 1)
+                      }
+                    />
+                  </Field>
+                  <Field
+                    label="Breakdowns / minute"
+                    htmlFor="ai-breakdown-limit"
+                  >
+                    <Input
+                      id="ai-breakdown-limit"
+                      type="number"
+                      min={1}
+                      max={100}
+                      value={breakdownPerMinute}
+                      onChange={(event) =>
+                        setBreakdownPerMinute(Number(event.target.value) || 1)
+                      }
+                    />
+                  </Field>
+                  <Field label="Creates / minute" htmlFor="ai-create-limit">
+                    <Input
+                      id="ai-create-limit"
+                      type="number"
+                      min={1}
+                      max={50}
+                      value={createPerMinute}
+                      onChange={(event) =>
+                        setCreatePerMinute(Number(event.target.value) || 1)
+                      }
+                    />
+                  </Field>
+                  <Field label="Creates / day" htmlFor="ai-create-day-limit">
+                    <Input
+                      id="ai-create-day-limit"
+                      type="number"
+                      min={1}
+                      max={1000}
+                      value={createPerDay}
+                      onChange={(event) =>
+                        setCreatePerDay(Number(event.target.value) || 1)
+                      }
+                    />
+                  </Field>
+                  <Field
+                    label="Daily token cap"
+                    htmlFor="ai-token-limit"
+                    hint="1,000 to 10,000,000"
+                  >
+                    <Input
+                      id="ai-token-limit"
+                      type="number"
+                      min={1000}
+                      max={10_000_000}
+                      step={1000}
+                      value={dailyTokenCap}
+                      onChange={(event) =>
+                        setDailyTokenCap(Number(event.target.value) || 1000)
+                      }
+                    />
+                  </Field>
+                </div>
+              </div>
+
               <Field
                 label="API key"
                 htmlFor="ai-api-key"
@@ -610,12 +719,14 @@ function SettingsForm({
                 <span>API keys never appear in the database or logs.</span>
               </div>
               <p className="pt-2 text-xs text-ink-3">
-                Kivora v{diagnostics?.version ?? "0.1.0"} · Phase 0
+                Kivora v{diagnostics?.version ?? "0.1.0"} · Phase 5
               </p>
             </CardContent>
           </Card>
         </div>
       </div>
+
+      <DataSettings />
     </div>
   );
 }

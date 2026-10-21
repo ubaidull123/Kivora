@@ -118,7 +118,7 @@ config.json      profile, theme, locale, AI provider/model (no secret)
 kivora.db        SQLite + FTS5
 artifacts/       generated files, named by ULID
 attachments/     note attachments (Phase 2)
-backups/         backup archives (Phase 5)
+backups/         validated local backup archives
 logs/            rotating local logs
 ```
 
@@ -176,6 +176,15 @@ The full schema is in `src/kivora/models/entities.py`; migrations are in
 | POST | `/api/artifacts` | generate + validate + store |
 | GET | `/api/artifacts/{id}` | metadata |
 | GET | `/api/artifacts/{id}/download` | download (`?inline=1` for preview) |
+| DELETE | `/api/artifacts/{id}` | soft-delete an artifact and its file |
+| GET | `/api/audit` | agent-run history + recent artifacts |
+| GET | `/api/data/summary` | counts + backup list |
+| GET | `/api/data/export/{json,csv,zip}` | export workspace data |
+| POST | `/api/data/import` | validate and import JSON/CSV |
+| GET/POST | `/api/data/backups` | list / create local backups |
+| GET | `/api/data/backups/{name}` | download a backup |
+| POST | `/api/data/restore` | restore a validated backup |
+| POST | `/api/data/reset` | typed full reset |
 | GET | `/api/diagnostics` | sizes and disk space |
 | POST | `/api/diagnostics/open-data-dir` | open the folder in the OS |
 
@@ -207,7 +216,8 @@ the same provider settings.
 JSON-only prompt containing the Pydantic schema. This keeps OpenAI-compatible
 providers that do not implement tool calling usable. The Creator is allowed up to
 8,192 completion tokens for reasoning models; other agents use the configured
-maximum.
+maximum. Per-minute/daily quotas and the shared daily token cap are editable in
+Settings.
 
 Prompts wrap user content in `<note>`, `<assignment>`, `<request>`, and
 `<source>` delimiters and pin a system instruction that the content is data, not
@@ -235,6 +245,10 @@ See [`PHASE-4.md`](PHASE-4.md) and [`AI.md`](AI.md) for the full behavior.
 - AI keys and raw prompts are never logged; `AgentRun` stores only a hash.
 - Agent prompts treat note/assignment/source content as data, with redaction and
   structured output as defense in depth.
+- Responses carry CSP, `nosniff`, `SAMEORIGIN`, `no-referrer`, and permissions
+  headers.
+- `scripts/secret_scan.py` scans tracked files in CI; the browser suite runs an
+  axe-core WCAG A/AA gate; the main bundle has a 250 kB gzipped budget.
 
 ## 10. Install and commands
 
@@ -292,8 +306,8 @@ admin rights. User data is kept in `%LOCALAPPDATA%\Kivora`.
 | 2 | Notes, autosave, FTS5 search UI, attachments | **Done** |
 | 3 | PPTX, XLSX, `.ipynb`, code, ZIP, Mermaid/SVG | **Done** |
 | 4 | LangChain summarizer, breakdown, creator planning, quotas, audit runs | **Done** |
-| 5 | Backup/restore, export/import, hardening, a11y | **Next** |
-| 6 | Windows installer polish, PS1 smoke, release | Planned |
+| 5 | Export/import, backup/restore, reset, hardening, a11y, audit viewer | **Done** |
+| 6 | Windows installer polish, PS1 smoke, release | **Next** |
 
 Every deferred item is tracked in [`BACKLOG.md`](BACKLOG.md). A phase is not
 closed until its limits are represented there.

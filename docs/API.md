@@ -314,8 +314,137 @@ Response `201`:
 `GET /api/artifacts/{id}/download` downloads with
 `Content-Disposition: attachment`. Add `?inline=1` for an inline preview.
 
+`DELETE /api/artifacts/{id}` soft-deletes an artifact and removes its stored
+file. It returns `204`; a second delete returns `404`.
+
 The download route resolves the storage path inside the artifacts folder and
 rejects path traversal.
+
+## Data
+
+All data endpoints are local-only and never return the AI key.
+
+`GET /api/data/summary` returns counts and the local backup list:
+
+```json
+{
+  "counts": {
+    "courses": 3,
+    "assignments": 9,
+    "notes": 14,
+    "artifacts": 6,
+    "attachments": 2,
+    "agent_runs": 31
+  },
+  "backups": [
+    {
+      "name": "kivora-backup-20261021-180000-ABC123.zip",
+      "size_bytes": 428193,
+      "created_at": "2026-10-21T18:00:00Z",
+      "download_url": "/api/data/backups/kivora-backup-20261021-180000-ABC123.zip"
+    }
+  ],
+  "reset_phrase": "DELETE ALL DATA"
+}
+```
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/data/export/json` | full JSON export |
+| GET | `/api/data/export/csv` | assignments-only CSV |
+| GET | `/api/data/export/zip` | JSON + CSV + config + artifact/attachment files |
+| POST | `/api/data/import?dry_run=false` | multipart `file`; `.json` or `.csv` |
+| GET | `/api/data/backups` | list backups |
+| POST | `/api/data/backup` | create a consistent local backup |
+| GET | `/api/data/backups/{name}` | download a backup |
+| POST | `/api/data/restore` | multipart `file`; validated backup ZIP |
+| POST | `/api/data/reset` | `{ "confirmation": "DELETE ALL DATA" }` |
+
+Import JSON accepts:
+
+```json
+{
+  "format": "kivora-export",
+  "version": 1,
+  "courses": [{ "id": "old-id", "name": "CS 101" }],
+  "assignments": [
+    {
+      "course_id": "old-id",
+      "title": "Problem set 1",
+      "due_at": "2026-11-01T23:59:00-04:00",
+      "status": "todo",
+      "priority": "med",
+      "checklist": ["Read", "Draft"]
+    }
+  ],
+  "notes": [
+    { "course_id": "old-id", "title": "Week 1", "body": "Notes" }
+  ]
+}
+```
+
+Nested `course.assignments` and `course.notes` are also accepted. Assignments
+CSV requires `title`, `due_at`/`dueAt`, and a course reference (`course`,
+`course_name`/`courseName`, or `course_id`); `courseCode`, `courseTerm`, and
+`checklist` (semicolon-separated) are supported.
+
+Import validation is all-or-nothing. Errors are returned as:
+
+```json
+{
+  "detail": {
+    "code": "invalid_import",
+    "message": "The import has errors. Nothing was written.",
+    "errors": [{ "row": "assignments[2]", "message": "due_at is required" }]
+  }
+}
+```
+
+Backups include a SQLite snapshot, artifacts, attachments, and non-secret
+config. Restore validates ZIP paths, the manifest, SQLite integrity, and the
+Kivora table set, creates a safety backup, then replaces the workspace. The UI
+reloads afterward. Invalid backups return `422 invalid_backup`.
+
+Reset requires the exact phrase and returns the empty workspace summary.
+
+## Audit
+
+`GET /api/audit?limit=100` returns recent agent runs and artifacts:
+
+```json
+{
+  "runs": [
+    {
+      "id": "01M5...",
+      "agent_type": "summarize",
+      "status": "ok",
+      "input_ref_type": "note",
+      "input_ref_id": "01M5...",
+      "input_title": "Week 1",
+      "provider": "openrouter",
+      "model": "minimax/minimax-m3.1-flash:free",
+      "input_tokens": 820,
+      "output_tokens": 92,
+      "duration_ms": 3120,
+      "error_code": null,
+      "started_at": "2026-10-21T18:00:00Z",
+      "finished_at": "2026-10-21T18:00:03Z"
+    }
+  ],
+  "artifacts": [
+    {
+      "id": "01M5...",
+      "title": "Revision plan",
+      "format": "docx",
+      "status": "ready",
+      "size_bytes": 37420,
+      "created_at": "2026-10-21T18:00:00Z"
+    }
+  ]
+}
+```
+
+No prompt body or key is returned.
 
 ## Courses
 

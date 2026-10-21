@@ -26,6 +26,9 @@ name in that pack was "Cogstone"; the product is now **Kivora**.
 | D-18 | Search | **SQLite FTS5** | No extra service; good enough for a personal workspace. | Postgres `tsvector` |
 | D-19 | Dev data | **`.kivora-data/` in the repo** | Keeps test data out of the real profile. | AppData for dev |
 | D-20 | Distribution | **Unsigned installer in v1** | Code signing can be added later; SmartScreen warning is documented. | Signed installer |
+| D-21 | Backups | **Manual local ZIP snapshots; whole-workspace restore** | Simple, inspectable, and portable; no background scheduler in v1. | Scheduled cloud backup |
+| D-22 | Import semantics | **All-or-nothing validation** | A bad row must never leave a half-imported workspace. | Best-effort row import |
+| D-23 | App security headers | **Strict CSP with a Swagger-only inline exception** | Keeps the local app strict without breaking API docs. | No CSP |
 
 ## Assumptions to validate
 

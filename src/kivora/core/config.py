@@ -19,6 +19,11 @@ class AIConfig(BaseModel):
     model: str = "gpt-4.1-mini"
     temperature: float = 0.2
     max_tokens: int = 2048
+    summary_per_minute: int = 5
+    breakdown_per_minute: int = 3
+    create_per_minute: int = 2
+    create_per_day: int = 20
+    daily_token_cap: int = 100_000
     key_saved: bool = False
     key_hint: str | None = None
 
@@ -34,6 +39,34 @@ class AIConfig(BaseModel):
     def _token_range(cls, value: int) -> int:
         if not 1 <= value <= 128_000:
             raise ValueError("max_tokens must be between 1 and 128000")
+        return value
+
+    @field_validator("summary_per_minute", "breakdown_per_minute")
+    @classmethod
+    def _agent_minute_range(cls, value: int) -> int:
+        if not 1 <= value <= 100:
+            raise ValueError("agent rate limits must be between 1 and 100")
+        return value
+
+    @field_validator("create_per_minute")
+    @classmethod
+    def _create_minute_range(cls, value: int) -> int:
+        if not 1 <= value <= 50:
+            raise ValueError("create_per_minute must be between 1 and 50")
+        return value
+
+    @field_validator("create_per_day")
+    @classmethod
+    def _create_day_range(cls, value: int) -> int:
+        if not 1 <= value <= 1000:
+            raise ValueError("create_per_day must be between 1 and 1000")
+        return value
+
+    @field_validator("daily_token_cap")
+    @classmethod
+    def _daily_token_range(cls, value: int) -> int:
+        if not 1_000 <= value <= 10_000_000:
+            raise ValueError("daily_token_cap must be between 1000 and 10000000")
         return value
 
 

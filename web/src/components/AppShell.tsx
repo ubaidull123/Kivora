@@ -6,6 +6,7 @@ import {
   CircleAlert,
   FileText,
   HardDrive,
+  History,
   Home,
   ListChecks,
   Search,
@@ -28,6 +29,7 @@ const navigation = [
   { to: "/calendar", label: "Calendar", icon: CalendarDays },
   { to: "/search", label: "Search", icon: Search },
   { to: "/artifacts", label: "Artifacts", icon: FileText },
+  { to: "/activity", label: "Activity", icon: History },
   { to: "/settings", label: "Settings", icon: Settings },
 ];
 
@@ -124,7 +126,7 @@ export function AppShell() {
         </nav>
 
         <div className="space-y-2 border-t border-border p-4">
-          <Badge variant="accent">Phase 2</Badge>
+          <Badge variant="accent">Phase 5</Badge>
           <HealthBadge />
           <div className="flex items-center gap-1.5 text-[11px] text-ink-3">
             <ShieldCheck className="h-3 w-3" />

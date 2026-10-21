@@ -11,6 +11,11 @@ export interface AIConfig {
   model: string;
   temperature: number;
   max_tokens: number;
+  summary_per_minute: number;
+  breakdown_per_minute: number;
+  create_per_minute: number;
+  create_per_day: number;
+  daily_token_cap: number;
   has_api_key: boolean;
   key_hint: string | null;
 }
@@ -32,6 +37,11 @@ export interface AIConfigUpdate {
   model: string;
   temperature: number;
   max_tokens: number;
+  summary_per_minute: number;
+  breakdown_per_minute: number;
+  create_per_minute: number;
+  create_per_day: number;
+  daily_token_cap: number;
 }
 
 export interface ConfigUpdate {
@@ -337,6 +347,76 @@ export interface AgentCreateResponse {
   notice: string | null;
 }
 
+export interface DataCounts {
+  courses: number;
+  assignments: number;
+  notes: number;
+  artifacts: number;
+  attachments: number;
+  agent_runs: number;
+}
+
+export interface Backup {
+  name: string;
+  size_bytes: number;
+  created_at: string;
+  download_url: string;
+}
+
+export interface DataSummary {
+  counts: DataCounts;
+  backups: Backup[];
+  reset_phrase: string;
+}
+
+export interface ImportResult {
+  dry_run: boolean;
+  courses_created: number;
+  courses_reused: number;
+  assignments_created: number;
+  notes_created: number;
+  checklist_created: number;
+  warnings: string[];
+}
+
+export interface RestoreResult {
+  restored: boolean;
+  counts: Record<string, number>;
+  safety_backup: string | null;
+  message: string;
+}
+
+export interface AuditRun {
+  id: string;
+  agent_type: string;
+  status: string;
+  input_ref_type: string | null;
+  input_ref_id: string | null;
+  input_title: string | null;
+  provider: string | null;
+  model: string | null;
+  input_tokens: number;
+  output_tokens: number;
+  duration_ms: number;
+  error_code: string | null;
+  started_at: string;
+  finished_at: string | null;
+}
+
+export interface AuditArtifact {
+  id: string;
+  title: string;
+  format: string;
+  status: string;
+  size_bytes: number;
+  created_at: string;
+}
+
+export interface AuditResponse {
+  runs: AuditRun[];
+  artifacts: AuditArtifact[];
+}
+
 export class ApiError extends Error {
   status: number;
   code?: string;
@@ -533,6 +613,18 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  audit: (limit = 100) =>
+    request<AuditResponse>(`/api/audit${queryString({ limit })}`),
+  dataSummary: () => request<DataSummary>("/api/data/summary"),
+  createBackup: () =>
+    request<Backup>("/api/data/backup", { method: "POST" }),
+  resetData: (confirmation: string) =>
+    request<DataSummary>("/api/data/reset", {
+      method: "POST",
+      body: JSON.stringify({ confirmation }),
+    }),
+  deleteArtifact: (id: string) =>
+    request<void>(`/api/artifacts/${id}`, { method: "DELETE" }),
   diagnostics: () => request<Diagnostics>("/api/diagnostics"),
   openDataDir: () =>
     request<{ ok: boolean }>("/api/diagnostics/open-data-dir", {
@@ -566,6 +658,39 @@ export async function uploadAttachment(
     throw new ApiError(message, response.status, detail);
   }
   return (await response.json()) as Attachment;
+}
+
+async function uploadFile<T>(path: string, file: File): Promise<T> {
+  const form = new FormData();
+  form.append("file", file);
+  const response = await fetch(path, { method: "POST", body: form });
+  if (!response.ok) {
+    let detail: unknown;
+    try {
+      detail = (await response.json())?.detail;
+    } catch {
+      detail = null;
+    }
+    const message =
+      typeof detail === "string"
+        ? detail
+        : typeof detail === "object" && detail !== null && "message" in detail
+          ? String((detail as { message: unknown }).message)
+          : `Request failed (${response.status})`;
+    throw new ApiError(message, response.status, detail);
+  }
+  return (await response.json()) as T;
+}
+
+export function importData(file: File, dryRun = false): Promise<ImportResult> {
+  return uploadFile<ImportResult>(
+    `/api/data/import?dry_run=${dryRun ? "true" : "false"}`,
+    file,
+  );
+}
+
+export function restoreBackup(file: File): Promise<RestoreResult> {
+  return uploadFile<RestoreResult>("/api/data/restore", file);
 }
 
 export function inlineDownloadUrl(artifact: Artifact): string {

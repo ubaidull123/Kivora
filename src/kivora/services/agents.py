@@ -326,7 +326,10 @@ class AgentService:
         day_start = day_start_utc(local_today(timezone), timezone)
         with self.context.db.session() as session:
             since = utcnow() - timedelta(minutes=1)
-            if self._recent_count(session, "summarize", since) >= SUMMARY_PER_MINUTE:
+            if (
+                self._recent_count(session, "summarize", since)
+                >= config.summary_per_minute
+            ):
                 self._record_rate_limit(
                     "summarize",
                     "note",
@@ -338,7 +341,7 @@ class AgentService:
                 raise AgentQuotaError(
                     "rate_limited", 60, "Too many summaries. Try again in a minute."
                 )
-            if self._daily_tokens(session, day_start) >= DAILY_TOKEN_CAP:
+            if self._daily_tokens(session, day_start) >= config.daily_token_cap:
                 self._record_rate_limit(
                     "summarize",
                     "note",
@@ -435,7 +438,7 @@ class AgentService:
             since = utcnow() - timedelta(minutes=1)
             if (
                 self._recent_count(session, "breakdown", since)
-                >= BREAKDOWN_PER_MINUTE
+                >= config.breakdown_per_minute
             ):
                 self._record_rate_limit(
                     "breakdown",
@@ -450,7 +453,7 @@ class AgentService:
                     60,
                     "Too many breakdowns. Try again in a minute.",
                 )
-            if self._daily_tokens(session, day_start) >= DAILY_TOKEN_CAP:
+            if self._daily_tokens(session, day_start) >= config.daily_token_cap:
                 self._record_rate_limit(
                     "breakdown",
                     "assignment",
@@ -599,7 +602,7 @@ class AgentService:
                 "create",
                 day_start,
             )
-            if per_minute >= CREATE_PER_MINUTE:
+            if per_minute >= config.create_per_minute:
                 self._record_rate_limit(
                     "create",
                     None,
@@ -611,7 +614,7 @@ class AgentService:
                 raise AgentQuotaError(
                     "rate_limited", 60, "Too many Create requests. Try again in a minute."
                 )
-            if per_day >= CREATE_PER_DAY:
+            if per_day >= config.create_per_day:
                 self._record_rate_limit(
                     "create",
                     None,
@@ -625,7 +628,7 @@ class AgentService:
                     3600,
                     "You have used today's Create allowance.",
                 )
-            if self._daily_tokens(session, day_start) >= DAILY_TOKEN_CAP:
+            if self._daily_tokens(session, day_start) >= config.daily_token_cap:
                 self._record_rate_limit(
                     "create",
                     None,

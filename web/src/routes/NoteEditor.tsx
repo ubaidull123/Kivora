@@ -12,6 +12,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import { MarkdownView } from "../components/MarkdownView";
 import { Button } from "../components/ui/Button";
 import {
@@ -138,6 +139,7 @@ function NoteEditor({
     note.attachment,
   );
   const [summary, setSummary] = useState(note.summary);
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
   const savingRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -286,6 +288,7 @@ function NoteEditor({
   const remove = useMutation({
     mutationFn: () => api.deleteNote(note.id),
     onSuccess: () => {
+      setDeleteOpen(false);
       localStorage.removeItem(draftKey(note.id));
       void queryClient.invalidateQueries({ queryKey: ["notes"] });
       void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
@@ -486,11 +489,7 @@ function NoteEditor({
           ) : null}
           <Button
             variant="ghost"
-            onClick={() => {
-              if (window.confirm("Delete this note? This cannot be undone.")) {
-                remove.mutate();
-              }
-            }}
+            onClick={() => setDeleteOpen(true)}
             disabled={remove.isPending}
           >
             <Trash2 className="h-4 w-4" />
@@ -498,6 +497,16 @@ function NoteEditor({
           </Button>
         </div>
       </section>
+
+      <ConfirmDialog
+        open={deleteOpen}
+        title={`Delete “${note.title}”?`}
+        description="The note and its attachment will be removed. This cannot be undone. Type the note title to confirm."
+        confirmText={note.title}
+        busy={remove.isPending}
+        onCancel={() => setDeleteOpen(false)}
+        onConfirm={() => remove.mutate()}
+      />
 
       <div className="flex flex-wrap items-center gap-2">
         <Select

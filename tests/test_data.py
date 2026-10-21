@@ -1,0 +1,267 @@
+from __future__ import annotations
+
+import io
+import json
+import zipfile
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+
+from kivora.core.context import AppContext
+from kivora.models import Course, Note
+from kivora.services import data as data_service
+
+
+def _seed(client: TestClient, course_factory, assignment_factory) -> dict:
+    course = course_factory(name="Data 101")
+    assignment = assignment_factory(
+        course["id"],
+        title="Export essay",
+        due_at=(datetime.now(UTC) + timedelta(days=3)).isoformat(),
+        checklist=["Read", "Draft"],
+    )
+    note = client.post(
+        "/api/notes",
+        json={
+            "title": "Export note",
+            "body": "A note that should survive export and import.",
+            "course_id": course["id"],
+            "assignment_id": assignment["id"],
+        },
+    ).json()
+    return {"course": course, "assignment": assignment, "note": note}
+
+
+def test_export_json_csv_and_zip(client: TestClient, course_factory, assignment_factory) -> None:
+    seeded = _seed(client, course_factory, assignment_factory)
+    artifact = client.post(
+        "/api/artifacts",
+        json={"title": "Export artifact", "format": "md", "prompt": "export"},
+    )
+    assert artifact.status_code == 201
+    attachment = client.post(
+        f"/api/notes/{seeded['note']['id']}/attachment",
+        files={"file": ("export.txt", b"attachment bytes", "text/plain")},
+    )
+    assert attachment.status_code == 201
+
+    response = client.get("/api/data/export/json")
+    assert response.status_code == 200
+    assert "attachment" in response.headers["content-disposition"]
+    payload = response.json()
+    assert payload["format"] == "kivora-export"
+    assert payload["counts"]["courses"] >= 1
+    assert any(note["id"] == seeded["note"]["id"] for note in payload["notes"])
+    assert "api_key" not in json.dumps(payload).lower()
+
+    csv_response = client.get("/api/data/export/csv")
+    assert csv_response.status_code == 200
+    assert "text/csv" in csv_response.headers["content-type"]
+    assert "Export essay" in csv_response.text
+
+    zip_response = client.get("/api/data/export/zip")
+    assert zip_response.status_code == 200
+    with zipfile.ZipFile(io.BytesIO(zip_response.content)) as archive:
+        names = set(archive.namelist())
+        assert {"manifest.json", "data.json", "config.json", "README.txt"} <= names
+        assert "assignments.csv" in names
+        assert any(name.startswith("artifacts/") for name in names)
+        assert any(name.startswith("attachments/") for name in names)
+        assert not any(name.endswith("kivora.db") for name in names)
+
+
+def test_import_json_round_trip_into_a_new_workspace(
+    client: TestClient, course_factory, assignment_factory, tmp_path: Path
+) -> None:
+    _seed(client, course_factory, assignment_factory)
+    exported = client.get("/api/data/export/json").content
+
+    target = AppContext.create(data_dir=tmp_path / "target")
+    try:
+        result = data_service.import_json(target, exported, dry_run=False)
+        assert result.courses_created == 1
+        assert result.assignments_created == 1
+        assert result.notes_created == 1
+        from kivora.models import Assignment
+
+        with target.db.session() as session:
+            course = session.scalar(select(Course))
+            assignment = session.scalar(select(Assignment))
+            note = session.scalar(select(Note))
+            assert course is not None and course.name == "Data 101"
+            assert assignment is not None and assignment.title == "Export essay"
+            assert note is not None and note.title == "Export note"
+            assert note.course_id == course.id
+            assert note.assignment_id == assignment.id
+    finally:
+        target.close()
+
+
+def test_import_csv_creates_a_course_and_assignment(
+    client: TestClient, tmp_path: Path
+) -> None:
+    csv_data = (
+        b"courseName,courseCode,title,description,dueAt,status,priority,checklist\n"
+        b"History 201,HIST201,Reading response,Read chapter 4,2026-11-01,doing,high,Read;Write\n"
+    )
+    target = AppContext.create(data_dir=tmp_path / "csv-target")
+    try:
+        result = data_service.import_assignments_csv(
+            target, csv_data, dry_run=False
+        )
+        assert result.courses_created == 1
+        assert result.assignments_created == 1
+        assert result.checklist_created == 2
+        with target.db.session() as session:
+            course = session.scalar(select(Course))
+            assert course is not None and course.code == "HIST201"
+            from kivora.models import Assignment
+
+            assignment = session.scalar(select(Assignment))
+            assert assignment is not None and assignment.status == "doing"
+            assert assignment.due_at.hour == 23
+    finally:
+        target.close()
+
+
+def test_import_errors_do_not_partially_write(
+    client: TestClient, tmp_path: Path
+) -> None:
+    payload = {
+        "courses": [{"name": "Partial"}],
+        "assignments": [
+            {
+                "course_name": "Partial",
+                "title": "Bad date",
+                "due_at": "not-a-date",
+            }
+        ],
+    }
+    target = AppContext.create(data_dir=tmp_path / "bad-target")
+    try:
+        with pytest.raises(data_service.DataImportError) as exc_info:
+            data_service.import_json(
+                target, json.dumps(payload).encode(), dry_run=False
+            )
+        assert exc_info.value.errors
+        with target.db.session() as session:
+            assert session.scalar(select(Course)) is None
+    finally:
+        target.close()
+
+
+def test_backup_and_restore(
+    client: TestClient, course_factory, assignment_factory
+) -> None:
+    seeded = _seed(client, course_factory, assignment_factory)
+    backup = client.post("/api/data/backup")
+    assert backup.status_code == 201, backup.text
+    backup_body = backup.json()
+    downloaded = client.get(backup_body["download_url"])
+    assert downloaded.status_code == 200
+    assert downloaded.content[:2] == b"PK"
+
+    assert client.delete(f"/api/notes/{seeded['note']['id']}").status_code == 204
+    assert client.get(f"/api/notes/{seeded['note']['id']}").status_code == 404
+
+    restored = client.post(
+        "/api/data/restore",
+        files={
+            "file": (
+                "backup.zip",
+                downloaded.content,
+                "application/zip",
+            )
+        },
+    )
+    assert restored.status_code == 200, restored.text
+    assert restored.json()["restored"] is True
+    assert client.get(f"/api/notes/{seeded['note']['id']}").status_code == 200
+
+
+def test_backup_rejects_path_traversal_entries(client: TestClient) -> None:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr(
+            "manifest.json",
+            json.dumps({"kind": "kivora-backup", "format_version": 1}),
+        )
+        archive.writestr("../outside.txt", "nope")
+    response = client.post(
+        "/api/data/restore",
+        files={"file": ("unsafe.zip", buffer.getvalue(), "application/zip")},
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "invalid_backup"
+
+
+def test_backup_rejects_a_non_backup_zip(client: TestClient) -> None:
+    export_zip = client.get("/api/data/export/zip").content
+    response = client.post(
+        "/api/data/restore",
+        files={"file": ("export.zip", export_zip, "application/zip")},
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "invalid_backup"
+
+
+def test_reset_requires_the_exact_phrase_and_clears_data(
+    client: TestClient, course_factory
+) -> None:
+    course_factory(name="Reset course")
+    rejected = client.post("/api/data/reset", json={"confirmation": "delete"})
+    assert rejected.status_code == 422
+    assert rejected.json()["detail"]["code"] == "reset_confirmation_required"
+
+    reset = client.post(
+        "/api/data/reset",
+        json={"confirmation": data_service.RESET_PHRASE},
+    )
+    assert reset.status_code == 200, reset.text
+    assert reset.json()["counts"]["courses"] == 0
+    assert client.get("/api/courses").json() == []
+
+
+def test_partial_unique_indexes_reject_active_duplicates(
+    app_context: AppContext, course_factory
+) -> None:
+    existing = course_factory(name="Unique course")
+    with app_context.db.session() as session:
+        session.add(Course(name="Unique course"))
+        with pytest.raises(IntegrityError):
+            session.commit()
+        session.rollback()
+    assert existing["name"] == "Unique course"
+
+
+def test_artifact_delete_removes_the_file(client: TestClient) -> None:
+    created = client.post(
+        "/api/artifacts",
+        json={"title": "Delete me", "format": "md", "prompt": "short"},
+    )
+    assert created.status_code == 201
+    artifact = created.json()
+    assert client.delete(f"/api/artifacts/{artifact['id']}").status_code == 204
+    assert client.get(f"/api/artifacts/{artifact['id']}").status_code == 404
+    assert artifact["id"] not in {
+        item["id"] for item in client.get("/api/artifacts").json()
+    }
+
+
+def test_audit_endpoint_returns_agent_and_artifact_activity(
+    client: TestClient, course_factory
+) -> None:
+    course_factory(name="Audit course")
+    client.post(
+        "/api/artifacts",
+        json={"title": "Audit file", "format": "md", "prompt": "audit"},
+    )
+    response = client.get("/api/audit")
+    assert response.status_code == 200
+    body = response.json()
+    assert "runs" in body
+    assert any(item["title"] == "Audit file" for item in body["artifacts"])

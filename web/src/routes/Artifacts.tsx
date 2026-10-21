@@ -1,12 +1,16 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowDownToLine,
   CheckCircle2,
   ExternalLink,
   FileText,
+  Trash2,
   XCircle,
 } from "lucide-react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
+import { toast } from "sonner";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import {
@@ -36,8 +40,24 @@ const PREVIEWABLE = new Set([
 ]);
 
 export default function Artifacts() {
+  const queryClient = useQueryClient();
   const artifacts = useQuery({ queryKey: ["artifacts"], queryFn: api.artifacts });
+  const [pendingDelete, setPendingDelete] = useState<string | null>(null);
   const count = artifacts.data?.length ?? 0;
+  const selected = artifacts.data?.find((item) => item.id === pendingDelete);
+
+  const remove = useMutation({
+    mutationFn: (id: string) => api.deleteArtifact(id),
+    onSuccess: () => {
+      setPendingDelete(null);
+      void queryClient.invalidateQueries({ queryKey: ["artifacts"] });
+      toast.success("Artifact deleted");
+    },
+    onError: (error: Error) =>
+      toast.error("Could not delete the artifact", {
+        description: error.message,
+      }),
+  });
 
   return (
     <div className="space-y-6">
@@ -134,6 +154,14 @@ export default function Artifacts() {
                       <ArrowDownToLine className="h-3.5 w-3.5" />
                       Download
                     </a>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setPendingDelete(artifact.id)}
+                      aria-label={`Delete ${artifact.title}`}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
                   </div>
                 </li>
               ))}
@@ -151,6 +179,16 @@ export default function Artifacts() {
           )}
         </CardContent>
       </Card>
+
+      <ConfirmDialog
+        open={Boolean(selected)}
+        title={`Delete “${selected?.title ?? "this artifact"}”?`}
+        description="The stored file will be removed from this device. Type the artifact title to confirm."
+        confirmText={selected?.title ?? ""}
+        busy={remove.isPending}
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => selected && remove.mutate(selected.id)}
+      />
     </div>
   );
 }
