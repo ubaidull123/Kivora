@@ -15,7 +15,7 @@ with an ID. When an item is resolved, mark it **Done** and add the commit hash.
 | 4 | LangChain Summarizer, Breakdown, Creator, quotas, audit runs (commit `4032990`) | [`PHASE-4.md`](PHASE-4.md) §Limits |
 | 5 | Export/import, backup/restore, reset, hardening, a11y, audit viewer (commit `f9902a3`) | [`PHASE-5.md`](PHASE-5.md) §Limits |
 | 6 | Release candidate: installer smoke/checksums, signing hooks, completions, release runbook (code `daa9444`) | [`PHASE-6.md`](PHASE-6.md) §Remaining release blockers |
-| 7 | Premium UI/UX redesign, themes, pagination, assistant workspace, responsive QA | [`PHASE-7.md`](PHASE-7.md) §Limits |
+| 7 | Premium UI/UX redesign, themes, pagination, assistant workspace, responsive QA (commit `018af78`) | [`PHASE-7.md`](PHASE-7.md) §Limits |
 
 ## Phase-based work rule
 
@@ -167,7 +167,7 @@ A phase is complete only when:
 
 | ID | Area | Item | Why deferred | Target | Priority | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| B-057 | UX | Premium UI/UX redesign: semantic themes, stable shell, compact density, pagination, responsive layouts, AI assistant workspace, screenshot QA | Phase 7 | Phase 7 | P0 | Done |
+| B-057 | UX | Premium UI/UX redesign: semantic themes, stable shell, compact density, pagination, responsive layouts, AI assistant workspace, screenshot QA | Phase 7 | Phase 7 | P0 | Done — `018af78` |
 | B-058 | AI/UX | Streaming assistant responses and server-side cancellation | Current synchronous task endpoints only cancel the client wait | Later | P2 | Open |
 
 ### Release, packaging, and QA

@@ -1,6 +1,6 @@
 # Phase 7 — Premium UI/UX redesign
 
-Status: **complete** (2026-10-21).
+Status: **complete** (2026-10-21, commit `018af78`).
 
 ## Goals
 
@@ -117,8 +117,13 @@ Mobile drawer + skip link              tested with keyboard/click
 Assistant approval/run/history        tested with a mocked provider response
 ```
 
-The Windows packaged installer path is unchanged by this phase and still gates
-on the Phase 6 release checklist.
+GitHub Actions run
+[`39642805290`](https://github.com/ubaidull123/Kivora/actions/runs/39642805290)
+is green across Python, Web, Browser, and Windows installer jobs. The Windows job
+built, installed, launched, and uninstalled the redesigned app.
+
+The Windows packaged installer path still gates on the Phase 6 release
+checklist.
 
 ## Limits
 
