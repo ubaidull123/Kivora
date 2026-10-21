@@ -163,9 +163,13 @@ Response `200`:
 }
 ```
 
-The summary is stored on the note and the version is bumped once. A later
-`PATCH /api/notes/{id}` must use the returned version. Provider failure returns
-`503` and leaves the note unchanged.
+The summary is stored on the note without changing the note's content version.
+`summary_version` records the version the summary was generated from; once the
+note is edited, `GET /api/notes/{id}` returns `summary_stale: true`. Provider
+failure returns `503` and leaves the note unchanged.
+
+`GET /api/notes/{id}/summaries?limit=20` returns the summary history newest
+first, including `source_version`, `agent_run_id`, and `created_at`.
 
 ### Break down an assignment
 
@@ -190,8 +194,38 @@ Response `200`:
 ```
 
 `sub_tasks` is the newly appended set; `checklist` is the full checklist after
-the insert. Existing items keep their positions. Provider failure returns `503`
-and leaves the checklist unchanged.
+the insert. Existing items keep their positions. Steps that already exist on the
+assignment (case-insensitive, whitespace-normalized) are skipped, so a repeated
+run can return an empty `sub_tasks` list. Provider failure returns `503` and
+leaves the checklist unchanged.
+
+### Streamed agent tasks
+
+`POST /api/agents/tasks` starts the same three tasks for the Assistant UI:
+
+```json
+{
+  "kind": "summarize",
+  "note_id": "01M5..."
+}
+```
+
+It returns `202` with `{task_id, kind, provider, model}`. Subscribe to
+`GET /api/agents/tasks/{task_id}/events` for Server-Sent Events:
+
+```text
+event: stage
+data: {"stage":"provider","message":"Waiting for the provider"}
+
+event: completed
+data: {"agent_run_id":"01M5...","summary":"...","note_version":3}
+```
+
+Terminal events are `completed`, `failed`, and `cancelled`. Cancel a running
+task with `POST /api/agents/tasks/{task_id}/cancel`; the local task is marked
+cancelled and results are not persisted. The existing synchronous
+`/api/agents/summarize`, `/api/agents/breakdown`, and `/api/agents/create`
+endpoints remain available.
 
 ### Create a file with AI
 
@@ -596,7 +630,8 @@ summaries:
 
 `GET /api/notes/{id}` returns the full note, including `version`, `body_bytes`,
 `last_saved_at`, `attachments`, the backward-compatible first-file `attachment`,
-and `summary` (the latest AI summary, or `null`).
+`summary` (the latest AI summary, or `null`), `summary_version`, and
+`summary_stale`.
 
 `PATCH /api/notes/{id}` is the autosave endpoint:
 

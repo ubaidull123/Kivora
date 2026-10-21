@@ -11,6 +11,7 @@ from kivora.models.entities import (
     ChecklistItem,
     Course,
     Note,
+    NoteSummaryRecord,
     Profile,
 )
 
@@ -25,6 +26,7 @@ __all__ = [
     "ChecklistItem",
     "Course",
     "Note",
+    "NoteSummaryRecord",
     "Profile",
     "TimestampMixin",
     "UTCDateTime",

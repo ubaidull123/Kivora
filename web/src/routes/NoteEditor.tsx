@@ -5,6 +5,7 @@ import {
   Eye,
   Paperclip,
   Pencil,
+  RotateCcw,
   Save,
   Sparkles,
   Trash2,
@@ -14,6 +15,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { MarkdownView } from "../components/MarkdownView";
+import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import {
   Card,
@@ -183,6 +185,7 @@ function NoteEditor({
         : [],
   );
   const [summary, setSummary] = useState(note.summary);
+  const [summaryStale, setSummaryStale] = useState(note.summary_stale);
   const [deleteOpen, setDeleteOpen] = useState(false);
 
   const savingRef = useRef(false);
@@ -192,6 +195,11 @@ function NoteEditor({
     queryKey: ["assignments", { course_id: courseId }],
     queryFn: () => api.assignments({ course_id: courseId }),
     enabled: Boolean(courseId),
+  });
+  const summaryHistory = useQuery({
+    queryKey: ["note-summaries", note.id],
+    queryFn: () => api.noteSummaries(note.id),
+    enabled: Boolean(note.summary),
   });
 
   const save = useCallback(async () => {
@@ -215,6 +223,7 @@ function NoteEditor({
       setVersion(updated.version);
       setLastSavedAt(updated.last_saved_at);
       setSummary(updated.summary);
+      setSummaryStale(updated.summary_stale);
       setConflict(null);
       setErrorMessage("");
       queryClient.setQueryData(["note", note.id], updated);
@@ -381,17 +390,23 @@ function NoteEditor({
     mutationFn: () => api.summarizeNote(note.id),
     onSuccess: (result) => {
       setSummary(result.summary);
+      setSummaryStale(false);
       setVersion(result.note_version);
-      setLastSavedAt(new Date().toISOString());
       queryClient.setQueryData<Note>(["note", note.id], (current) =>
         current
           ? {
               ...current,
               summary: result.summary,
+              summary_stale: false,
+              summary_version: result.note_version,
               version: result.note_version,
             }
           : current,
       );
+      void queryClient.invalidateQueries({
+        queryKey: ["note-summaries", note.id],
+      });
+      void queryClient.invalidateQueries({ queryKey: ["notes"] });
       toast.success("Summary added");
     },
     onError: (error: Error) =>
@@ -416,6 +431,7 @@ function NoteEditor({
             : [],
       );
       setSummary(fresh.summary);
+      setSummaryStale(fresh.summary_stale);
       setLastSavedAt(fresh.last_saved_at);
       setDirty(false);
       setStatus("saved");
@@ -706,17 +722,58 @@ function NoteEditor({
       {summary ? (
         <Card>
           <CardHeader>
-            <div className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-accent" />
-              <CardTitle>AI summary</CardTitle>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-accent" />
+                <CardTitle>AI summary</CardTitle>
+                {summaryStale ? <Badge variant="warn">Stale</Badge> : null}
+              </div>
+              {aiEnabled ? (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => summarize.mutate()}
+                  disabled={
+                    summarize.isPending ||
+                    status === "saving" ||
+                    dirty ||
+                    !body.trim()
+                  }
+                >
+                  {summarize.isPending ? <Spinner /> : <RotateCcw className="h-3.5 w-3.5" />}
+                  Regenerate
+                </Button>
+              ) : null}
             </div>
             <CardDescription>
-              Three bullets saved with this note. Summarize again after a major
-              rewrite.
+              {summaryStale
+                ? "This summary was generated from an older version of the note. Regenerate it after the latest edits."
+                : "Three bullets saved with this note. Summarize again after a major rewrite."}
             </CardDescription>
           </CardHeader>
           <CardContent>
             <MarkdownView>{summary}</MarkdownView>
+            {summaryHistory.data?.length ? (
+              <details className="mt-4 border-t border-border pt-3 text-xs text-ink-3">
+                <summary className="cursor-pointer select-none hover:text-ink-2">
+                  Summary history ({summaryHistory.data.length})
+                </summary>
+                <ul className="mt-3 space-y-3">
+                  {summaryHistory.data.map((item) => (
+                    <li key={item.id}>
+                      <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                        <span>{formatRelative(item.created_at)}</span>
+                        <span>·</span>
+                        <span>from version {item.source_version}</span>
+                      </div>
+                      <div className="mt-1 text-sm">
+                        <MarkdownView>{item.summary}</MarkdownView>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            ) : null}
           </CardContent>
         </Card>
       ) : aiEnabled ? (

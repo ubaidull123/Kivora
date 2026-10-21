@@ -5,7 +5,9 @@ import io
 import json
 import logging
 import time
+from collections.abc import Callable
 from datetime import timedelta
+from threading import Event
 from typing import Any
 
 from langchain_core.prompts import ChatPromptTemplate
@@ -36,7 +38,14 @@ from kivora.artifacts import (
 from kivora.core import secrets
 from kivora.core.context import AppContext
 from kivora.core.ids import new_id
-from kivora.models import AgentRun, Assignment, ChecklistItem, Note, utcnow
+from kivora.models import (
+    AgentRun,
+    Assignment,
+    ChecklistItem,
+    Note,
+    NoteSummaryRecord,
+    utcnow,
+)
 from kivora.schemas import (
     AgentCreateRequest,
     AgentCreateResponse,
@@ -192,6 +201,10 @@ class AgentTargetNotFoundError(LookupError):
     pass
 
 
+class AgentCancelledError(RuntimeError):
+    pass
+
+
 class AgentService:
     def __init__(self, context: AppContext) -> None:
         self.context = context
@@ -311,7 +324,35 @@ class AgentService:
             self._finish_run(session, run.id, "rate_limited", error_code=code)
             return run.id
 
-    def summarize(self, note_id: str) -> SummarizeResponse:
+    @staticmethod
+    def _stage(on_stage: Callable[[str], None] | None, stage: str) -> None:
+        if on_stage is not None:
+            on_stage(stage)
+
+    @staticmethod
+    def _check_cancel(cancel_event: Event | None) -> None:
+        if cancel_event is not None and cancel_event.is_set():
+            raise AgentCancelledError("The task was cancelled")
+
+    def _finish_cancelled(self, run_id: str, started: float) -> None:
+        with self.context.db.session() as session:
+            self._finish_run(
+                session,
+                run_id,
+                "cancelled",
+                error_code="cancelled",
+                duration_ms=int((time.perf_counter() - started) * 1000),
+            )
+
+    def summarize(
+        self,
+        note_id: str,
+        *,
+        cancel_event: Event | None = None,
+        on_stage: Callable[[str], None] | None = None,
+    ) -> SummarizeResponse:
+        self._check_cancel(cancel_event)
+        self._stage(on_stage, "preparing")
         with self.context.db.session() as session:
             note = session.scalar(
                 select(Note).where(
@@ -368,7 +409,11 @@ class AgentService:
         started = time.perf_counter()
         raw = None
         try:
+            self._check_cancel(cancel_event)
+            self._stage(on_stage, "provider")
             parsed, raw = invoke_structured(model, SummaryOutput, messages)
+            self._stage(on_stage, "validating")
+            self._check_cancel(cancel_event)
             bullets = [item.strip() for item in parsed.bullets if item.strip()]
             if len(bullets) != 3:
                 bullets = self._fallback_summary(note.body)
@@ -378,7 +423,13 @@ class AgentService:
         except StructuredInvocationError:
             bullets = self._fallback_summary(note.body)
             status = "fallback"
+        except AgentCancelledError:
+            self._finish_cancelled(run_id, started)
+            raise
         except Exception as exc:  # noqa: BLE001
+            if cancel_event is not None and cancel_event.is_set():
+                self._finish_cancelled(run_id, started)
+                raise AgentCancelledError("The task was cancelled") from None
             logger.warning(
                 "Summarize failed: %s",
                 redact(f"{type(exc).__name__}: {exc}")[:500],
@@ -396,13 +447,40 @@ class AgentService:
             ) from None
 
         summary = "\n".join(f"- {bullet}" for bullet in bullets)
+        try:
+            self._check_cancel(cancel_event)
+            self._stage(on_stage, "saving")
+        except AgentCancelledError:
+            self._finish_cancelled(run_id, started)
+            raise
         with self.context.db.session() as session:
             stored = session.get(Note, note_id)
             if stored is None:
                 raise AgentTargetNotFoundError("Note not found")
             stored.summary = summary
-            stored.version += 1
-            stored.last_saved_at = utcnow()
+            stored.summary_version = stored.version
+            record = NoteSummaryRecord(
+                id=new_id(),
+                note_id=note_id,
+                summary=summary,
+                source_version=stored.version,
+                agent_run_id=run_id,
+            )
+            session.add(record)
+            session.flush()
+            old_records = list(
+                session.scalars(
+                    select(NoteSummaryRecord)
+                    .where(NoteSummaryRecord.note_id == note_id)
+                    .order_by(
+                        NoteSummaryRecord.created_at.desc(),
+                        NoteSummaryRecord.id.desc(),
+                    )
+                    .offset(20)
+                ).all()
+            )
+            for old in old_records:
+                session.delete(old)
             session.commit()
             version = stored.version
             input_tokens, output_tokens = usage_from_raw(raw)
@@ -420,7 +498,19 @@ class AgentService:
             note_version=version,
         )
 
-    def breakdown(self, assignment_id: str) -> BreakdownResponse:
+    @staticmethod
+    def _checklist_key(text: str) -> str:
+        return " ".join(text.casefold().split())
+
+    def breakdown(
+        self,
+        assignment_id: str,
+        *,
+        cancel_event: Event | None = None,
+        on_stage: Callable[[str], None] | None = None,
+    ) -> BreakdownResponse:
+        self._check_cancel(cancel_event)
+        self._stage(on_stage, "preparing")
         with self.context.db.session() as session:
             assignment = session.scalar(
                 select(Assignment).where(
@@ -485,7 +575,11 @@ class AgentService:
         started = time.perf_counter()
         raw = None
         try:
+            self._check_cancel(cancel_event)
+            self._stage(on_stage, "provider")
             parsed, raw = invoke_structured(model, BreakdownOutput, messages)
+            self._stage(on_stage, "validating")
+            self._check_cancel(cancel_event)
             steps = [step.strip() for step in parsed.steps if step.strip()]
             if not 3 <= len(steps) <= 7:
                 steps = self._fallback_steps()
@@ -495,7 +589,13 @@ class AgentService:
         except StructuredInvocationError:
             steps = self._fallback_steps()
             status = "fallback"
+        except AgentCancelledError:
+            self._finish_cancelled(run_id, started)
+            raise
         except Exception as exc:  # noqa: BLE001
+            if cancel_event is not None and cancel_event.is_set():
+                self._finish_cancelled(run_id, started)
+                raise AgentCancelledError("The task was cancelled") from None
             logger.warning(
                 "Breakdown failed: %s",
                 redact(f"{type(exc).__name__}: {exc}")[:500],
@@ -512,6 +612,12 @@ class AgentService:
                 "AI is unavailable right now. The assignment was not changed."
             ) from None
 
+        try:
+            self._check_cancel(cancel_event)
+            self._stage(on_stage, "saving")
+        except AgentCancelledError:
+            self._finish_cancelled(run_id, started)
+            raise
         with self.context.db.session() as session:
             assignment = session.scalar(
                 select(Assignment).where(
@@ -529,8 +635,19 @@ class AgentService:
                 )
                 or 0
             )
+            existing = {
+                self._checklist_key(item.text)
+                for item in (assignment.checklist or [])
+            }
+            deduped_steps: list[str] = []
+            for step in steps:
+                key = self._checklist_key(step)
+                if key in existing:
+                    continue
+                existing.add(key)
+                deduped_steps.append(step)
             new_items: list[ChecklistItem] = []
-            for index, step in enumerate(steps, start=1):
+            for index, step in enumerate(deduped_steps, start=1):
                 item = ChecklistItem(
                     assignment_id=assignment_id,
                     text=step,
@@ -575,7 +692,15 @@ class AgentService:
             checklist=checklist,
         )
 
-    def create(self, request: AgentCreateRequest) -> AgentCreateResponse:
+    def create(
+        self,
+        request: AgentCreateRequest,
+        *,
+        cancel_event: Event | None = None,
+        on_stage: Callable[[str], None] | None = None,
+    ) -> AgentCreateResponse:
+        self._check_cancel(cancel_event)
+        self._stage(on_stage, "preparing")
         config = self.context.config.ai
         if not config.enabled:
             raise AIDisabledError("Enable AI in Settings first.")
@@ -697,6 +822,8 @@ class AgentService:
                 config,
                 started,
                 "AI is unavailable right now. Used the simple local planner.",
+                cancel_event=cancel_event,
+                on_stage=on_stage,
             )
 
         messages = CREATOR_PROMPT.format_messages(
@@ -715,7 +842,11 @@ class AgentService:
         )
 
         try:
+            self._check_cancel(cancel_event)
+            self._stage(on_stage, "provider")
             parsed, raw = invoke_structured(creator_model, CreatorOutput, messages)
+            self._stage(on_stage, "validating")
+            self._check_cancel(cancel_event)
             proposed_title = (request.title or "").strip()
             if not proposed_title:
                 proposed_title = (parsed.title or "").strip()
@@ -735,6 +866,8 @@ class AgentService:
             plan = self._normalize_plan(plan)
             if not self._plan_has_content(plan):
                 raise AgentValidationError("The AI returned an empty plan")
+            self._check_cancel(cancel_event)
+            self._stage(on_stage, "saving")
             artifact = ArtifactService(self.context).create_from_plan(
                 plan, note_id=note_id, assignment_id=assignment_id
             )
@@ -754,7 +887,13 @@ class AgentService:
                 ai_used=True,
                 notice=None,
             )
+        except AgentCancelledError:
+            self._finish_cancelled(run_id, started)
+            raise
         except Exception as exc:  # noqa: BLE001
+            if cancel_event is not None and cancel_event.is_set():
+                self._finish_cancelled(run_id, started)
+                raise AgentCancelledError("The task was cancelled") from None
             logger.warning(
                 "Creator plan failed; using local fallback: %s",
                 redact(f"{type(exc).__name__}: {exc}")[:500],
@@ -766,6 +905,8 @@ class AgentService:
                 config,
                 started,
                 "The AI plan was incomplete. Used the simple local planner.",
+                cancel_event=cancel_event,
+                on_stage=on_stage,
             )
 
     def _fallback_creator(
@@ -776,7 +917,18 @@ class AgentService:
         config,
         started: float,
         notice: str,
+        *,
+        cancel_event: Event | None = None,
+        on_stage: Callable[[str], None] | None = None,
     ) -> AgentCreateResponse:
+        try:
+            self._check_cancel(cancel_event)
+            self._stage(on_stage, "validating")
+            self._check_cancel(cancel_event)
+            self._stage(on_stage, "saving")
+        except AgentCancelledError:
+            self._finish_cancelled(run_id, started)
+            raise
         plan = sample_plan(
             (request.title or "").strip()
             or request.request[:80]

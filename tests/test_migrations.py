@@ -42,7 +42,7 @@ def test_multiple_attachment_upgrade_from_phase7_schema(tmp_path: Path) -> None:
         version = connection.execute(
             "SELECT version_num FROM alembic_version"
         ).fetchone()[0]
-        assert version == "0005_multiple_attachments"
+        assert version == "0006_note_summary_history"
         connection.execute(
             "INSERT INTO attachments "
             "(id, note_id, file_name, mime, size_bytes, storage_path, sha256, "

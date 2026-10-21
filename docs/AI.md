@@ -112,9 +112,12 @@ AI is available in three focused places. There is no general-purpose chatbot.
 | **Creator** | prompt + optional note/assignment | a validated `Plan`, then an artifact | `POST /api/agents/create` |
 
 The note editor shows **Summarize** only when AI is enabled. It is disabled while
-the note has unsaved changes; a successful run bumps the note version and shows
-the bullets in an **AI summary** card. The assignment checklist shows **Break it
-down**. The Create card shows **Use AI planning**, can attach an optional source
+the note has unsaved changes; a successful run stores the bullets without
+changing the note content version. The summary records its source version, so
+later edits mark it **Stale**. The editor also exposes the latest 20 summaries in
+a collapsible history and lets the user regenerate the current one. The
+assignment checklist shows **Break it down**; repeated runs skip steps already
+present. The Create card shows **Use AI planning**, can attach an optional source
 note, and falls back to the local planner if the provider fails.
 
 ### Assistant workspace
@@ -122,15 +125,16 @@ note, and falls back to the local planner if the provider fails.
 The `/assistant` screen turns the three task endpoints into a focused work
 assistant. Choose **Plan a file**, **Summarize a note**, or **Break down an
 assignment**, then review the request before running it. The review card shows
-the active provider and model. Running tasks show a local progress state and a
-cancel control; completed tasks show artifact download/preview or the resulting
-summary/steps. Run ids and execution metadata are collapsed by default; raw
-provider traces are never displayed.
+the active provider and model. Running tasks stream stage events from the local
+server and show a cancel control; completed tasks show artifact
+download/preview or the resulting summary/steps. Run ids and execution metadata
+are collapsed by default; raw provider traces are never displayed.
 
 Completed, failed, and cancelled tasks are kept in browser `localStorage`
-(capped at 30 turns) and off-screen turns use CSS `content-visibility`. The
-cancel control aborts the client wait; the synchronous backend request may still
-finish (B-058).
+(capped at 30 turns) and off-screen turns use CSS `content-visibility`. Cancel
+marks the server task cancelled and prevents local writes; an in-flight provider
+HTTP request may finish upstream (B-062). The stream carries progress and the
+final response, not every model token.
 
 ### Structured output
 

@@ -30,6 +30,7 @@ import { Spinner } from "../components/ui/Spinner";
 import {
   api,
   inlineDownloadUrl,
+  streamAgentTask,
   type Artifact,
 } from "../lib/api";
 import { cn, formatBytes, formatRelative } from "../lib/utils";
@@ -198,8 +199,10 @@ export default function AssistantPage() {
   const [assignmentId, setAssignmentId] = useState("");
   const [review, setReview] = useState<RunRequest | null>(null);
   const [running, setRunning] = useState<RunRequest | null>(null);
+  const [runningStage, setRunningStage] = useState("preparing");
   const [history, setHistory] = useState<Turn[]>(readHistory);
   const controllerRef = useRef<AbortController | null>(null);
+  const taskIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     try {
@@ -211,6 +214,9 @@ export default function AssistantPage() {
 
   useEffect(
     () => () => {
+      if (taskIdRef.current) {
+        void api.cancelAgentTask(taskIdRef.current).catch(() => undefined);
+      }
       controllerRef.current?.abort();
     },
     [],
@@ -269,10 +275,60 @@ export default function AssistantPage() {
     controllerRef.current = controller;
     setReview(null);
     setRunning(request);
+    setRunningStage("preparing");
     const createdAt = new Date().toISOString();
+    let taskId: string | null = null;
     try {
+      const task = await api.startAgentTask(
+        request.kind === "create"
+          ? {
+              kind: "create",
+              request: request.prompt,
+              format: request.format,
+              note_id: request.noteId || undefined,
+            }
+          : request.kind === "summarize"
+            ? { kind: "summarize", note_id: request.noteId }
+            : { kind: "breakdown", assignment_id: request.assignmentId },
+      );
+      taskId = task.task_id;
+      taskIdRef.current = task.task_id;
+      const final = await streamAgentTask(
+        task.task_id,
+        (event) => {
+          if (event.event === "stage") {
+            setRunningStage(String(event.data.stage ?? "preparing"));
+          }
+        },
+        controller.signal,
+      );
+      if (final.event === "cancelled") {
+        setHistory((current) => [
+          {
+            id: newTurnId(),
+            kind: request.kind,
+            label: requestTitle(request, noteList, assignmentList, formatList),
+            createdAt,
+            status: "cancelled",
+            request,
+            error: String(final.data.message ?? "The task was cancelled."),
+            model: config.data?.ai.model,
+            provider: config.data?.ai.provider,
+          },
+          ...current,
+        ]);
+        toast.info("Request cancelled");
+        return;
+      }
+      if (final.event === "failed") {
+        throw new Error(
+          String(final.data.message ?? "The request did not complete."),
+        );
+      }
+      const data = final.data;
+      const runId =
+        typeof data.agent_run_id === "string" ? data.agent_run_id : undefined;
       if (request.kind === "summarize") {
-        const result = await api.summarizeNote(request.noteId, controller.signal);
         setHistory((current) => [
           {
             id: newTurnId(),
@@ -281,21 +337,24 @@ export default function AssistantPage() {
             createdAt,
             status: "completed",
             request,
-            runId: result.agent_run_id,
-            output: result.summary,
+            runId,
+            output: String(data.summary ?? ""),
             model: config.data?.ai.model,
             provider: config.data?.ai.provider,
           },
           ...current,
         ]);
         void queryClient.invalidateQueries({ queryKey: ["notes"] });
+        void queryClient.invalidateQueries({ queryKey: ["note-summaries"] });
         void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
         toast.success("Summary ready");
       } else if (request.kind === "breakdown") {
-        const result = await api.breakdownAssignment(
-          request.assignmentId,
-          controller.signal,
-        );
+        const subtasks = Array.isArray(data.sub_tasks)
+          ? (data.sub_tasks as Array<{ text?: string }>)
+          : [];
+        const steps = subtasks
+          .map((item) => (typeof item.text === "string" ? item.text : ""))
+          .filter(Boolean);
         setHistory((current) => [
           {
             id: newTurnId(),
@@ -304,8 +363,8 @@ export default function AssistantPage() {
             createdAt,
             status: "completed",
             request,
-            runId: result.agent_run_id,
-            steps: result.sub_tasks.map((item) => item.text),
+            runId,
+            steps,
             model: config.data?.ai.model,
             provider: config.data?.ai.provider,
           },
@@ -313,16 +372,17 @@ export default function AssistantPage() {
         ]);
         void queryClient.invalidateQueries({ queryKey: ["assignments"] });
         void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
-        toast.success("Checklist steps ready");
-      } else {
-        const result = await api.agentCreate(
-          {
-            request: request.prompt,
-            format: request.format,
-            note_id: request.noteId || undefined,
-          },
-          controller.signal,
+        toast.success(
+          steps.length
+            ? "Checklist steps ready"
+            : "Nothing new to add — the checklist already covers this.",
         );
+      } else {
+        const artifact = data.artifact as Artifact | undefined;
+        if (!artifact) throw new Error("The task completed without a file");
+        const aiUsed = Boolean(data.ai_used);
+        const notice =
+          typeof data.notice === "string" ? data.notice : undefined;
         setHistory((current) => [
           {
             id: newTurnId(),
@@ -331,16 +391,16 @@ export default function AssistantPage() {
             createdAt,
             status: "completed",
             request,
-            runId: result.agent_run_id,
-            artifact: result.artifact,
+            runId,
+            artifact,
             model: config.data?.ai.model,
             provider: config.data?.ai.provider,
           },
           ...current,
         ]);
         void queryClient.invalidateQueries({ queryKey: ["artifacts"] });
-        toast.success(result.ai_used ? "File created with AI" : "File created with the local planner", {
-          description: result.notice ?? result.artifact.title,
+        toast.success(aiUsed ? "File created with AI" : "File created with the local planner", {
+          description: notice ?? artifact.title,
         });
       }
       setPrompt("");
@@ -371,6 +431,9 @@ export default function AssistantPage() {
         });
       }
     } finally {
+      if (taskId) {
+        taskIdRef.current = null;
+      }
       if (controllerRef.current === controller) {
         controllerRef.current = null;
       }
@@ -379,6 +442,9 @@ export default function AssistantPage() {
   }
 
   function stop() {
+    if (taskIdRef.current) {
+      void api.cancelAgentTask(taskIdRef.current).catch(() => undefined);
+    }
     controllerRef.current?.abort();
   }
 
@@ -586,7 +652,10 @@ export default function AssistantPage() {
                 <div className="rounded-lg border border-border bg-surface-2/50 p-3">
                   <div className="flex items-center justify-between gap-3">
                     <p className="flex items-center gap-2 text-[13px] font-medium text-ink-1">
-                      <Spinner /> Working on your task
+                      <Spinner />{" "}
+                      {runningStage === "cancelling"
+                        ? "Cancelling the task"
+                        : "Working on your task"}
                     </p>
                     <Button size="sm" variant="secondary" onClick={stop}>
                       <Square className="h-3 w-3" />
@@ -594,19 +663,28 @@ export default function AssistantPage() {
                     </Button>
                   </div>
                   <div className="mt-3 space-y-2">
-                    {["Preparing the request", "Waiting for the provider", "Validating the result"].map(
-                      (step, index) => (
-                        <p key={step} className="flex items-center gap-2 text-xs text-ink-3">
+                    {[
+                      ["preparing", "Preparing the request"],
+                      ["provider", "Waiting for the provider"],
+                      ["validating", "Validating the result"],
+                      ["saving", "Saving the result"],
+                    ].map(([stage, label]) => {
+                      const order = ["preparing", "provider", "validating", "saving"];
+                      const active =
+                        runningStage === "cancelling" ||
+                        order.indexOf(stage) <= order.indexOf(runningStage);
+                      return (
+                        <p key={stage} className="flex items-center gap-2 text-xs text-ink-3">
                           <span
                             className={cn(
                               "h-1.5 w-1.5 rounded-full",
-                              index === 0 ? "bg-accent" : "bg-border-strong",
+                              active ? "bg-accent" : "bg-border-strong",
                             )}
                           />
-                          {step}
+                          {label}
                         </p>
-                      ),
-                    )}
+                      );
+                    })}
                   </div>
                 </div>
               ) : null}

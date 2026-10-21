@@ -1,16 +1,26 @@
 from __future__ import annotations
 
+import asyncio
+import json
+
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.responses import StreamingResponse
 
 from kivora.api.deps import get_context
 from kivora.core.context import AppContext
 from kivora.schemas import (
     AgentCreateRequest,
     AgentCreateResponse,
+    AgentTaskRequest,
+    AgentTaskStarted,
     BreakdownRequest,
     BreakdownResponse,
     SummarizeRequest,
     SummarizeResponse,
+)
+from kivora.services.agent_tasks import (
+    AgentTaskNotFoundError,
+    registry,
 )
 from kivora.services.agents import (
     AgentQuotaError,
@@ -118,3 +128,61 @@ def create(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail={"code": "invalid_agent_request", "message": str(exc)},
         ) from exc
+
+
+@router.post(
+    "/agents/tasks",
+    response_model=AgentTaskStarted,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def start_agent_task(
+    payload: AgentTaskRequest,
+    context: AppContext = Depends(get_context),
+) -> AgentTaskStarted:
+    return registry.start(context, payload, asyncio.get_running_loop())
+
+
+@router.get("/agents/tasks/{task_id}/events")
+async def agent_task_events(task_id: str) -> StreamingResponse:
+    try:
+        task = registry.get(task_id)
+    except AgentTaskNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "agent_task_not_found", "message": "Task not found"},
+        ) from exc
+
+    async def events():  # noqa: ANN202
+        while True:
+            try:
+                event = await asyncio.wait_for(task.queue.get(), timeout=15)
+            except TimeoutError:
+                yield ": keepalive\n\n"
+                continue
+            yield (
+                f"event: {event.event}\n"
+                f"data: {json.dumps(event.data, ensure_ascii=False)}\n\n"
+            )
+            if event.event in {"completed", "failed", "cancelled"}:
+                break
+
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@router.post("/agents/tasks/{task_id}/cancel")
+def cancel_agent_task(task_id: str) -> dict[str, str | bool]:
+    try:
+        task = registry.cancel(task_id)
+    except AgentTaskNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "agent_task_not_found", "message": "Task not found"},
+        ) from exc
+    return {"task_id": task.id, "cancelled": True, "status": task.status}

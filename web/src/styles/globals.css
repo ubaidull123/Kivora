@@ -263,3 +263,17 @@ select {
 .markdown th { background: var(--k-surface-2); color: var(--k-ink-1); }
 .markdown hr { border: 0; border-top: 1px solid var(--k-border); margin: 1.5rem 0; }
 .markdown img { max-width: 100%; border-radius: 8px; }
+
+/* Keep Sonner's rich-color toasts on Kivora's semantic palette. */
+html [data-sonner-toaster][data-sonner-theme="light"],
+html [data-sonner-toaster][data-sonner-theme="dark"] {
+  --success-text: var(--k-success);
+  --success-bg: var(--k-success-soft);
+  --success-border: var(--k-success);
+  --warning-text: var(--k-warn);
+  --warning-bg: var(--k-warn-soft);
+  --warning-border: var(--k-warn);
+  --error-text: var(--k-danger);
+  --error-bg: var(--k-danger-soft);
+  --error-border: var(--k-danger);
+}

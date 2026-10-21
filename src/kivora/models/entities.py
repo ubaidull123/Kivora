@@ -124,6 +124,7 @@ class Note(Base, TimestampMixin):
     body_bytes: Mapped[int] = mapped_column(Integer, default=0)
     version: Mapped[int] = mapped_column(Integer, default=1)
     summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    summary_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
     last_saved_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     deleted_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
 
@@ -135,6 +136,11 @@ class Note(Base, TimestampMixin):
         order_by="Attachment.created_at",
     )
     artifacts: Mapped[list[Artifact]] = relationship(back_populates="note")
+    summary_history: Mapped[list[NoteSummaryRecord]] = relationship(
+        back_populates="note",
+        cascade="all, delete-orphan",
+        order_by="NoteSummaryRecord.created_at.desc()",
+    )
 
     __table_args__ = (
         Index("ix_notes_course_id", "course_id"),
@@ -142,6 +148,23 @@ class Note(Base, TimestampMixin):
         Index("ix_notes_updated_at", "updated_at"),
         Index("ix_notes_deleted_at", "deleted_at"),
     )
+
+
+class NoteSummaryRecord(Base):
+    __tablename__ = "note_summaries"
+
+    id: Mapped[str] = mapped_column(String(26), primary_key=True, default=new_id)
+    note_id: Mapped[str] = mapped_column(
+        ForeignKey("notes.id", ondelete="CASCADE"), nullable=False
+    )
+    summary: Mapped[str] = mapped_column(Text)
+    source_version: Mapped[int] = mapped_column(Integer)
+    agent_run_id: Mapped[str | None] = mapped_column(String(26), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    note: Mapped[Note] = relationship(back_populates="summary_history")
+
+    __table_args__ = (Index("ix_note_summaries_note_id", "note_id"),)
 
 
 class Attachment(Base):

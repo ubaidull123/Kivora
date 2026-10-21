@@ -77,7 +77,7 @@ def test_summarize_stores_three_bullets_and_redacts(
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["summary"] == "- First point\n- Second point\n- Third point"
-    assert body["note_version"] == note["version"] + 1
+    assert body["note_version"] == note["version"]
 
     system = str(captured["messages"][0].content)
     human = " ".join(
@@ -94,6 +94,7 @@ def test_summarize_stores_three_bullets_and_redacts(
         assert stored is not None
         assert stored.summary == body["summary"]
         assert stored.version == body["note_version"]
+        assert stored.summary_version == note["version"]
         runs = list(session.scalars(select(AgentRun)).all())
         assert len(runs) == 1
         assert runs[0].agent_type == "summarize"
@@ -104,6 +105,80 @@ def test_summarize_stores_three_bullets_and_redacts(
 
     fetched = client.get(f"/api/notes/{note['id']}").json()
     assert fetched["summary"] == body["summary"]
+    assert fetched["summary_stale"] is False
+    history = client.get(f"/api/notes/{note['id']}/summaries").json()
+    assert len(history) == 1
+    assert history[0]["summary"] == body["summary"]
+    assert history[0]["source_version"] == note["version"]
+
+
+def test_summary_history_marks_stale_after_note_edit(
+    client: TestClient, monkeypatch
+) -> None:
+    _enable_ai(client)
+    _fake_model(monkeypatch)
+    _fake_structured(
+        monkeypatch,
+        SummaryOutput(bullets=["One", "Two", "Three"]),
+    )
+    note = client.post(
+        "/api/notes",
+        json={"title": "History note", "body": "Original content."},
+    ).json()
+
+    first = client.post("/api/agents/summarize", json={"note_id": note["id"]})
+    assert first.status_code == 200, first.text
+    fetched = client.get(f"/api/notes/{note['id']}").json()
+    assert fetched["summary_stale"] is False
+
+    updated = client.patch(
+        f"/api/notes/{note['id']}",
+        json={"body": "Revised content.", "version": note["version"]},
+    )
+    assert updated.status_code == 200
+    stale = client.get(f"/api/notes/{note['id']}").json()
+    assert stale["summary_stale"] is True
+    assert len(client.get(f"/api/notes/{note['id']}/summaries").json()) == 1
+
+    second = client.post("/api/agents/summarize", json={"note_id": note["id"]})
+    assert second.status_code == 200, second.text
+    refreshed = client.get(f"/api/notes/{note['id']}").json()
+    assert refreshed["summary_stale"] is False
+    history = client.get(f"/api/notes/{note['id']}/summaries").json()
+    assert len(history) == 2
+    assert history[0]["source_version"] == refreshed["version"]
+    assert history[1]["source_version"] == note["version"]
+
+
+def test_breakdown_deduplicates_existing_steps(
+    client: TestClient,
+    course_factory,
+    assignment_factory,
+    monkeypatch,
+) -> None:
+    _enable_ai(client)
+    _fake_model(monkeypatch)
+    _fake_structured(
+        monkeypatch,
+        BreakdownOutput(steps=["Read the brief", "Draft an outline", "Submit"]),
+    )
+    course = course_factory()
+    assignment = assignment_factory(course["id"])
+
+    first = client.post(
+        "/api/agents/breakdown", json={"assignment_id": assignment["id"]}
+    )
+    assert first.status_code == 200, first.text
+    assert len(first.json()["sub_tasks"]) == 3
+
+    second = client.post(
+        "/api/agents/breakdown", json={"assignment_id": assignment["id"]}
+    )
+    assert second.status_code == 200, second.text
+    body = second.json()
+    assert body["sub_tasks"] == []
+    assert len(body["checklist"]) == 3
+    assert len({item["text"].casefold() for item in body["checklist"]}) == 3
 
 
 def test_breakdown_adds_checklist_items(
@@ -656,7 +731,7 @@ def test_invalid_structured_summary_falls_back(
     assert response.status_code == 200
     body = response.json()
     assert body["summary"].count("- ") == 3
-    assert body["note_version"] == 2
+    assert body["note_version"] == note["version"]
 
 
 def test_creator_rejects_an_unknown_format(client: TestClient) -> None:

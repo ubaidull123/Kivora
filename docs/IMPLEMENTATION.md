@@ -153,9 +153,12 @@ The full schema is in `src/kivora/models/entities.py`; migrations are in
 | DELETE | `/api/config/ai-key` | remove the key |
 | GET | `/api/ai/providers` | provider presets |
 | POST | `/api/ai/test` | LangChain connection test |
-| POST | `/api/agents/summarize` | note → 3-bullet summary stored on the note |
+| POST | `/api/agents/summarize` | note → 3-bullet summary with source version/history |
 | POST | `/api/agents/breakdown` | assignment → 3–7 checklist steps |
 | POST | `/api/agents/create` | prompt/source → AI plan → validated artifact |
+| POST | `/api/agents/tasks` | start streamed task for the Assistant |
+| GET | `/api/agents/tasks/{id}/events` | SSE progress and final result |
+| POST | `/api/agents/tasks/{id}/cancel` | server-side task cancellation |
 | GET/POST | `/api/courses` | list / create courses |
 | GET/PATCH/DELETE | `/api/courses/{id}` | detail / update / soft delete |
 | GET/POST | `/api/assignments` | list / create assignments |
@@ -209,8 +212,10 @@ the same provider settings.
 ### Agents
 
 - **Summarizer** returns exactly three bullets and stores them on
-  `notes.summary`, bumping `notes.version`.
-- **Breakdown** returns 3–7 steps and appends them to the assignment checklist.
+  `notes.summary` with `notes.summary_version`; content versions are unchanged.
+  Successful summaries also append to `note_summaries` (latest 20 retained).
+- **Breakdown** returns 3–7 steps and appends only steps that are not already
+  present in the assignment checklist (case/whitespace normalized).
 - **Creator** returns a structured `Plan` for the requested format, then runs
   the same adapter/validator/write pipeline as the deterministic planner.
 
@@ -313,6 +318,7 @@ admin rights. User data is kept in `%LOCALAPPDATA%\Kivora`.
 | 7 | Semantic themes, shell redesign, pagination, AI assistant workspace, responsive QA | **Done** |
 | 8 | Multiple attachments, text previews, course-scoped manual assignment order | **Done** |
 | 9 | Calendar week view, drag/keyboard rescheduling, Activity filters | **Done** |
+| 10 | Summary history/stale markers, Breakdown dedupe, streamed assistant cancellation | **Done** |
 
 Every deferred item is tracked in [`BACKLOG.md`](BACKLOG.md). A phase is not
 closed until its limits are represented there.

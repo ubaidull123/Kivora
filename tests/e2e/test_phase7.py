@@ -128,22 +128,35 @@ def test_assistant_reviews_runs_and_keeps_history(page: Page) -> None:
         ),
     )
 
-    def create(route) -> None:  # noqa: ANN001
+    def start_task(route) -> None:  # noqa: ANN001
         captured["payload"] = route.request.post_data_json
         route.fulfill(
-            status=201,
+            status=202,
             content_type="application/json",
             body=json.dumps(
                 {
-                    "agent_run_id": "run-assistant",
-                    "artifact": artifact,
-                    "ai_used": True,
-                    "notice": None,
+                    "task_id": "task-assistant",
+                    "kind": "create",
+                    "provider": "openrouter",
+                    "model": "test-model",
                 }
             ),
         )
 
-    page.route("**/api/agents/create", create)
+    page.route("**/api/agents/tasks", start_task)
+    page.route(
+        re.compile(r".*/api/agents/tasks/task-assistant/events"),
+        lambda route: route.fulfill(
+            status=200,
+            content_type="text/event-stream",
+            body=(
+                'event: stage\n'
+                'data: {"stage":"provider","message":"Waiting for the provider"}\n\n'
+                'event: completed\n'
+                f'data: {json.dumps({"agent_run_id": "run-assistant", "artifact": artifact, "ai_used": True, "notice": None})}\n\n'
+            ),
+        ),
+    )
     page.goto(f"{BASE_URL}/assistant")
     page.get_by_label("What do you need?").fill(
         "Make a concise revision plan for a biology exam."

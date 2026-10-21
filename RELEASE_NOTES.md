@@ -23,6 +23,9 @@ for Windows, with a matching macOS/Linux source install.
   compact shell, responsive mobile navigation, explicit pagination, a file-type
   dropdown, and a task-based AI assistant workspace with review, retry, history,
   and artifact actions.
+- AI summaries keep history and show when they are stale; Breakdown no longer
+  duplicates existing checklist steps; Assistant tasks stream progress and can
+  be cancelled server-side.
 - Calendar has a Monday–Sunday week view with drag-to-reschedule and keyboard
   move controls. Activity history can be filtered by agent, status, and date.
 - Notes can hold up to 12 attachments with per-file preview/download/delete,

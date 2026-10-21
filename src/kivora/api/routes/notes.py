@@ -4,7 +4,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
 from kivora.api.deps import get_context
 from kivora.core.context import AppContext
-from kivora.schemas import NoteCreate, NoteOut, NoteSummary, NoteUpdate
+from kivora.schemas import (
+    NoteCreate,
+    NoteOut,
+    NoteSummary,
+    NoteSummaryRecordOut,
+    NoteUpdate,
+)
 from kivora.services.notes import (
     NoteNotFoundError,
     NoteService,
@@ -57,6 +63,20 @@ def create_note(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail={"code": "invalid_note", "message": str(exc)},
         ) from exc
+
+
+@router.get(
+    "/notes/{note_id}/summaries", response_model=list[NoteSummaryRecordOut]
+)
+def list_summaries(
+    note_id: str,
+    limit: int = Query(default=20, ge=1, le=50),
+    service: NoteService = Depends(_service),
+) -> list[NoteSummaryRecordOut]:
+    try:
+        return service.list_summaries(note_id, limit=limit)
+    except NoteNotFoundError as exc:
+        raise _not_found() from exc
 
 
 @router.get("/notes/{note_id}", response_model=NoteOut)

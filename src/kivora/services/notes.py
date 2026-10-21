@@ -4,12 +4,20 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from kivora.core.context import AppContext
-from kivora.models import Assignment, Attachment, Course, Note, utcnow
+from kivora.models import (
+    Assignment,
+    Attachment,
+    Course,
+    Note,
+    NoteSummaryRecord,
+    utcnow,
+)
 from kivora.schemas import (
     AttachmentOut,
     NoteCreate,
     NoteOut,
     NoteSummary,
+    NoteSummaryRecordOut,
     NoteUpdate,
 )
 
@@ -115,6 +123,12 @@ class NoteService:
             attachments=attachments,
             attachment=attachments[0] if attachments else None,
             summary=note.summary,
+            summary_version=note.summary_version,
+            summary_stale=bool(
+                note.summary
+                and note.summary_version is not None
+                and note.summary_version != note.version
+            ),
             created_at=note.created_at,
             updated_at=note.updated_at,
         )
@@ -153,6 +167,31 @@ class NoteService:
     def get(self, note_id: str) -> NoteOut:
         with self.context.db.session() as session:
             return self._to_out(self._find_model(session, note_id))
+
+    def list_summaries(self, note_id: str, limit: int = 20) -> list[NoteSummaryRecordOut]:
+        with self.context.db.session() as session:
+            self._find_model(session, note_id)
+            records = list(
+                session.scalars(
+                    select(NoteSummaryRecord)
+                    .where(NoteSummaryRecord.note_id == note_id)
+                    .order_by(
+                        NoteSummaryRecord.created_at.desc(),
+                        NoteSummaryRecord.id.desc(),
+                    )
+                    .limit(limit)
+                ).all()
+            )
+            return [
+                NoteSummaryRecordOut(
+                    id=record.id,
+                    summary=record.summary,
+                    source_version=record.source_version,
+                    agent_run_id=record.agent_run_id,
+                    created_at=record.created_at,
+                )
+                for record in records
+            ]
 
     def create(self, data: NoteCreate) -> NoteOut:
         title = data.title.strip() or "Untitled"

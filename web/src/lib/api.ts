@@ -284,8 +284,18 @@ export interface Note {
   attachments: Attachment[];
   attachment: Attachment | null;
   summary: string | null;
+  summary_version: number | null;
+  summary_stale: boolean;
   created_at: string;
   updated_at: string;
+}
+
+export interface NoteSummaryRecord {
+  id: string;
+  summary: string;
+  source_version: number;
+  agent_run_id: string | null;
+  created_at: string;
 }
 
 export interface NoteSummary {
@@ -353,6 +363,29 @@ export interface AgentCreateResponse {
   artifact: Artifact;
   ai_used: boolean;
   notice: string | null;
+}
+
+export type AgentTaskKind = "summarize" | "breakdown" | "create";
+
+export interface AgentTaskPayload {
+  kind: AgentTaskKind;
+  note_id?: string;
+  assignment_id?: string;
+  request?: string;
+  format?: string;
+  title?: string;
+}
+
+export interface AgentTaskStarted {
+  task_id: string;
+  kind: AgentTaskKind;
+  provider: string;
+  model: string;
+}
+
+export interface AgentTaskEvent {
+  event: "stage" | "completed" | "failed" | "cancelled";
+  data: Record<string, unknown>;
 }
 
 export interface DataCounts {
@@ -580,6 +613,10 @@ export const api = {
     limit?: number;
   }) => request<NoteSummary[]>(`/api/notes${queryString(params ?? {})}`),
   note: (id: string) => request<Note>(`/api/notes/${id}`),
+  noteSummaries: (id: string, limit = 20) =>
+    request<NoteSummaryRecord[]>(
+      `/api/notes/${id}/summaries${queryString({ limit })}`,
+    ),
   createNote: (payload: NotePayload) =>
     request<Note>("/api/notes", {
       method: "POST",
@@ -639,6 +676,16 @@ export const api = {
       body: JSON.stringify(payload),
       signal,
     }),
+  startAgentTask: (payload: AgentTaskPayload) =>
+    request<AgentTaskStarted>("/api/agents/tasks", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  cancelAgentTask: (taskId: string) =>
+    request<{ task_id: string; cancelled: boolean; status: string }>(
+      `/api/agents/tasks/${taskId}/cancel`,
+      { method: "POST" },
+    ),
   audit: (
     limit = 100,
     filters?: { agent_type?: string; status?: string; days?: number },
@@ -689,6 +736,78 @@ export async function uploadAttachment(
     throw new ApiError(message, response.status, detail);
   }
   return (await response.json()) as Attachment;
+}
+
+export async function streamAgentTask(
+  taskId: string,
+  onEvent: (event: AgentTaskEvent) => void,
+  signal?: AbortSignal,
+): Promise<AgentTaskEvent> {
+  const response = await fetch(`/api/agents/tasks/${taskId}/events`, {
+    signal,
+    headers: { Accept: "text/event-stream" },
+  });
+  if (!response.ok) {
+    let detail: unknown;
+    try {
+      detail = (await response.json())?.detail;
+    } catch {
+      detail = null;
+    }
+    const message =
+      typeof detail === "object" && detail !== null && "message" in detail
+        ? String((detail as { message: unknown }).message)
+        : `Could not open the task stream (${response.status})`;
+    throw new ApiError(message, response.status, detail);
+  }
+  if (!response.body) throw new Error("The task stream was empty");
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let finalEvent: AgentTaskEvent | null = null;
+
+  function dispatch(chunk: string) {
+    let event = "message";
+    const data: string[] = [];
+    for (const rawLine of chunk.split("\n")) {
+      const line = rawLine.replace(/\r$/, "");
+      if (line.startsWith("event:")) event = line.slice(6).trim();
+      if (line.startsWith("data:")) data.push(line.slice(5).trimStart());
+    }
+    if (!data.length) return;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(data.join("\n"));
+    } catch {
+      return;
+    }
+    const result: AgentTaskEvent = {
+      event: event as AgentTaskEvent["event"],
+      data:
+        typeof parsed === "object" && parsed !== null
+          ? (parsed as Record<string, unknown>)
+          : { value: parsed },
+    };
+    onEvent(result);
+    if (["completed", "failed", "cancelled"].includes(result.event)) {
+      finalEvent = result;
+    }
+  }
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let boundary = buffer.indexOf("\n\n");
+    while (boundary >= 0) {
+      dispatch(buffer.slice(0, boundary));
+      buffer = buffer.slice(boundary + 2);
+      boundary = buffer.indexOf("\n\n");
+    }
+  }
+  if (buffer.trim()) dispatch(buffer);
+  if (!finalEvent) throw new Error("The task stream ended before a result");
+  return finalEvent;
 }
 
 async function uploadFile<T>(path: string, file: File): Promise<T> {

@@ -338,8 +338,18 @@ class NoteOut(BaseModel):
     attachments: list[AttachmentOut]
     attachment: AttachmentOut | None = None
     summary: str | None = None
+    summary_version: int | None = None
+    summary_stale: bool = False
     created_at: datetime
     updated_at: datetime
+
+
+class NoteSummaryRecordOut(BaseModel):
+    id: str
+    summary: str
+    source_version: int
+    agent_run_id: str | None
+    created_at: datetime
 
 
 class NoteSummary(BaseModel):
@@ -404,6 +414,22 @@ class AgentCreateResponse(BaseModel):
     artifact: ArtifactOut
     ai_used: bool
     notice: str | None = None
+
+
+class AgentTaskRequest(BaseModel):
+    kind: Literal["summarize", "breakdown", "create"]
+    note_id: str | None = None
+    assignment_id: str | None = None
+    request: str | None = Field(default=None, max_length=20_000)
+    format: str | None = None
+    title: str | None = Field(default=None, max_length=200)
+
+
+class AgentTaskStarted(BaseModel):
+    task_id: str
+    kind: Literal["summarize", "breakdown", "create"]
+    provider: str
+    model: str
 
 
 class DataCounts(BaseModel):

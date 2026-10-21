@@ -9,7 +9,7 @@ one app-data folder, backed by SQLite.
 
 ## Status
 
-**Release candidate — Phase 9 calendar planning.** Courses, assignments, checklists, notes with
+**Release candidate — Phase 10 AI review and streaming.** Courses, assignments, checklists, notes with
 autosave, FTS5 search, attachments, the home dashboard, Upcoming, and Calendar
 are working alongside the full artifact set: DOCX, PDF, PPTX, XLSX, CSV, JSON,
 Jupyter notebooks, Python/JS/TS/SQL, ZIP, Mermaid SVG, and static SVG.
@@ -28,10 +28,11 @@ manifest.
 
 The interface uses a restrained semantic theme system, a stable compact shell,
 explicit pagination, responsive mobile navigation, and a task-based AI
-assistant workspace. Notes now hold multiple previewable attachments, courses support persisted
-manual assignment ordering, and the calendar has a week view with drag and
-keyboard rescheduling. Activity history is filterable. See
-[`docs/PHASE-9.md`](docs/PHASE-9.md).
+assistant workspace. AI summaries keep source-versioned history with stale markers, Breakdown avoids
+duplicate checklist steps, and the Assistant streams server task progress with
+cancellation. Notes hold multiple previewable attachments, courses support
+persisted manual ordering, and the calendar has a week view with drag and
+keyboard rescheduling. See [`docs/PHASE-10.md`](docs/PHASE-10.md).
 
 The release candidate is ready for automated checks. A manual Windows GUI pass
 and code-signing certificates remain before the 0.1.0 tag; see
@@ -50,6 +51,7 @@ See:
 - [`docs/PHASE-7.md`](docs/PHASE-7.md) — premium UI/UX redesign, themes, pagination, assistant, and screenshot QA
 - [`docs/PHASE-8.md`](docs/PHASE-8.md) — multiple attachments, text previews, and manual assignment order
 - [`docs/PHASE-9.md`](docs/PHASE-9.md) — calendar week planning, rescheduling, and Activity filters
+- [`docs/PHASE-10.md`](docs/PHASE-10.md) — summary history, stale markers, Breakdown deduplication, streamed assistant tasks
 - [`RELEASE_NOTES.md`](RELEASE_NOTES.md) — what is in 0.1.0 and what is known
 - [`docs/RELEASE.md`](docs/RELEASE.md) — the release, Windows QA, signing, and rollback runbook
 - [`docs/BACKLOG.md`](docs/BACKLOG.md) — every deferred item, the phase-based work rule, and debugging/upgrade ownership

@@ -18,6 +18,7 @@ with an ID. When an item is resolved, mark it **Done** and add the commit hash.
 | 7 | Premium UI/UX redesign, themes, pagination, assistant workspace, responsive QA (commit `018af78`) | [`PHASE-7.md`](PHASE-7.md) §Limits |
 | 8 | Multiple attachments, text previews, course-scoped manual assignment order (commit `bebd113`) | [`PHASE-8.md`](PHASE-8.md) §Limits |
 | 9 | Calendar week view with rescheduling and Activity filters (commit `8cd617a`) | [`PHASE-9.md`](PHASE-9.md) §Limits |
+| 10 | Summary history/stale markers, Breakdown dedupe, streamed assistant tasks (local verification; CI pending) | [`PHASE-10.md`](PHASE-10.md) §Limits |
 
 ## Phase-based work rule
 
@@ -35,9 +36,10 @@ implemented as an ad-hoc change with no phase and no backlog entry.
 | 4 | Done | B-001–B-010 | LangChain agents, quotas, audit runs, redaction |
 | 5 | Done | B-011–B-021, B-027, B-035–B-036, B-046, B-051 | Export/import, backup/restore, hardening, a11y, academic polish |
 | 6 | Release candidate | B-040–B-045 | Windows QA, signing, installer, release runbook |
-| 7 | Done | B-057–B-058 | Premium UI/UX redesign |
+| 7 | Done | B-057 | Premium UI/UX redesign |
 | 8 | Done | B-030, B-031, B-037 | Multiple attachments, text previews, assignment ordering |
 | 9 | Done | B-039, B-056 | Calendar week planning and audit filters |
+| 10 | In progress | B-047, B-050, B-058 | AI summary history, dedupe, and streaming |
 
 ### Debugging on a completed phase
 
@@ -102,10 +104,10 @@ A phase is complete only when:
 | ID | Area | Item | Why deferred | Target | Priority | Status |
 | --- | --- | --- | --- | --- | --- | --- |
 | B-046 | AI | Editable quota settings (per-minute, daily request, daily token cap) | Phase 4 uses safe hardcoded defaults | Phase 5 | P1 | Done — `f9902a3` |
-| B-047 | AI | Summary history and a stale-summary marker after note edits | The current summary is a single saved field | Later | P2 | Open |
+| B-047 | AI | Summary history and a stale-summary marker after note edits | The current summary is a single saved field | Phase 10 | P2 | In progress |
 | B-048 | AI | Background queue for long Creator/provider calls | Inline calls are acceptable for local files | Later | P2 | Open |
 | B-049 | AI | AI-generated Mermaid source rendered locally | The browser renderer remains the safest path | Later | P2 | Open |
-| B-050 | AI | De-duplicate checklist steps when Breakdown is run repeatedly | Appending is predictable for v1 | Later | P2 | Open |
+| B-050 | AI | De-duplicate checklist steps when Breakdown is run repeatedly | Appending is predictable for v1 | Phase 10 | P2 | In progress |
 | B-051 | AI | Adversarial prompt-injection evaluation suite | Current tests cover note, assignment, and Creator sources | Phase 5 | P1 | Done — `f9902a3` |
 
 ### Phase 5 — Data rights and hardening (complete)
@@ -167,6 +169,13 @@ A phase is complete only when:
 | B-038 | Assignments | Recurring assignments | Not in the v1 job list | Later | P2 | Open |
 | B-039 | Calendar | Week view and drag-to-reschedule | Month + list views are enough for v1 | Phase 9 | P2 | Done — `8cd617a` |
 
+### Phase 10 follow-ups
+
+| ID | Area | Item | Why deferred | Target | Priority | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| B-062 | AI | True upstream request abort and token-level streaming | The local task cancels and discards results, but an in-flight provider HTTP call may finish upstream | Later | P3 | Open |
+| B-063 | Data | Include summary history in portable JSON export/import | Full SQLite backups already preserve the history | Later | P3 | Open |
+
 ### Phase 9 follow-ups
 
 | ID | Area | Item | Why deferred | Target | Priority | Status |
@@ -185,7 +194,7 @@ A phase is complete only when:
 | ID | Area | Item | Why deferred | Target | Priority | Status |
 | --- | --- | --- | --- | --- | --- | --- |
 | B-057 | UX | Premium UI/UX redesign: semantic themes, stable shell, compact density, pagination, responsive layouts, AI assistant workspace, screenshot QA | Phase 7 | Phase 7 | P0 | Done — `018af78` |
-| B-058 | AI/UX | Streaming assistant responses and server-side cancellation | Current synchronous task endpoints only cancel the client wait | Later | P2 | Open |
+| B-058 | AI/UX | Streaming assistant responses and server-side cancellation | Current synchronous task endpoints only cancel the client wait | Phase 10 | P2 | In progress |
 
 ### Release, packaging, and QA
 
