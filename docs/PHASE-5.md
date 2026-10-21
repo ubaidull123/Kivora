@@ -1,6 +1,6 @@
 # Phase 5 — Data rights and hardening
 
-Status: **complete** (2026-10-21).
+Status: **complete** (2026-10-21, commit `f9902a3`).
 
 ## What shipped
 
@@ -112,6 +112,12 @@ Packaged Kivora headless + full E2E suite
 uv build --wheel
 # wheel contains kivora/assets/NotoSans-*.ttf, the UI, and migration 0004
 ```
+
+GitHub Actions run
+[`39611206498`](https://github.com/ubaidull123/Kivora/actions/runs/39611206498)
+is green: Python checks, Web checks, Browser tests, and the Windows installer
+build/smoke test all passed. The Node 20 deprecation annotations are the known
+B-044 maintenance item, not failures.
 
 ## Limits
 
