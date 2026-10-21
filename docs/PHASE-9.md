@@ -48,6 +48,12 @@ Week view at 390/834/1440 px          0 horizontal overflow
 Main bundle                           within the 250 kB gzip budget
 ```
 
+GitHub Actions run
+[`39661349228`](https://github.com/ubaidull123/Kivora/actions/runs/39661349228)
+is green across Python, Web, Browser, and Windows installer jobs. The Windows
+job built, installed, launched, and uninstalled the app; browser tests passed
+the full 29-test suite.
+
 Screenshots:
 
 - [`screenshots/calendar-week-desktop.png`](screenshots/calendar-week-desktop.png)
