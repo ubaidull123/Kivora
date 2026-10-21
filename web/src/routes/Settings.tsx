@@ -3,13 +3,17 @@ import {
   CheckCircle2,
   FolderOpen,
   KeyRound,
+  Monitor,
+  Moon,
   Save,
   ShieldCheck,
+  Sun,
   XCircle,
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { DataSettings } from "../components/DataSettings";
+import { useTheme, type Theme } from "../lib/theme";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import {
@@ -86,6 +90,7 @@ function SettingsForm({
   diagnostics?: Diagnostics;
 }) {
   const queryClient = useQueryClient();
+  const { theme, setTheme } = useTheme();
 
   const [profileName, setProfileName] = useState(config.profile_name);
   const [timezone, setTimezone] = useState(config.timezone);
@@ -129,6 +134,22 @@ function SettingsForm({
   const typedHintLabel = typedKeyHint
     ? (PROVIDER_LABELS[typedKeyHint] ?? typedKeyHint)
     : "";
+
+  const saveTheme = useMutation({
+    mutationFn: (next: Theme) => api.updateConfig({ theme: next }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["config"] });
+    },
+    onError: (error: Error) =>
+      toast.error("Theme saved on this device only", {
+        description: error.message,
+      }),
+  });
+
+  function chooseTheme(next: Theme) {
+    setTheme(next);
+    saveTheme.mutate(next);
+  }
 
   const saveProfile = useMutation({
     mutationFn: () =>
@@ -258,12 +279,14 @@ function SettingsForm({
 
   return (
     <div className="space-y-8">
-      <section>
-        <p className="text-sm font-medium text-accent">Settings</p>
-        <h1 className="mt-1 text-3xl font-semibold tracking-tight text-ink-1">
+      <section className="border-b border-border pb-5">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-3">
+          Settings
+        </p>
+        <h1 className="mt-1 text-[26px] font-semibold leading-tight tracking-[-0.025em] text-ink-1">
           Everything stays on this device.
         </h1>
-        <p className="mt-2 max-w-2xl text-sm leading-6 text-ink-2">
+        <p className="mt-1.5 max-w-2xl text-[13px] leading-6 text-ink-2">
           Your profile, database, artifacts, and keys live in one local folder.
           AI is optional and off by default.
         </p>
@@ -541,11 +564,13 @@ function SettingsForm({
                     placeholder={hasKey ? "A key is already stored" : "sk-…"}
                     autoComplete="off"
                     maxLength={500}
+                    className="min-w-0 flex-1"
                   />
                   <Button
                     variant="secondary"
                     onClick={() => saveKey.mutate()}
                     disabled={!apiKey.trim() || saveKey.isPending}
+                    className="shrink-0 whitespace-nowrap"
                   >
                     {saveKey.isPending ? (
                       <Spinner />
@@ -656,6 +681,43 @@ function SettingsForm({
         <div className="space-y-6">
           <Card>
             <CardHeader>
+              <CardTitle>Appearance</CardTitle>
+              <CardDescription>
+                Choose a theme. System follows this device.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-3 gap-1 rounded-lg bg-surface-2 p-1">
+                {[
+                  { value: "system" as Theme, label: "System", icon: Monitor },
+                  { value: "light" as Theme, label: "Light", icon: Sun },
+                  { value: "dark" as Theme, label: "Dark", icon: Moon },
+                ].map((option) => {
+                  const Icon = option.icon;
+                  const selected = theme === option.value;
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => chooseTheme(option.value)}
+                      className={
+                        selected
+                          ? "flex h-8 items-center justify-center gap-1.5 rounded-md bg-surface-1 text-xs font-medium text-ink-1 shadow-sm"
+                          : "flex h-8 items-center justify-center gap-1.5 rounded-md text-xs font-medium text-ink-3 hover:text-ink-1"
+                      }
+                    >
+                      <Icon className="h-3.5 w-3.5" />
+                      {option.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
               <CardTitle>Local data</CardTitle>
               <CardDescription>
                 One folder holds the database, artifacts, backups, and logs.
@@ -719,7 +781,7 @@ function SettingsForm({
                 <span>API keys never appear in the database or logs.</span>
               </div>
               <p className="pt-2 text-xs text-ink-3">
-                Kivora v{diagnostics?.version ?? "0.1.0"} · Phase 5
+                Kivora v{diagnostics?.version ?? "0.1.0"} · local release candidate
               </p>
             </CardContent>
           </Card>

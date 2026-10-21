@@ -19,7 +19,6 @@ import {
   CardHeader,
   CardTitle,
 } from "./ui/Card";
-import { Input } from "./ui/Input";
 import { Spinner } from "./ui/Spinner";
 import {
   ApiError,
@@ -164,12 +163,12 @@ export function DataSettings() {
                 every row validates.
               </p>
               <div className="mt-3 flex flex-wrap items-center gap-2">
-                <Input
+                <input
                   ref={fileInputRef}
                   type="file"
                   accept=".json,.csv"
                   aria-label="Import file"
-                  className="h-8 max-w-56 px-2 py-1 text-xs"
+                  className="hidden"
                   onChange={(event) => {
                     setImportFile(event.target.files?.[0] ?? null);
                     setImportResult(null);
@@ -179,6 +178,16 @@ export function DataSettings() {
                 <Button
                   size="sm"
                   variant="secondary"
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <Upload className="h-3.5 w-3.5" />
+                  Choose file
+                </Button>
+                <span className="min-w-0 max-w-48 truncate text-xs text-ink-3">
+                  {importFile?.name ?? "No file chosen"}
+                </span>
+                <Button
+                  size="sm"
                   disabled={!importFile || importMutation.isPending}
                   onClick={() => importFile && importMutation.mutate(importFile)}
                 >

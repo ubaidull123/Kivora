@@ -21,7 +21,7 @@ def test_course_assignment_and_weekly_views(page: Page) -> None:
 
     page.goto(f"{base_url}/courses")
     expect(
-        page.get_by_role("heading", name="Your courses.")
+        page.get_by_role("heading", name="Your courses")
     ).to_be_visible()
 
     page.get_by_role("button", name="New course").click()
@@ -55,12 +55,12 @@ def test_course_assignment_and_weekly_views(page: Page) -> None:
     ).to_be_visible()
     expect(page.get_by_text(assignment_title).first).to_be_visible()
     expect(
-        page.get_by_role("heading", name="Next 7 days")
+        page.get_by_role("heading", name="Coming up")
     ).to_be_visible()
 
     page.get_by_role("link", name="Upcoming").first.click()
     expect(
-        page.get_by_role("heading", name="Today and the next seven days.")
+        page.get_by_role("heading", name="Today and the next seven days")
     ).to_be_visible()
     expect(page.get_by_text(assignment_title).first).to_be_visible()
 

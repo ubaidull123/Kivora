@@ -14,7 +14,7 @@ export function Input({
   return (
     <input
       className={cn(
-        "h-10 w-full rounded-lg border border-border bg-surface-1 px-3 text-sm text-ink-1 transition-colors placeholder:text-ink-3 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20",
+        "h-9 w-full rounded-lg border border-border bg-surface-1 px-2.5 text-[13px] text-ink-1 transition-colors placeholder:text-ink-3 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15 disabled:cursor-not-allowed disabled:opacity-50",
         className,
       )}
       {...props}
@@ -29,7 +29,7 @@ export function Textarea({
   return (
     <textarea
       className={cn(
-        "min-h-24 w-full resize-y rounded-lg border border-border bg-surface-1 px-3 py-2 text-sm text-ink-1 transition-colors placeholder:text-ink-3 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20",
+        "min-h-24 w-full resize-y rounded-lg border border-border bg-surface-1 px-2.5 py-2 text-[13px] leading-6 text-ink-1 transition-colors placeholder:text-ink-3 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15 disabled:cursor-not-allowed disabled:opacity-50",
         className,
       )}
       {...props}
@@ -45,7 +45,7 @@ export function Select({
   return (
     <select
       className={cn(
-        "h-10 w-full appearance-none rounded-lg border border-border bg-surface-1 px-3 text-sm text-ink-1 transition-colors focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20",
+        "h-9 w-full rounded-lg border border-border bg-surface-1 px-2.5 text-[13px] text-ink-1 transition-colors focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15 disabled:cursor-not-allowed disabled:opacity-50",
         className,
       )}
       {...props}
@@ -61,7 +61,7 @@ export function Label({
 }: LabelHTMLAttributes<HTMLLabelElement>) {
   return (
     <label
-      className={cn("text-sm font-medium text-ink-2", className)}
+      className={cn("text-[13px] font-medium text-ink-2", className)}
       {...props}
     />
   );
@@ -82,7 +82,7 @@ export function Field({
     <div className="space-y-1.5">
       <Label htmlFor={htmlFor}>{label}</Label>
       {children}
-      {hint ? <p className="text-xs text-ink-3">{hint}</p> : null}
+      {hint ? <p className="text-xs leading-5 text-ink-3">{hint}</p> : null}
     </div>
   );
 }

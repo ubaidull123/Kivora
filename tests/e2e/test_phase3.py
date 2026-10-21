@@ -13,6 +13,13 @@ pytestmark = pytest.mark.skipif(
 )
 
 
+FORMAT_VALUES = {
+    "PowerPoint": "pptx",
+    "Python": "py",
+    "Mermaid diagram": "mermaid",
+}
+
+
 def _download(
     page: Page, format_pattern: str, *, mermaid: bool = False
 ) -> str:
@@ -21,7 +28,7 @@ def _download(
         page.get_by_role("heading", name=re.compile("Good to see you"))
     ).to_be_visible()
 
-    page.get_by_role("button", name=re.compile(format_pattern)).click()
+    page.get_by_label("File type").select_option(FORMAT_VALUES[format_pattern])
     if mermaid:
         page.get_by_label("Mermaid source").fill(
             "graph TD\n  A[Assignment] --> B[Break it down]\n  B --> C[File]"

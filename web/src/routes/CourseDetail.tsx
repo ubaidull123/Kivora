@@ -16,6 +16,7 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 import { CourseForm } from "../components/CourseForm";
 import { EmptyState } from "../components/EmptyState";
 import { NoteList } from "../components/NoteRow";
+import { Pagination } from "../components/Pagination";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import {
@@ -43,6 +44,8 @@ export default function CourseDetail() {
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [assignmentPage, setAssignmentPage] = useState(1);
+  const [notePage, setNotePage] = useState(1);
 
   const course = useQuery({
     queryKey: ["course", id],
@@ -147,28 +150,38 @@ export default function CourseDetail() {
 
   const data = course.data;
   const timezone = config.data?.timezone ?? "UTC";
+  const assignmentItems = assignments.data ?? [];
+  const noteItems = notes.data ?? [];
+  const visibleAssignments = assignmentItems.slice(
+    (assignmentPage - 1) * 15,
+    assignmentPage * 15,
+  );
+  const visibleNotes = noteItems.slice((notePage - 1) * 15, notePage * 15);
 
   return (
     <div className="space-y-6">
       <Link
         to="/courses"
-        className="inline-flex items-center gap-1 text-sm text-ink-3 hover:text-ink-1"
+        className="inline-flex items-center gap-1 text-[13px] text-ink-3 hover:text-ink-1"
       >
         <ArrowLeft className="h-4 w-4" />
         Courses
       </Link>
 
-      <section className="flex flex-wrap items-start justify-between gap-4">
+      <section className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-5">
         <div className="flex min-w-0 items-start gap-3">
           <span
-            className="mt-1.5 h-10 w-2 shrink-0 rounded-full"
+            className="mt-1 h-8 w-1 shrink-0 rounded-full"
             style={{ backgroundColor: data.color }}
           />
           <div className="min-w-0">
-            <h1 className="truncate text-3xl font-semibold tracking-tight text-ink-1">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-3">
+              Course
+            </p>
+            <h1 className="mt-1 truncate text-[26px] font-semibold leading-tight tracking-[-0.025em] text-ink-1">
               {data.name}
             </h1>
-            <p className="mt-1 text-sm text-ink-3">
+            <p className="mt-1 text-[13px] text-ink-3">
               {[data.code, data.term].filter(Boolean).join(" · ") ||
                 "No code or term yet"}
             </p>
@@ -285,12 +298,21 @@ export default function CourseDetail() {
               <div className="flex items-center gap-2 py-6 text-sm text-ink-3">
                 <Spinner /> Loading assignments…
               </div>
-            ) : assignments.data?.length ? (
-              <AssignmentList
-                assignments={assignments.data}
-                timezone={timezone}
-                showCourse={false}
-              />
+            ) : assignmentItems.length ? (
+              <div className="space-y-3">
+                <AssignmentList
+                  assignments={visibleAssignments}
+                  timezone={timezone}
+                  showCourse={false}
+                />
+                <Pagination
+                  page={assignmentPage}
+                  pageSize={15}
+                  total={assignmentItems.length}
+                  onPageChange={setAssignmentPage}
+                  label="assignments"
+                />
+              </div>
             ) : (
               <EmptyState
                 icon={<BookOpen className="h-5 w-5" />}
@@ -314,8 +336,8 @@ export default function CourseDetail() {
               <div>
                 <CardTitle>Notes</CardTitle>
                 <CardDescription>
-                  {notes.data?.length
-                    ? `${notes.data.length} note${notes.data.length === 1 ? "" : "s"} for this course.`
+                  {noteItems.length
+                    ? `${noteItems.length} note${noteItems.length === 1 ? "" : "s"} for this course.`
                     : "Write the first note for this course."}
                 </CardDescription>
               </div>
@@ -334,12 +356,21 @@ export default function CourseDetail() {
               <div className="flex items-center gap-2 py-6 text-sm text-ink-3">
                 <Spinner /> Loading notes…
               </div>
-            ) : notes.data?.length ? (
-              <NoteList
-                notes={notes.data}
-                timezone={timezone}
-                showCourse={false}
-              />
+            ) : noteItems.length ? (
+              <div className="space-y-3">
+                <NoteList
+                  notes={visibleNotes}
+                  timezone={timezone}
+                  showCourse={false}
+                />
+                <Pagination
+                  page={notePage}
+                  pageSize={15}
+                  total={noteItems.length}
+                  onPageChange={setNotePage}
+                  label="notes"
+                />
+              </div>
             ) : (
               <EmptyState
                 icon={<StickyNote className="h-5 w-5" />}

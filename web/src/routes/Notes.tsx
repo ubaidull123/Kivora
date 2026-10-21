@@ -5,6 +5,8 @@ import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { EmptyState } from "../components/EmptyState";
 import { NoteList } from "../components/NoteRow";
+import { PageHeader } from "../components/PageHeader";
+import { Pagination } from "../components/Pagination";
 import { Button } from "../components/ui/Button";
 import {
   Card,
@@ -21,6 +23,8 @@ export default function Notes() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [courseFilter, setCourseFilter] = useState("");
+  const [page, setPage] = useState(1);
+  const pageSize = 15;
 
   const config = useQuery({ queryKey: ["config"], queryFn: api.config });
   const courses = useQuery({ queryKey: ["courses"], queryFn: api.courses });
@@ -48,39 +52,39 @@ export default function Notes() {
   });
 
   const timezone = config.data?.timezone ?? "UTC";
-  const count = notes.data?.length ?? 0;
+  const allNotes = notes.data ?? [];
+  const visible = allNotes.slice((page - 1) * pageSize, page * pageSize);
 
   return (
     <div className="space-y-6">
-      <section className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-sm font-medium text-accent">Notes</p>
-          <h1 className="mt-1 text-3xl font-semibold tracking-tight text-ink-1">
-            What you are learning.
-          </h1>
-          <p className="mt-2 text-sm text-ink-2">
-            Notes save as you type. Attach one file when you need to.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Link to="/search">
-            <Button variant="secondary">
-              <Search className="h-4 w-4" />
-              Search
+      <PageHeader
+        eyebrow="Notes"
+        title="What you are learning"
+        description="Notes save as you type. Attach one file when you need to."
+        actions={
+          <>
+            <Link to="/search">
+              <Button variant="secondary">
+                <Search className="h-4 w-4" />
+                Search
+              </Button>
+            </Link>
+            <Button onClick={() => create.mutate()} disabled={create.isPending}>
+              {create.isPending ? <Spinner /> : <Plus className="h-4 w-4" />}
+              New note
             </Button>
-          </Link>
-          <Button onClick={() => create.mutate()} disabled={create.isPending}>
-            {create.isPending ? <Spinner /> : <Plus className="h-4 w-4" />}
-            New note
-          </Button>
-        </div>
-      </section>
+          </>
+        }
+      />
 
       <div className="flex flex-wrap gap-2">
         <Select
           aria-label="Filter notes by course"
           value={courseFilter}
-          onChange={(event) => setCourseFilter(event.target.value)}
+          onChange={(event) => {
+            setCourseFilter(event.target.value);
+            setPage(1);
+          }}
           className="w-auto min-w-44"
         >
           <option value="">All courses</option>
@@ -94,14 +98,12 @@ export default function Notes() {
 
       <Card>
         <CardHeader>
-          <CardTitle>
-            {count} note{count === 1 ? "" : "s"}
-          </CardTitle>
+          <CardTitle>Notes</CardTitle>
           <CardDescription>
             Newest first. Click a note to open the editor.
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-3">
           {notes.isPending ? (
             <div className="flex items-center gap-2 py-8 text-sm text-ink-3">
               <Spinner /> Loading notes…
@@ -110,8 +112,17 @@ export default function Notes() {
             <p className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
               {notes.error.message}
             </p>
-          ) : notes.data?.length ? (
-            <NoteList notes={notes.data} timezone={timezone} />
+          ) : allNotes.length ? (
+            <>
+              <NoteList notes={visible} timezone={timezone} />
+              <Pagination
+                page={page}
+                pageSize={pageSize}
+                total={allNotes.length}
+                onPageChange={setPage}
+                label="notes"
+              />
+            </>
           ) : (
             <EmptyState
               icon={<StickyNote className="h-5 w-5" />}

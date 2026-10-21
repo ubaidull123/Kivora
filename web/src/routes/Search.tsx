@@ -3,6 +3,8 @@ import { BookOpen, FileText, ListChecks, Search as SearchIcon, X } from "lucide-
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { SearchSnippet } from "../components/MarkdownView";
+import { PageHeader } from "../components/PageHeader";
+import { Pagination } from "../components/Pagination";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { Card, CardContent } from "../components/ui/Card";
@@ -41,6 +43,8 @@ export default function SearchPage() {
   const [query, setQuery] = useState(initial);
   const [debounced, setDebounced] = useState(initial.trim());
   const [filter, setFilter] = useState<Filter>("all");
+  const [page, setPage] = useState(1);
+  const pageSize = 15;
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -58,6 +62,7 @@ export default function SearchPage() {
       api.search(
         debounced,
         filter === "all" ? undefined : [filter],
+        100,
       ),
     enabled,
   });
@@ -65,31 +70,31 @@ export default function SearchPage() {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setDebounced(query.trim());
+    setPage(1);
   }
 
   const items = results.data?.results ?? [];
+  const visible = items.slice((page - 1) * pageSize, page * pageSize);
 
   return (
     <div className="space-y-6">
-      <section>
-        <p className="text-sm font-medium text-accent">Search</p>
-        <h1 className="mt-1 text-3xl font-semibold tracking-tight text-ink-1">
-          Find what you wrote.
-        </h1>
-        <p className="mt-2 text-sm text-ink-2">
-          Search notes, assignments, and courses. Results are ranked by
-          relevance.
-        </p>
-      </section>
+      <PageHeader
+        eyebrow="Search"
+        title="Find what you wrote"
+        description="Search notes, assignments, and courses. Results are ranked by relevance."
+      />
 
       <form onSubmit={submit} className="relative">
         <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" />
         <Input
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setPage(1);
+          }}
           placeholder="Search notes, assignments, courses"
           aria-label="Search"
-          className="h-11 pl-9 pr-10"
+          className="h-10 pl-9 pr-10"
           autoFocus
         />
         {query ? (
@@ -110,7 +115,10 @@ export default function SearchPage() {
             key={item.value}
             size="sm"
             variant={filter === item.value ? "primary" : "secondary"}
-            onClick={() => setFilter(item.value)}
+            onClick={() => {
+              setFilter(item.value);
+              setPage(1);
+            }}
           >
             {item.label}
           </Button>
@@ -160,12 +168,9 @@ export default function SearchPage() {
         </Card>
       ) : (
         <Card>
-          <CardContent className="py-3">
-            <p className="px-2 pb-2 text-xs text-ink-3">
-              {items.length} result{items.length === 1 ? "" : "s"}
-            </p>
+          <CardContent className="space-y-3 py-3">
             <div className="divide-y divide-border">
-              {items.map((result) => {
+              {visible.map((result) => {
                 const meta = KIND_META[result.kind];
                 const Icon = meta.icon;
                 return (
@@ -208,6 +213,13 @@ export default function SearchPage() {
                 );
               })}
             </div>
+            <Pagination
+              page={page}
+              pageSize={pageSize}
+              total={items.length}
+              onPageChange={setPage}
+              label="results"
+            />
           </CardContent>
         </Card>
       )}

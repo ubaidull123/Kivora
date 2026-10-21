@@ -9,7 +9,7 @@ one app-data folder, backed by SQLite.
 
 ## Status
 
-**Release candidate — Phase 6.** Courses, assignments, checklists, notes with
+**Release candidate — Phase 7 UI redesign.** Courses, assignments, checklists, notes with
 autosave, FTS5 search, attachments, the home dashboard, Upcoming, and Calendar
 are working alongside the full artifact set: DOCX, PDF, PPTX, XLSX, CSV, JSON,
 Jupyter notebooks, Python/JS/TS/SQL, ZIP, Mermaid SVG, and static SVG.
@@ -26,6 +26,10 @@ gate, a bundle-size budget, and a bundled Unicode PDF font. The Windows CI job
 installs, launches, and uninstalls the real installer and emits a checksum
 manifest.
 
+The interface now uses a restrained semantic theme system, a stable compact
+shell, explicit pagination, responsive mobile navigation, and a task-based AI
+assistant workspace. See [`docs/PHASE-7.md`](docs/PHASE-7.md).
+
 The release candidate is ready for automated checks. A manual Windows GUI pass
 and code-signing certificates remain before the 0.1.0 tag; see
 [`docs/RELEASE.md`](docs/RELEASE.md).
@@ -40,6 +44,7 @@ See:
 - [`docs/PHASE-4.md`](docs/PHASE-4.md) — AI summaries, breakdowns, Creator, quotas, and audit runs
 - [`docs/PHASE-5.md`](docs/PHASE-5.md) — export/import, backup/restore, reset, hardening, and accessibility
 - [`docs/PHASE-6.md`](docs/PHASE-6.md) — release candidate, installer validation, and remaining release blockers
+- [`docs/PHASE-7.md`](docs/PHASE-7.md) — premium UI/UX redesign, themes, pagination, assistant, and screenshot QA
 - [`RELEASE_NOTES.md`](RELEASE_NOTES.md) — what is in 0.1.0 and what is known
 - [`docs/RELEASE.md`](docs/RELEASE.md) — the release, Windows QA, signing, and rollback runbook
 - [`docs/BACKLOG.md`](docs/BACKLOG.md) — every deferred item, the phase-based work rule, and debugging/upgrade ownership

@@ -227,7 +227,7 @@ export default function AssignmentDetail() {
             style={{ backgroundColor: data.course_color }}
           />
           <div className="min-w-0">
-            <h1 className="text-3xl font-semibold tracking-tight text-ink-1">
+            <h1 className="text-[26px] font-semibold leading-tight tracking-[-0.025em] text-ink-1">
               {data.title}
             </h1>
             <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-ink-3">
@@ -311,7 +311,7 @@ export default function AssignmentDetail() {
         </Card>
       ) : null}
 
-      <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+      <div className="grid items-start gap-6 lg:grid-cols-[1.4fr_1fr]">
         <Card>
           <CardHeader>
             <CardTitle>Description</CardTitle>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "./ui/Button";
 import { Field, Input } from "./ui/Input";
 
@@ -33,6 +33,7 @@ function DialogBody({
   onConfirm,
 }: ConfirmDialogProps) {
   const [value, setValue] = useState("");
+  const dialogRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
@@ -44,6 +45,23 @@ function DialogBody({
 
   const matches = value === confirmText;
 
+  function trapFocus(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (event.key !== "Tab") return;
+    const focusable = dialogRef.current?.querySelectorAll<HTMLElement>(
+      'button, input, select, textarea, a[href], [tabindex]:not([tabindex="-1"])',
+    );
+    if (!focusable?.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-ink-1/30 p-4 backdrop-blur-sm"
@@ -52,9 +70,11 @@ function DialogBody({
       }}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="confirm-title"
+        onKeyDown={trapFocus}
         className="w-full max-w-md rounded-xl border border-border bg-surface-1 p-5 shadow-xl"
       >
         <h2 id="confirm-title" className="text-lg font-semibold text-ink-1">

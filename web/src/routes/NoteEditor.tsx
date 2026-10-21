@@ -440,18 +440,12 @@ function NoteEditor({
             }}
             placeholder="Untitled note"
             maxLength={200}
-            className="w-full border-0 bg-transparent text-3xl font-semibold tracking-tight text-ink-1 placeholder:text-ink-3 focus:outline-none"
+            className="w-full border-0 bg-transparent text-[26px] font-semibold leading-tight tracking-[-0.025em] text-ink-1 placeholder:text-ink-3 focus:outline-none"
           />
-          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-ink-3">
+          <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-3">
             <span>{wordCount} words</span>
-            <span>·</span>
             <span>Last saved {formatRelative(lastSavedAt)}</span>
-            {bodyBytes > 0 ? (
-              <>
-                <span>·</span>
-                <span>{formatBytes(bodyBytes)}</span>
-              </>
-            ) : null}
+            {bodyBytes > 0 ? <span>{formatBytes(bodyBytes)}</span> : null}
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -695,6 +689,7 @@ function NoteEditor({
               size="sm"
               onClick={() => fileInputRef.current?.click()}
               disabled={Boolean(attachment) || upload.isPending}
+              className="shrink-0 whitespace-nowrap"
             >
               {upload.isPending ? <Spinner /> : <Paperclip className="h-3.5 w-3.5" />}
               Attach file

@@ -20,6 +20,7 @@ data/
 .packaged-data*/
 .e2e-data/
 .ci-data/
+.ui-redesign-data/
 playwright-report/
 test-results/
 coverage/

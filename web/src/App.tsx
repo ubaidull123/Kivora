@@ -2,6 +2,7 @@ import { Route, Routes } from "react-router-dom";
 import { AppShell } from "./components/AppShell";
 import ActivityPage from "./routes/Activity";
 import Artifacts from "./routes/Artifacts";
+import AssistantPage from "./routes/Assistant";
 import AssignmentDetail from "./routes/AssignmentDetail";
 import Assignments from "./routes/Assignments";
 import CalendarPage from "./routes/Calendar";
@@ -30,6 +31,7 @@ export default function App() {
         <Route path="upcoming" element={<Upcoming />} />
         <Route path="calendar" element={<CalendarPage />} />
         <Route path="artifacts" element={<Artifacts />} />
+        <Route path="assistant" element={<AssistantPage />} />
         <Route path="activity" element={<ActivityPage />} />
         <Route path="settings" element={<Settings />} />
         <Route path="*" element={<NotFound />} />

@@ -592,26 +592,30 @@ export const api = {
     return request<SearchResponse>(`/api/search?${params.toString()}`);
   },
   formats: () => request<Format[]>("/api/artifacts/formats"),
-  artifacts: () => request<Artifact[]>("/api/artifacts"),
+  artifacts: (limit = 200) =>
+    request<Artifact[]>(`/api/artifacts${queryString({ limit })}`),
   createArtifact: (payload: CreateArtifactPayload) =>
     request<Artifact>("/api/artifacts", {
       method: "POST",
       body: JSON.stringify(payload),
     }),
-  summarizeNote: (noteId: string) =>
+  summarizeNote: (noteId: string, signal?: AbortSignal) =>
     request<SummarizeResponse>("/api/agents/summarize", {
       method: "POST",
       body: JSON.stringify({ note_id: noteId }),
+      signal,
     }),
-  breakdownAssignment: (assignmentId: string) =>
+  breakdownAssignment: (assignmentId: string, signal?: AbortSignal) =>
     request<BreakdownResponse>("/api/agents/breakdown", {
       method: "POST",
       body: JSON.stringify({ assignment_id: assignmentId }),
+      signal,
     }),
-  agentCreate: (payload: AgentCreatePayload) =>
+  agentCreate: (payload: AgentCreatePayload, signal?: AbortSignal) =>
     request<AgentCreateResponse>("/api/agents/create", {
       method: "POST",
       body: JSON.stringify(payload),
+      signal,
     }),
   audit: (limit = 100) =>
     request<AuditResponse>(`/api/audit${queryString({ limit })}`),

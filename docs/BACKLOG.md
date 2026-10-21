@@ -15,6 +15,7 @@ with an ID. When an item is resolved, mark it **Done** and add the commit hash.
 | 4 | LangChain Summarizer, Breakdown, Creator, quotas, audit runs (commit `4032990`) | [`PHASE-4.md`](PHASE-4.md) §Limits |
 | 5 | Export/import, backup/restore, reset, hardening, a11y, audit viewer (commit `f9902a3`) | [`PHASE-5.md`](PHASE-5.md) §Limits |
 | 6 | Release candidate: installer smoke/checksums, signing hooks, completions, release runbook (code `daa9444`) | [`PHASE-6.md`](PHASE-6.md) §Remaining release blockers |
+| 7 | Premium UI/UX redesign, themes, pagination, assistant workspace, responsive QA | [`PHASE-7.md`](PHASE-7.md) §Limits |
 
 ## Phase-based work rule
 
@@ -32,6 +33,7 @@ implemented as an ad-hoc change with no phase and no backlog entry.
 | 4 | Done | B-001–B-010 | LangChain agents, quotas, audit runs, redaction |
 | 5 | Done | B-011–B-021, B-027, B-035–B-036, B-046, B-051 | Export/import, backup/restore, hardening, a11y, academic polish |
 | 6 | Release candidate | B-040–B-045 | Windows QA, signing, installer, release runbook |
+| 7 | Done | B-057–B-058 | Premium UI/UX redesign |
 
 ### Debugging on a completed phase
 
@@ -160,6 +162,13 @@ A phase is complete only when:
 | B-037 | Assignments | Drag-and-drop reordering | Positions are stored; UI is not built | Later | P1 | Open |
 | B-038 | Assignments | Recurring assignments | Not in the v1 job list | Later | P2 | Open |
 | B-039 | Calendar | Week view and drag-to-reschedule | Month + list views are enough for v1 | Later | P2 | Open |
+
+### Phase 7 — UI/UX redesign (complete)
+
+| ID | Area | Item | Why deferred | Target | Priority | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| B-057 | UX | Premium UI/UX redesign: semantic themes, stable shell, compact density, pagination, responsive layouts, AI assistant workspace, screenshot QA | Phase 7 | Phase 7 | P0 | Done |
+| B-058 | AI/UX | Streaming assistant responses and server-side cancellation | Current synchronous task endpoints only cancel the client wait | Later | P2 | Open |
 
 ### Release, packaging, and QA
 

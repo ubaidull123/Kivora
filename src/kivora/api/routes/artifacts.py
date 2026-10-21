@@ -54,7 +54,7 @@ def list_formats(
 
 @router.get("/artifacts", response_model=list[ArtifactOut])
 def list_artifacts(
-    limit: int = Query(default=50, ge=1, le=200),
+    limit: int = Query(default=50, ge=1, le=500),
     service: ArtifactService = Depends(get_artifact_service),
 ) -> list[ArtifactOut]:
     return [_artifact_out(item) for item in service.list(limit=limit)]

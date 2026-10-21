@@ -116,6 +116,7 @@ def test_artifact_delete_and_activity_page(page: Page) -> None:
     artifact = response.json()
 
     page.goto(f"{BASE_URL}/activity")
+    page.get_by_role("button", name="Files").click()
     expect(page.get_by_text(title)).to_be_visible(timeout=10_000)
 
     page.goto(f"{BASE_URL}/artifacts")

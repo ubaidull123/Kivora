@@ -3,6 +3,7 @@ import { CalendarDays, Plus } from "lucide-react";
 import { Link } from "react-router-dom";
 import { AssignmentList } from "../components/AssignmentRow";
 import { EmptyState } from "../components/EmptyState";
+import { PageHeader } from "../components/PageHeader";
 import { Button } from "../components/ui/Button";
 import { Card, CardContent } from "../components/ui/Card";
 import { Spinner } from "../components/ui/Spinner";
@@ -21,26 +22,23 @@ export default function Upcoming() {
 
   return (
     <div className="space-y-6">
-      <section className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-sm font-medium text-accent">Upcoming</p>
-          <h1 className="mt-1 text-3xl font-semibold tracking-tight text-ink-1">
-            Today and the next seven days.
-          </h1>
-          <p className="mt-2 text-sm text-ink-2">
-            {total
-              ? `${total} deadline${total === 1 ? "" : "s"} in this window.`
-              : "Nothing due in this window."}{" "}
-            Times are shown in {timezone}.
-          </p>
-        </div>
-        <Link to="/assignments">
-          <Button>
-            <Plus className="h-4 w-4" />
-            Add assignment
-          </Button>
-        </Link>
-      </section>
+      <PageHeader
+        eyebrow="Upcoming"
+        title="Today and the next seven days"
+        description={`${
+          total
+            ? `${total} deadline${total === 1 ? "" : "s"} in this window.`
+            : "Nothing due in this window."
+        } Times are shown in ${timezone}.`}
+        actions={
+          <Link to="/assignments">
+            <Button>
+              <Plus className="h-4 w-4" />
+              Add assignment
+            </Button>
+          </Link>
+        }
+      />
 
       {upcoming.isPending ? (
         <div className="flex items-center gap-2 py-8 text-sm text-ink-3">

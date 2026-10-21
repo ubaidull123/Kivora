@@ -4,10 +4,7 @@ import { cn } from "../../lib/utils";
 export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn(
-        "rounded-2xl border border-border bg-surface-1 shadow-sm",
-        className,
-      )}
+      className={cn("rounded-xl border border-border bg-surface-1", className)}
       {...props}
     />
   );
@@ -17,7 +14,7 @@ export function CardHeader({
   className,
   ...props
 }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn("px-6 pt-5 pb-3", className)} {...props} />;
+  return <div className={cn("px-5 pb-2.5 pt-4", className)} {...props} />;
 }
 
 export function CardTitle({
@@ -26,7 +23,7 @@ export function CardTitle({
 }: HTMLAttributes<HTMLHeadingElement>) {
   return (
     <h2
-      className={cn("text-base font-semibold text-ink-1", className)}
+      className={cn("text-[15px] font-semibold text-ink-1", className)}
       {...props}
     />
   );
@@ -37,7 +34,10 @@ export function CardDescription({
   ...props
 }: HTMLAttributes<HTMLParagraphElement>) {
   return (
-    <p className={cn("mt-1 text-sm text-ink-3", className)} {...props} />
+    <p
+      className={cn("mt-0.5 text-[13px] leading-5 text-ink-3", className)}
+      {...props}
+    />
   );
 }
 
@@ -45,5 +45,5 @@ export function CardContent({
   className,
   ...props
 }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn("px-6 pb-6", className)} {...props} />;
+  return <div className={cn("px-5 pb-5", className)} {...props} />;
 }

@@ -1,16 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
-import { Activity, FileText } from "lucide-react";
+import { Activity, ArrowDownToLine, FileText } from "lucide-react";
+import { useState } from "react";
+import { PageHeader } from "../components/PageHeader";
+import { Pagination } from "../components/Pagination";
 import { Badge } from "../components/ui/Badge";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "../components/ui/Card";
+import { Card, CardContent } from "../components/ui/Card";
 import { Spinner } from "../components/ui/Spinner";
 import { api } from "../lib/api";
-import { formatBytes, formatRelative } from "../lib/utils";
+import { cn, formatBytes, formatRelative } from "../lib/utils";
 
 const STATUS_VARIANT: Record<
   string,
@@ -23,21 +20,53 @@ const STATUS_VARIANT: Record<
   running: "accent",
 };
 
+type Tab = "runs" | "files";
+
 export default function ActivityPage() {
-  const audit = useQuery({ queryKey: ["audit"], queryFn: () => api.audit(100) });
+  const audit = useQuery({ queryKey: ["audit"], queryFn: () => api.audit(500) });
+  const [tab, setTab] = useState<Tab>("runs");
+  const [runsPage, setRunsPage] = useState(1);
+  const [filesPage, setFilesPage] = useState(1);
+  const runs = audit.data?.runs ?? [];
+  const files = audit.data?.artifacts ?? [];
+  const visibleRuns = runs.slice((runsPage - 1) * 20, runsPage * 20);
+  const visibleFiles = files.slice((filesPage - 1) * 10, filesPage * 10);
 
   return (
     <div className="space-y-6">
-      <section>
-        <p className="text-sm font-medium text-accent">Activity</p>
-        <h1 className="mt-1 text-3xl font-semibold tracking-tight text-ink-1">
-          A local audit trail.
-        </h1>
-        <p className="mt-2 max-w-2xl text-sm leading-6 text-ink-2">
-          Agent runs store a hash of the redacted prompt, never the prompt body.
-          Artifacts are listed here too. Nothing on this page leaves the device.
-        </p>
-      </section>
+      <PageHeader
+        eyebrow="Activity"
+        title="A local audit trail"
+        description="Agent runs store a hash of the redacted prompt, never the prompt body. Files are listed here too."
+      />
+
+      <div className="flex gap-1 border-b border-border">
+        {(
+          [
+            { id: "runs" as const, label: "Agent runs", icon: Activity },
+            { id: "files" as const, label: "Files", icon: FileText },
+          ] as const
+        ).map((item) => {
+          const Icon = item.icon;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setTab(item.id)}
+              aria-pressed={tab === item.id}
+              className={cn(
+                "-mb-px inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-[13px] font-medium transition-colors",
+                tab === item.id
+                  ? "border-accent text-accent"
+                  : "border-transparent text-ink-3 hover:text-ink-1",
+              )}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              {item.label}
+            </button>
+          );
+        })}
+      </div>
 
       {audit.isError ? (
         <p className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
@@ -45,75 +74,94 @@ export default function ActivityPage() {
         </p>
       ) : null}
 
-      <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr]">
-        <Card>
-          <CardHeader>
-            <div className="flex items-center gap-2">
-              <Activity className="h-4 w-4 text-accent" />
-              <CardTitle>Agent runs</CardTitle>
+      <Card>
+        <CardContent className="space-y-3 pt-4">
+          {audit.isPending ? (
+            <div className="flex items-center gap-2 py-6 text-sm text-ink-3">
+              <Spinner /> Loading activity…
             </div>
-            <CardDescription>
-              Summaries, breakdowns, and Creator planning calls.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {audit.isPending ? (
-              <div className="flex items-center gap-2 py-4 text-sm text-ink-3">
-                <Spinner /> Loading activity…
-              </div>
-            ) : audit.data?.runs.length ? (
-              <ul className="divide-y divide-border">
-                {audit.data.runs.map((run) => (
-                  <li key={run.id} className="py-3">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="text-sm font-medium capitalize text-ink-1">
-                        {run.agent_type}
+          ) : tab === "runs" ? (
+            runs.length ? (
+              <>
+                <ul className="divide-y divide-border">
+                  {visibleRuns.map((run) => (
+                    <li key={run.id} className="py-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-[13px] font-medium capitalize text-ink-1">
+                          {run.agent_type}
+                        </p>
+                        <Badge variant={STATUS_VARIANT[run.status] ?? "neutral"}>
+                          {run.status.replace("_", " ")}
+                        </Badge>
+                        {run.input_title ? (
+                          <span className="truncate text-xs text-ink-3">
+                            {run.input_title}
+                          </span>
+                        ) : null}
+                      </div>
+                      <p className="mt-1 text-xs text-ink-3">
+                        {formatRelative(run.started_at)} ·{" "}
+                        {run.provider ?? "local"} / {run.model ?? "no model"} ·{" "}
+                        {run.input_tokens + run.output_tokens} tokens
                       </p>
-                      <Badge variant={STATUS_VARIANT[run.status] ?? "neutral"}>
-                        {run.status.replace("_", " ")}
-                      </Badge>
-                      {run.input_title ? (
-                        <span className="truncate text-xs text-ink-3">
-                          {run.input_title}
-                        </span>
-                      ) : null}
-                    </div>
-                    <p className="mt-1 text-xs text-ink-3">
-                      {formatRelative(run.started_at)} ·{" "}
-                      {run.model ?? "no model"} ·{" "}
-                      {run.input_tokens + run.output_tokens} tokens ·{" "}
-                      {run.duration_ms} ms
-                      {run.error_code ? ` · ${run.error_code}` : ""}
-                    </p>
-                  </li>
-                ))}
-              </ul>
+                      <details className="mt-1.5 text-xs text-ink-3">
+                        <summary className="cursor-pointer select-none hover:text-ink-2">
+                          Details
+                        </summary>
+                        <dl className="mt-1.5 grid gap-1 rounded-md bg-surface-2/60 px-2.5 py-2 sm:grid-cols-2">
+                          <div>
+                            <dt className="inline text-ink-3">Run ID: </dt>
+                            <dd className="inline font-mono text-[11px] text-ink-2">
+                              {run.id}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt className="inline text-ink-3">Duration: </dt>
+                            <dd className="inline text-ink-2">
+                              {run.duration_ms} ms
+                            </dd>
+                          </div>
+                          <div>
+                            <dt className="inline text-ink-3">Input: </dt>
+                            <dd className="inline text-ink-2">
+                              {run.input_ref_type ?? "none"} /{" "}
+                              {run.input_ref_id ?? "none"}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt className="inline text-ink-3">Outcome: </dt>
+                            <dd className="inline text-ink-2">
+                              {run.error_code ?? "completed"}
+                            </dd>
+                          </div>
+                        </dl>
+                      </details>
+                    </li>
+                  ))}
+                </ul>
+                <Pagination
+                  page={runsPage}
+                  pageSize={20}
+                  total={runs.length}
+                  onPageChange={setRunsPage}
+                  label="runs"
+                />
+              </>
             ) : (
-              <p className="py-4 text-sm text-ink-3">
+              <p className="py-6 text-sm text-ink-3">
                 No agent activity yet. Enable AI and try a summary or breakdown.
               </p>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <div className="flex items-center gap-2">
-              <FileText className="h-4 w-4 text-accent" />
-              <CardTitle>Recent artifacts</CardTitle>
-            </div>
-            <CardDescription>Files generated on this device.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {audit.data?.artifacts.length ? (
+            )
+          ) : files.length ? (
+            <>
               <ul className="divide-y divide-border">
-                {audit.data.artifacts.map((artifact) => (
+                {visibleFiles.map((artifact) => (
                   <li
                     key={artifact.id}
                     className="flex items-center justify-between gap-3 py-2.5"
                   >
                     <div className="min-w-0">
-                      <p className="truncate text-sm text-ink-1">
+                      <p className="truncate text-[13px] text-ink-1">
                         {artifact.title}
                       </p>
                       <p className="text-xs text-ink-3">
@@ -122,18 +170,38 @@ export default function ActivityPage() {
                         {formatRelative(artifact.created_at)}
                       </p>
                     </div>
-                    <Badge variant={artifact.status === "ready" ? "success" : "neutral"}>
-                      {artifact.status}
-                    </Badge>
+                    <div className="flex items-center gap-2">
+                      <Badge
+                        variant={
+                          artifact.status === "ready" ? "success" : "neutral"
+                        }
+                      >
+                        {artifact.status}
+                      </Badge>
+                      <a
+                        href={`/api/artifacts/${artifact.id}/download`}
+                        aria-label={`Download ${artifact.title}`}
+                        className="rounded-md p-1.5 text-ink-3 hover:bg-surface-2 hover:text-ink-1"
+                      >
+                        <ArrowDownToLine className="h-3.5 w-3.5" />
+                      </a>
+                    </div>
                   </li>
                 ))}
               </ul>
-            ) : (
-              <p className="py-4 text-sm text-ink-3">No artifacts yet.</p>
-            )}
-          </CardContent>
-        </Card>
-      </div>
+              <Pagination
+                page={filesPage}
+                pageSize={10}
+                total={files.length}
+                onPageChange={setFilesPage}
+                label="files"
+              />
+            </>
+          ) : (
+            <p className="py-6 text-sm text-ink-3">No files yet.</p>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

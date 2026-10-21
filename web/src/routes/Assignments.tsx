@@ -6,6 +6,8 @@ import { toast } from "sonner";
 import { AssignmentForm } from "../components/AssignmentForm";
 import { AssignmentList } from "../components/AssignmentRow";
 import { EmptyState } from "../components/EmptyState";
+import { PageHeader } from "../components/PageHeader";
+import { Pagination } from "../components/Pagination";
 import { Button } from "../components/ui/Button";
 import {
   Card,
@@ -28,6 +30,8 @@ export default function Assignments() {
   const [courseFilter, setCourseFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState<AssignmentStatus | "">("");
   const [showForm, setShowForm] = useState(false);
+  const [page, setPage] = useState(1);
+  const pageSize = 15;
 
   const config = useQuery({ queryKey: ["config"], queryFn: api.config });
   const courses = useQuery({ queryKey: ["courses"], queryFn: api.courses });
@@ -61,27 +65,25 @@ export default function Assignments() {
   const timezone = config.data?.timezone ?? "UTC";
   const courseList = courses.data ?? [];
   const canCreate = courseList.length > 0;
+  const allAssignments = assignments.data ?? [];
+  const visible = allAssignments.slice((page - 1) * pageSize, page * pageSize);
 
   return (
     <div className="space-y-6">
-      <section className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-sm font-medium text-accent">Assignments</p>
-          <h1 className="mt-1 text-3xl font-semibold tracking-tight text-ink-1">
-            Everything that is due.
-          </h1>
-          <p className="mt-2 text-sm text-ink-2">
-            Sorted by the next deadline, across every course.
-          </p>
-        </div>
-        <Button
-          onClick={() => setShowForm((value) => !value)}
-          disabled={!canCreate}
-        >
-          <Plus className="h-4 w-4" />
-          New assignment
-        </Button>
-      </section>
+      <PageHeader
+        eyebrow="Assignments"
+        title="Everything that is due"
+        description="Sorted by the next deadline, across every course."
+        actions={
+          <Button
+            onClick={() => setShowForm((value) => !value)}
+            disabled={!canCreate}
+          >
+            <Plus className="h-4 w-4" />
+            New assignment
+          </Button>
+        }
+      />
 
       {showForm && canCreate ? (
         <Card>
@@ -117,7 +119,10 @@ export default function Assignments() {
         <Select
           aria-label="Filter by course"
           value={courseFilter}
-          onChange={(event) => setCourseFilter(event.target.value)}
+          onChange={(event) => {
+            setCourseFilter(event.target.value);
+            setPage(1);
+          }}
           className="w-auto min-w-40"
         >
           <option value="">All courses</option>
@@ -130,9 +135,10 @@ export default function Assignments() {
         <Select
           aria-label="Filter by status"
           value={statusFilter}
-          onChange={(event) =>
-            setStatusFilter(event.target.value as AssignmentStatus | "")
-          }
+          onChange={(event) => {
+            setStatusFilter(event.target.value as AssignmentStatus | "");
+            setPage(1);
+          }}
           className="w-auto min-w-36"
         >
           <option value="">All statuses</option>
@@ -144,13 +150,14 @@ export default function Assignments() {
 
       <Card>
         <CardHeader>
-          <CardTitle>
-            {assignments.data?.length ?? 0} assignment
-            {assignments.data?.length === 1 ? "" : "s"}
-          </CardTitle>
-          <CardDescription>Click any row to open it.</CardDescription>
+          <CardTitle>Assignments</CardTitle>
+          <CardDescription>
+            {allAssignments.length
+              ? "Click any row to open it."
+              : "No assignments match these filters."}
+          </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-3">
           {assignments.isPending ? (
             <div className="flex items-center gap-2 py-8 text-sm text-ink-3">
               <Spinner /> Loading assignments…
@@ -159,11 +166,8 @@ export default function Assignments() {
             <p className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
               {assignments.error.message}
             </p>
-          ) : assignments.data?.length ? (
-            <AssignmentList
-              assignments={assignments.data}
-              timezone={timezone}
-            />
+          ) : allAssignments.length ? (
+            <AssignmentList assignments={visible} timezone={timezone} />
           ) : (
             <EmptyState
               icon={<ListChecks className="h-5 w-5" />}
@@ -180,6 +184,15 @@ export default function Assignments() {
               className="border-0 shadow-none"
             />
           )}
+          {allAssignments.length ? (
+            <Pagination
+              page={page}
+              pageSize={pageSize}
+              total={allAssignments.length}
+              onPageChange={setPage}
+              label="assignments"
+            />
+          ) : null}
         </CardContent>
       </Card>
     </div>

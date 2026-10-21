@@ -308,6 +308,7 @@ admin rights. User data is kept in `%LOCALAPPDATA%\Kivora`.
 | 4 | LangChain summarizer, breakdown, creator planning, quotas, audit runs | **Done** |
 | 5 | Export/import, backup/restore, reset, hardening, a11y, audit viewer | **Done** |
 | 6 | Installer smoke/checksums, signing hooks, completions, release runbook | **Release candidate** |
+| 7 | Semantic themes, shell redesign, pagination, AI assistant workspace, responsive QA | **Done** |
 
 Every deferred item is tracked in [`BACKLOG.md`](BACKLOG.md). A phase is not
 closed until its limits are represented there.

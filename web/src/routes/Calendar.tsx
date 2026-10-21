@@ -15,6 +15,7 @@ import { CalendarDays, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { AssignmentList } from "../components/AssignmentRow";
+import { PageHeader } from "../components/PageHeader";
 import { Button } from "../components/ui/Button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/Card";
 import { Spinner } from "../components/ui/Spinner";
@@ -78,17 +79,13 @@ function CalendarView({ timezone }: { timezone: string }) {
 
   return (
     <div className="space-y-6">
-      <section className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-sm font-medium text-accent">Calendar</p>
-          <h1 className="mt-1 text-3xl font-semibold tracking-tight text-ink-1">
-            {calendarMonthLabel(month)}
-          </h1>
-          <p className="mt-2 text-sm text-ink-2">
-            Days with deadlines show a count. Times are shown in {timezone}.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
+      <PageHeader
+        eyebrow="Calendar"
+        title={calendarMonthLabel(month)}
+        description={`Days with deadlines show a count. Times are shown in ${timezone}.`}
+        actions={
+          <>
+            <div className="flex flex-wrap gap-2">
           <Button
             variant="secondary"
             size="sm"
@@ -114,8 +111,10 @@ function CalendarView({ timezone }: { timezone: string }) {
               Add assignment
             </Button>
           </Link>
-        </div>
-      </section>
+            </div>
+          </>
+        }
+      />
 
       {calendar.isError ? (
         <p className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">

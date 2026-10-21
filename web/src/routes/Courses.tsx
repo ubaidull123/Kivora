@@ -5,6 +5,8 @@ import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { CourseForm } from "../components/CourseForm";
 import { EmptyState } from "../components/EmptyState";
+import { PageHeader } from "../components/PageHeader";
+import { Pagination } from "../components/Pagination";
 import { Button } from "../components/ui/Button";
 import {
   Card,
@@ -20,6 +22,8 @@ export default function Courses() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [showForm, setShowForm] = useState(false);
+  const [page, setPage] = useState(1);
+  const pageSize = 15;
 
   const courses = useQuery({ queryKey: ["courses"], queryFn: api.courses });
 
@@ -36,23 +40,22 @@ export default function Courses() {
       toast.error("Could not create the course", { description: error.message }),
   });
 
+  const allCourses = courses.data ?? [];
+  const visible = allCourses.slice((page - 1) * pageSize, page * pageSize);
+
   return (
     <div className="space-y-6">
-      <section className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-sm font-medium text-accent">Courses</p>
-          <h1 className="mt-1 text-3xl font-semibold tracking-tight text-ink-1">
-            Your courses.
-          </h1>
-          <p className="mt-2 text-sm text-ink-2">
-            Each course holds its assignments and notes.
-          </p>
-        </div>
-        <Button onClick={() => setShowForm((value) => !value)}>
-          <Plus className="h-4 w-4" />
-          New course
-        </Button>
-      </section>
+      <PageHeader
+        eyebrow="Courses"
+        title="Your courses"
+        description="Each course holds its assignments and notes. Keep the list short or organize a full term."
+        actions={
+          <Button onClick={() => setShowForm((value) => !value)}>
+            <Plus className="h-4 w-4" />
+            New course
+          </Button>
+        }
+      />
 
       {showForm ? (
         <Card>
@@ -93,39 +96,52 @@ export default function Courses() {
           }
         />
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {courses.data.map((course) => (
-            <Link key={course.id} to={`/courses/${course.id}`}>
-              <Card className="h-full overflow-hidden transition-colors hover:border-accent/40">
-                <div
-                  className="h-1.5 w-full"
-                  style={{ backgroundColor: course.color }}
-                />
-                <CardContent className="p-5">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-ink-1">
+        <>
+          <Card>
+            <CardContent className="py-1.5">
+              <div className="divide-y divide-border">
+                {visible.map((course) => (
+                  <Link
+                    key={course.id}
+                    to={`/courses/${course.id}`}
+                    className="group flex items-center gap-3 rounded-lg px-2 py-3 transition-colors hover:bg-surface-2"
+                  >
+                    <span
+                      className="h-8 w-1 shrink-0 rounded-full"
+                      style={{ backgroundColor: course.color }}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[13px] font-medium text-ink-1 group-hover:text-accent">
                         {course.name}
                       </p>
-                      <p className="mt-0.5 text-xs text-ink-3">
+                      <p className="mt-0.5 truncate text-xs text-ink-3">
                         {[course.code, course.term].filter(Boolean).join(" · ") ||
-                          "No code yet"}
+                          "No code or term"}
                       </p>
                     </div>
-                    <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-ink-3" />
-                  </div>
-                  <div className="mt-5 flex items-center gap-4 text-xs text-ink-3">
-                    <span>
-                      {course.assignment_count} assignment
-                      {course.assignment_count === 1 ? "" : "s"}
-                    </span>
-                    <span>{course.open_assignment_count} open</span>
-                  </div>
-                </CardContent>
-              </Card>
-            </Link>
-          ))}
-        </div>
+                    <div className="hidden items-center gap-4 text-xs text-ink-3 sm:flex">
+                      <span>
+                        {course.assignment_count} assignment
+                        {course.assignment_count === 1 ? "" : "s"}
+                      </span>
+                      <span className="text-ink-2">
+                        {course.open_assignment_count} open
+                      </span>
+                    </div>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-ink-3" />
+                  </Link>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+          <Pagination
+            page={page}
+            pageSize={pageSize}
+            total={allCourses.length}
+            onPageChange={setPage}
+            label="courses"
+          />
+        </>
       )}
     </div>
   );

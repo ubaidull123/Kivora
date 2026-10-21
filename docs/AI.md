@@ -117,6 +117,21 @@ the bullets in an **AI summary** card. The assignment checklist shows **Break it
 down**. The Create card shows **Use AI planning**, can attach an optional source
 note, and falls back to the local planner if the provider fails.
 
+### Assistant workspace
+
+The `/assistant` screen turns the three task endpoints into a focused work
+assistant. Choose **Plan a file**, **Summarize a note**, or **Break down an
+assignment**, then review the request before running it. The review card shows
+the active provider and model. Running tasks show a local progress state and a
+cancel control; completed tasks show artifact download/preview or the resulting
+summary/steps. Run ids and execution metadata are collapsed by default; raw
+provider traces are never displayed.
+
+Completed, failed, and cancelled tasks are kept in browser `localStorage`
+(capped at 30 turns) and off-screen turns use CSS `content-visibility`. The
+cancel control aborts the client wait; the synchronous backend request may still
+finish (B-058).
+
 ### Structured output
 
 `kivora/ai/structured.py` first calls LangChain

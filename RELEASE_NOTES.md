@@ -19,6 +19,10 @@ for Windows, with a matching macOS/Linux source install.
 - Hardening: CSP/security headers, CI secret scan, axe-core WCAG A/AA checks,
   a main-bundle budget, database-level uniqueness, and typed destructive
   confirmations.
+- A redesigned interface with semantic light/dark/system themes, a stable
+  compact shell, responsive mobile navigation, explicit pagination, a file-type
+  dropdown, and a task-based AI assistant workspace with review, retry, history,
+  and artifact actions.
 - PDF text in Latin, Greek, and Cyrillic using bundled Noto Sans.
 
 ## Install

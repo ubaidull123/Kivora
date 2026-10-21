@@ -11,6 +11,8 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { PageHeader } from "../components/PageHeader";
+import { Pagination } from "../components/Pagination";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import {
@@ -41,10 +43,24 @@ const PREVIEWABLE = new Set([
 
 export default function Artifacts() {
   const queryClient = useQueryClient();
-  const artifacts = useQuery({ queryKey: ["artifacts"], queryFn: api.artifacts });
+  const artifacts = useQuery({
+    queryKey: ["artifacts"],
+    queryFn: () => api.artifacts(500),
+  });
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
-  const count = artifacts.data?.length ?? 0;
-  const selected = artifacts.data?.find((item) => item.id === pendingDelete);
+  const [page, setPage] = useState(1);
+  const pageSize = 15;
+  const allArtifacts = artifacts.data ?? [];
+  const count = allArtifacts.length;
+  const currentPage = Math.min(
+    page,
+    Math.max(1, Math.ceil(allArtifacts.length / pageSize)),
+  );
+  const visible = allArtifacts.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize,
+  );
+  const selected = allArtifacts.find((item) => item.id === pendingDelete);
 
   const remove = useMutation({
     mutationFn: (id: string) => api.deleteArtifact(id),
@@ -61,45 +77,44 @@ export default function Artifacts() {
 
   return (
     <div className="space-y-6">
-      <section className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-sm font-medium text-accent">Artifacts</p>
-          <h1 className="mt-1 text-3xl font-semibold tracking-tight text-ink-1">
-            Files you have made.
-          </h1>
-          <p className="mt-2 text-sm text-ink-2">
-            {count
-              ? `${count} file${count === 1 ? "" : "s"} stored on this device.`
-              : "Nothing generated yet. Create a file from the home screen."}
-          </p>
-        </div>
-        <Link to="/">
-          <Button variant="secondary">
-            <FileText className="h-4 w-4" />
-            Create a file
-          </Button>
-        </Link>
-      </section>
+      <PageHeader
+        eyebrow="Files"
+        title="Files you have made"
+        description={
+          count
+            ? "Generated files, validated and kept on this device."
+            : "Nothing generated yet. Create a file from the home screen."
+        }
+        actions={
+          <Link to="/">
+            <Button variant="secondary">
+              <FileText className="h-4 w-4" />
+              Create a file
+            </Button>
+          </Link>
+        }
+      />
 
       <Card>
         <CardHeader>
-          <CardTitle>All artifacts</CardTitle>
+          <CardTitle>All files</CardTitle>
           <CardDescription>
             Every file is validated before it is saved here.
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-3">
           {artifacts.isPending ? (
             <div className="flex items-center gap-2 py-8 text-sm text-ink-3">
-              <Spinner /> Loading artifacts…
+              <Spinner /> Loading files…
             </div>
           ) : artifacts.isError ? (
             <p className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
               {artifacts.error.message}
             </p>
-          ) : artifacts.data?.length ? (
-            <ul className="divide-y divide-border">
-              {artifacts.data.map((artifact) => (
+          ) : allArtifacts.length ? (
+            <>
+              <ul className="divide-y divide-border">
+                {visible.map((artifact) => (
                 <li
                   key={artifact.id}
                   className="flex flex-wrap items-center justify-between gap-3 py-3"
@@ -164,11 +179,19 @@ export default function Artifacts() {
                     </Button>
                   </div>
                 </li>
-              ))}
-            </ul>
+                ))}
+              </ul>
+              <Pagination
+                page={currentPage}
+                pageSize={pageSize}
+                total={allArtifacts.length}
+                onPageChange={setPage}
+                label="files"
+              />
+            </>
           ) : (
             <div className="py-8 text-center">
-              <p className="text-sm text-ink-2">No artifacts yet.</p>
+              <p className="text-sm text-ink-2">No files yet.</p>
               <Link
                 to="/"
                 className="mt-2 inline-block text-sm font-medium text-accent hover:underline"

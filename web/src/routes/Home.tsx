@@ -1,18 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowDownToLine,
+  ArrowRight,
   BookOpen,
   CalendarClock,
   CheckCircle2,
   FilePlus2,
   ListChecks,
   Sparkles,
-  Wand2,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { AssignmentList } from "../components/AssignmentRow";
+import { PageHeader } from "../components/PageHeader";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import {
@@ -32,39 +33,10 @@ import {
 } from "../lib/api";
 import { renderMermaid } from "../lib/mermaid";
 import { dayLabel, formatNoteDate } from "../lib/time";
-import { cn, formatBytes, formatRelative } from "../lib/utils";
+import { formatBytes, formatRelative } from "../lib/utils";
 
 const DEFAULT_REQUEST =
   "Make a short report outline for my course. Three sections, clear next steps.";
-
-function StatCard({
-  label,
-  value,
-  hint,
-  icon,
-}: {
-  label: string;
-  value: string;
-  hint: string;
-  icon: ReactNode;
-}) {
-  return (
-    <Card>
-      <CardContent className="flex items-start justify-between gap-4 pt-5">
-        <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-ink-3">
-            {label}
-          </p>
-          <p className="mt-1 text-2xl font-semibold tracking-tight text-ink-1">
-            {value}
-          </p>
-          <p className="mt-1 text-xs text-ink-3">{hint}</p>
-        </div>
-        <div className="rounded-lg bg-surface-2 p-2 text-ink-2">{icon}</div>
-      </CardContent>
-    </Card>
-  );
-}
 
 function ResultCard({ artifact }: { artifact: Artifact }) {
   const previewable = [
@@ -83,25 +55,24 @@ function ResultCard({ artifact }: { artifact: Artifact }) {
   ].includes(artifact.format);
 
   return (
-    <div className="rounded-xl border border-success/30 bg-success-soft/60 p-4">
-      <div className="flex items-start gap-3">
-        <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-success" />
+    <div className="rounded-lg border border-success/30 bg-success-soft/60 px-3 py-2.5">
+      <div className="flex items-start gap-2.5">
+        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <p className="truncate text-sm font-semibold text-ink-1">
+            <p className="truncate text-[13px] font-medium text-ink-1">
               {artifact.title}
             </p>
             <Badge variant="success">{artifact.format.toUpperCase()}</Badge>
           </div>
-          <p className="mt-1 text-xs text-ink-3">
-            {formatBytes(artifact.size_bytes)} · validation{" "}
-            {artifact.validation.ok ? "passed" : "has warnings"} ·{" "}
+          <p className="mt-0.5 text-xs text-ink-3">
+            {formatBytes(artifact.size_bytes)} · validation passed ·{" "}
             {formatRelative(artifact.created_at)}
           </p>
-          <div className="mt-3 flex flex-wrap gap-2">
+          <div className="mt-2 flex flex-wrap gap-2">
             <a
               href={artifact.download_url}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-accent px-3 text-xs font-medium text-paper hover:opacity-90"
+              className="inline-flex h-7 items-center gap-1.5 rounded-md bg-accent px-2.5 text-xs font-medium text-paper hover:opacity-90"
             >
               <ArrowDownToLine className="h-3.5 w-3.5" />
               Download
@@ -111,11 +82,18 @@ function ResultCard({ artifact }: { artifact: Artifact }) {
                 href={inlineDownloadUrl(artifact)}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface-1 px-3 text-xs font-medium text-ink-2 hover:bg-surface-2"
+                className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border bg-surface-1 px-2.5 text-xs font-medium text-ink-2 hover:bg-surface-2"
               >
                 Preview
               </a>
             ) : null}
+            <Link
+              to="/artifacts"
+              className="inline-flex h-7 items-center gap-1 text-xs font-medium text-ink-3 hover:text-ink-1"
+            >
+              All files
+              <ArrowRight className="h-3 w-3" />
+            </Link>
           </div>
         </div>
       </div>
@@ -137,7 +115,6 @@ export default function Home() {
 
   const config = useQuery({ queryKey: ["config"], queryFn: api.config });
   const formats = useQuery({ queryKey: ["formats"], queryFn: api.formats });
-  const artifacts = useQuery({ queryKey: ["artifacts"], queryFn: api.artifacts });
   const dashboard = useQuery({ queryKey: ["dashboard"], queryFn: api.dashboard });
   const notes = useQuery({
     queryKey: ["notes", { limit: 100 }],
@@ -212,9 +189,7 @@ export default function Home() {
       toast.success("File created", {
         description: `${artifact.title} · ${formatBytes(artifact.size_bytes)}`,
       });
-      if (notice) {
-        toast.info(notice);
-      }
+      if (notice) toast.info(notice);
     },
     onError: (error: Error) => {
       toast.error("Could not create the file", { description: error.message });
@@ -223,46 +198,77 @@ export default function Home() {
 
   const firstName =
     config.data?.profile_name?.trim().split(/\s+/)[0] || "there";
-  const artifactCount = artifacts.data?.length ?? 0;
   const timezone = dashboard.data?.timezone ?? config.data?.timezone ?? "UTC";
   const today = dashboard.data?.today ?? [];
   const nextDays = dashboard.data?.next_days ?? [];
   const recentNotes = dashboard.data?.recent_notes ?? [];
   const counts = dashboard.data?.counts;
+  const weekCount = nextDays.reduce((sum, day) => sum + day.items.length, 0) + today.length;
 
   return (
-    <div className="space-y-8">
-      <section>
-        <p className="text-sm font-medium text-accent">Local workspace</p>
-        <h1 className="mt-1 text-3xl font-semibold tracking-tight text-ink-1">
-          Good to see you, {firstName}.
-        </h1>
-        <p className="mt-2 max-w-2xl text-sm leading-6 text-ink-2">
-          Kivora keeps your courses, assignments, and notes on this device. It
-          can also turn a plain-language request into a real file you can hand
-          in.
-        </p>
-      </section>
+    <div className="space-y-7">
+      <PageHeader
+        eyebrow="Overview"
+        title={`Good to see you, ${firstName}.`}
+        description="A quiet place for the work ahead. Your courses, notes, and files stay on this device."
+        actions={
+          <>
+            <Link to="/notes">
+              <Button variant="secondary">
+                <BookOpen className="h-3.5 w-3.5" />
+                Open notes
+              </Button>
+            </Link>
+            <Link to="/assistant">
+              <Button>
+                <Sparkles className="h-3.5 w-3.5" />
+                Ask the assistant
+              </Button>
+            </Link>
+          </>
+        }
+      />
 
-      <section className="grid gap-4 sm:grid-cols-3">
-        <StatCard
-          label="Due this week"
-          value={String(counts?.due_this_week ?? 0)}
-          hint="Today and the next 7 days"
-          icon={<CalendarClock className="h-5 w-5" />}
-        />
-        <StatCard
-          label="Courses"
-          value={String(counts?.courses ?? 0)}
-          hint="Active courses"
-          icon={<BookOpen className="h-5 w-5" />}
-        />
-        <StatCard
-          label="Assignments"
-          value={String(counts?.assignments ?? 0)}
-          hint="Everything still on the list"
-          icon={<ListChecks className="h-5 w-5" />}
-        />
+      <section className="grid grid-cols-3 divide-x divide-border rounded-xl border border-border bg-surface-1">
+        {[
+          {
+            label: "Due this week",
+            value: counts?.due_this_week ?? weekCount,
+            icon: CalendarClock,
+            to: "/upcoming",
+          },
+          {
+            label: "Courses",
+            value: counts?.courses ?? 0,
+            icon: BookOpen,
+            to: "/courses",
+          },
+          {
+            label: "Assignments",
+            value: counts?.assignments ?? 0,
+            icon: ListChecks,
+            to: "/assignments",
+          },
+        ].map((item) => {
+          const Icon = item.icon;
+          return (
+            <Link
+              key={item.label}
+              to={item.to}
+              className="flex min-w-0 items-center gap-3 px-4 py-3 transition-colors first:rounded-l-xl last:rounded-r-xl hover:bg-surface-2"
+            >
+              <Icon className="hidden h-4 w-4 shrink-0 text-ink-3 sm:block" />
+              <div className="min-w-0">
+                <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-ink-3">
+                  {item.label}
+                </p>
+                <p className="mt-0.5 text-xl font-semibold tracking-tight text-ink-1">
+                  {item.value}
+                </p>
+              </div>
+            </Link>
+          );
+        })}
       </section>
 
       {dashboard.isError ? (
@@ -271,36 +277,62 @@ export default function Home() {
         </p>
       ) : null}
 
-      <section className="grid gap-6 lg:grid-cols-[1.5fr_1fr]">
+      <section className="grid items-start gap-5 lg:grid-cols-[1.55fr_1fr]">
         <Card>
           <CardHeader>
             <div className="flex items-start justify-between gap-3">
               <div>
-                <CardTitle>Today</CardTitle>
+                <CardTitle>Coming up</CardTitle>
                 <CardDescription>
-                  {today.length
-                    ? `${today.length} deadline${today.length === 1 ? "" : "s"} today.`
-                    : "Nothing due today."}
+                  {today.length || weekCount
+                    ? "Deadlines from today through the next seven days."
+                    : "Nothing due in the next week."}
                 </CardDescription>
               </div>
               <Link
                 to="/upcoming"
-                className="text-sm font-medium text-accent hover:underline"
+                className="text-xs font-medium text-accent hover:underline"
               >
-                View week
+                Week view
               </Link>
             </div>
           </CardHeader>
-          <CardContent>
+          <CardContent className="space-y-4">
             {dashboard.isPending ? (
               <div className="flex items-center gap-2 py-4 text-sm text-ink-3">
                 <Spinner /> Loading your week…
               </div>
-            ) : today.length ? (
-              <AssignmentList assignments={today} timezone={timezone} />
+            ) : today.length || weekCount ? (
+              <>
+                {today.length ? (
+                  <div>
+                    <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-ink-3">
+                      Today
+                    </p>
+                    <AssignmentList assignments={today} timezone={timezone} />
+                  </div>
+                ) : null}
+                {nextDays.map((day) =>
+                  day.items.length ? (
+                    <div key={day.date}>
+                      <div className="flex items-center justify-between gap-3 border-b border-border pb-1">
+                        <p className="text-xs font-medium text-ink-2">
+                          {dayLabel(day.date, timezone)}
+                        </p>
+                        <span className="text-[11px] text-ink-3">{day.date}</span>
+                      </div>
+                      <AssignmentList
+                        assignments={day.items}
+                        timezone={timezone}
+                        className="pt-1"
+                      />
+                    </div>
+                  ) : null,
+                )}
+              </>
             ) : (
-              <p className="py-4 text-sm text-ink-3">
-                Nothing due today. You can plan ahead or take a break.
+              <p className="py-5 text-sm text-ink-3">
+                The week is clear. Add a deadline when you are ready.
               </p>
             )}
           </CardContent>
@@ -308,28 +340,35 @@ export default function Home() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Recent notes</CardTitle>
-            <CardDescription>
-              {recentNotes.length
-                ? "Your most recently edited notes."
-                : "Create your first note to see it here."}
-            </CardDescription>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <CardTitle>Recent notes</CardTitle>
+                <CardDescription>Pick up where you left off.</CardDescription>
+              </div>
+              <Link
+                to="/notes"
+                className="text-xs font-medium text-accent hover:underline"
+              >
+                All notes
+              </Link>
+            </div>
           </CardHeader>
           <CardContent>
             {recentNotes.length ? (
               <ul className="divide-y divide-border">
-                {recentNotes.map((note) => (
+                {recentNotes.slice(0, 5).map((note) => (
                   <li key={note.id}>
                     <Link
                       to={`/notes/${note.id}`}
-                      className="block rounded-lg py-2.5 hover:bg-surface-2"
+                      className="block rounded-lg px-2 py-2.5 hover:bg-surface-2"
                     >
-                      <p className="truncate text-sm font-medium text-ink-1">
+                      <p className="truncate text-[13px] font-medium text-ink-1">
                         {note.title}
                       </p>
                       <p className="mt-0.5 text-xs text-ink-3">
-                        {note.course_name ? `${note.course_name} · ` : ""}
-                        {formatNoteDate(note.updated_at, timezone)}
+                        {[note.course_name, formatNoteDate(note.updated_at, timezone)]
+                          .filter(Boolean)
+                          .join(" · ")}
                       </p>
                     </Link>
                   </li>
@@ -337,7 +376,7 @@ export default function Home() {
               </ul>
             ) : (
               <p className="py-4 text-sm text-ink-3">
-                No notes yet. Create a course and add notes next.
+                No notes yet. Create your first note to see it here.
               </p>
             )}
           </CardContent>
@@ -346,48 +385,27 @@ export default function Home() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Next 7 days</CardTitle>
-          <CardDescription>
-            A calm look at what is coming, grouped by day.
-          </CardDescription>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <FilePlus2 className="h-4 w-4 text-accent" />
+                <CardTitle>Create a real file</CardTitle>
+              </div>
+              <CardDescription>
+                Describe the deliverable. Kivora builds and validates a real file
+                on this device.
+              </CardDescription>
+            </div>
+            <Link
+              to="/artifacts"
+              className="text-xs font-medium text-accent hover:underline"
+            >
+              Browse files
+            </Link>
+          </div>
         </CardHeader>
         <CardContent className="space-y-4">
-          {nextDays.map((day) => (
-            <div key={day.date}>
-              <div className="flex items-center justify-between gap-3 border-b border-border pb-1">
-                <p className="text-sm font-semibold text-ink-1">
-                  {dayLabel(day.date, timezone)}
-                </p>
-                <span className="text-xs text-ink-3">{day.date}</span>
-              </div>
-              {day.items.length ? (
-                <AssignmentList
-                  assignments={day.items}
-                  timezone={timezone}
-                  className="pt-1"
-                />
-              ) : (
-                <p className="py-2 text-sm text-ink-3">Nothing due.</p>
-              )}
-            </div>
-          ))}
-        </CardContent>
-      </Card>
-
-      <section className="grid gap-6 lg:grid-cols-[1.5fr_1fr]">
-        <Card>
-          <CardHeader>
-            <div className="flex items-center gap-2">
-              <Wand2 className="h-4 w-4 text-accent" />
-              <CardTitle>Create a real file</CardTitle>
-            </div>
-            <CardDescription>
-              Describe what you need. With AI enabled, your provider plans it;
-              otherwise the local planner builds a starter. Every file is
-              validated before saving.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Title" htmlFor="artifact-title">
               <Input
                 id="artifact-title"
@@ -397,11 +415,10 @@ export default function Home() {
                 placeholder="Kivora sample"
               />
             </Field>
-
             <Field
               label="Source note (optional)"
               htmlFor="artifact-source-note"
-              hint="Use a saved note as context. It is read only when you create the file."
+              hint="Read only when you create the file."
             >
               <Select
                 id="artifact-source-note"
@@ -418,189 +435,106 @@ export default function Home() {
                 ))}
               </Select>
             </Field>
+          </div>
 
-            {activeFormat === "mermaid" ? (
-              <Field
-                label="Mermaid source"
-                htmlFor="artifact-mermaid"
-                hint="Rendered locally in your browser before the SVG is saved. Nothing leaves this device."
-              >
-                <Textarea
-                  id="artifact-mermaid"
-                  value={mermaidSource}
-                  onChange={(event) => setMermaidSource(event.target.value)}
-                  rows={8}
-                  spellCheck={false}
-                  className="font-mono text-xs"
-                />
-              </Field>
-            ) : (
-              <Field
-                label="What should it contain?"
-                htmlFor="artifact-prompt"
-                hint="The local planner builds a starter. Enable AI in Settings to plan the contents with your provider. Nothing is sent until you create."
-              >
-                <Textarea
-                  id="artifact-prompt"
-                  value={prompt}
-                  onChange={(event) => setPrompt(event.target.value)}
-                  rows={4}
-                  maxLength={20_000}
-                />
-              </Field>
-            )}
+          {activeFormat === "mermaid" ? (
+            <Field
+              label="Mermaid source"
+              htmlFor="artifact-mermaid"
+              hint="Rendered locally in your browser before the SVG is saved."
+            >
+              <Textarea
+                id="artifact-mermaid"
+                value={mermaidSource}
+                onChange={(event) => setMermaidSource(event.target.value)}
+                rows={7}
+                spellCheck={false}
+                className="font-mono text-xs"
+              />
+            </Field>
+          ) : (
+            <Field
+              label="What should it contain?"
+              htmlFor="artifact-prompt"
+              hint="With AI enabled, the provider plans the contents. Nothing is sent until you create."
+            >
+              <Textarea
+                id="artifact-prompt"
+                value={prompt}
+                onChange={(event) => setPrompt(event.target.value)}
+                rows={3}
+                maxLength={20_000}
+              />
+            </Field>
+          )}
 
-            <div className="space-y-2">
-              <p className="text-sm font-medium text-ink-2">Format</p>
-              <div className="flex flex-wrap gap-2">
-                {formats.data?.map((item) => (
-                  <button
-                    key={item.format}
-                    type="button"
-                    onClick={() => setFormat(item.format)}
-                    className={cn(
-                      "rounded-lg border px-3 py-2 text-left text-xs transition-colors",
-                      activeFormat === item.format
-                        ? "border-accent bg-accent-soft text-accent"
-                        : "border-border bg-surface-1 text-ink-2 hover:bg-surface-2",
-                    )}
-                  >
-                    <span className="font-semibold">{item.label}</span>
-                    <span className="ml-1">{item.extension}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {activeFormat !== "mermaid" ? (
-              aiEnabled ? (
-                <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-border bg-surface-2 px-3 py-2.5 text-xs text-ink-2">
-                  <input
-                    type="checkbox"
-                    checked={useAi}
-                    onChange={(event) => setUseAi(event.target.checked)}
-                    className="mt-0.5 h-4 w-4 accent-[var(--k-accent)]"
-                  />
-                  <span>
-                    <span className="flex items-center gap-1 font-medium text-ink-1">
-                      <Sparkles className="h-3.5 w-3.5 text-accent" />
-                      Use AI planning
-                    </span>
-                    <span className="mt-0.5 block text-ink-3">
-                      Sent to {config.data?.ai.model || "your provider"} only
-                      when you create. If it fails, Kivora uses the local
-                      planner.
-                    </span>
-                  </span>
-                </label>
-              ) : (
-                <p className="text-xs text-ink-3">
-                  AI is off. The local planner builds the file. Enable AI in
-                  Settings for a tailored plan.
-                </p>
-              )
-            ) : null}
-
-            <div className="flex flex-wrap items-center gap-3">
-              <Button
-                onClick={() => create.mutate()}
-                disabled={create.isPending || !activeFormat}
-              >
-                {create.isPending ? (
-                  <Spinner />
-                ) : (
-                  <FilePlus2 className="h-4 w-4" />
-                )}
-                {create.isPending ? "Creating…" : "Create file"}
-              </Button>
-              <p className="text-xs text-ink-3">
-                Nothing leaves this device.
-              </p>
-            </div>
-
-            {create.isError ? (
-              <p className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
-                {create.error.message}
-              </p>
-            ) : null}
-
-            {lastArtifact ? <ResultCard artifact={lastArtifact} /> : null}
-          </CardContent>
-        </Card>
-
-        <div className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>What works now</CardTitle>
-              <CardDescription>The Phase 5 foundation.</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3 text-sm text-ink-2">
-              {[
-                "Courses, assignments, notes, checklists, and a weekly view",
-                "AI summaries, assignment breakdowns, and artifact planning",
-                "JSON, CSV, and ZIP export with validated imports",
-                "Local backups, restore, and a typed workspace reset",
-                "Real Office, PDF, notebook, code, ZIP, and SVG files",
-                "Mermaid diagrams and an audit trail, all on this device",
-              ].map((item) => (
-                <div key={item} className="flex items-start gap-2">
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" />
-                  <span>{item}</span>
-                </div>
+          <Field
+            label="File type"
+            htmlFor="artifact-format"
+            hint="Choose the format Kivora should build."
+          >
+            <Select
+              id="artifact-format"
+              value={activeFormat}
+              onChange={(event) => setFormat(event.target.value)}
+            >
+              {formats.data?.map((item) => (
+                <option key={item.format} value={item.format}>
+                  {item.label} ({item.extension})
+                </option>
               ))}
-            </CardContent>
-          </Card>
+            </Select>
+          </Field>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>Recent artifacts</CardTitle>
-              <CardDescription>
-                {artifactCount
-                  ? `${artifactCount} file${artifactCount === 1 ? "" : "s"} on this device.`
-                  : "Nothing generated yet."}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              {artifacts.isPending ? (
-                <div className="flex items-center gap-2 text-sm text-ink-3">
-                  <Spinner /> Loading artifacts…
-                </div>
-              ) : artifacts.data?.length ? (
-                <ul className="divide-y divide-border">
-                  {artifacts.data.slice(0, 5).map((artifact) => (
-                    <li
-                      key={artifact.id}
-                      className="flex items-center justify-between gap-3 py-2.5"
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate text-sm text-ink-1">
-                          {artifact.title}
-                        </p>
-                        <p className="text-xs text-ink-3">
-                          {artifact.format.toUpperCase()} ·{" "}
-                          {formatBytes(artifact.size_bytes)} ·{" "}
-                          {formatRelative(artifact.created_at)}
-                        </p>
-                      </div>
-                      <a
-                        href={artifact.download_url}
-                        aria-label={`Download ${artifact.title}`}
-                        className="rounded-lg p-2 text-ink-3 hover:bg-surface-2 hover:text-ink-1"
-                      >
-                        <ArrowDownToLine className="h-4 w-4" />
-                      </a>
-                    </li>
-                  ))}
-                </ul>
+          {activeFormat !== "mermaid" ? (
+            aiEnabled ? (
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-border bg-surface-2/60 px-3 py-2.5 text-xs text-ink-2">
+                <input
+                  type="checkbox"
+                  checked={useAi}
+                  onChange={(event) => setUseAi(event.target.checked)}
+                  className="mt-0.5 h-4 w-4 accent-[var(--k-accent)]"
+                />
+                <span>
+                  <span className="flex items-center gap-1 font-medium text-ink-1">
+                    <Sparkles className="h-3.5 w-3.5 text-accent" />
+                    Use AI planning
+                  </span>
+                  <span className="mt-0.5 block text-ink-3">
+                    Sent to {config.data?.ai.model || "your provider"} only when
+                    you create. If it fails, the local planner is used.
+                  </span>
+                </span>
+              </label>
+            ) : (
+              <p className="text-xs text-ink-3">
+                AI is off. The local planner will build the file. Enable AI in
+                Settings for a tailored plan.
+              </p>
+            )
+          ) : null}
+
+          <div className="flex flex-wrap items-center gap-3">
+            <Button onClick={() => create.mutate()} disabled={create.isPending || !activeFormat}>
+              {create.isPending ? (
+                <Spinner />
               ) : (
-                <p className="text-sm text-ink-3">
-                  Create your first file to see it here.
-                </p>
+                <FilePlus2 className="h-4 w-4" />
               )}
-            </CardContent>
-          </Card>
-        </div>
-      </section>
+              {create.isPending ? "Creating…" : "Create file"}
+            </Button>
+            <p className="text-xs text-ink-3">Nothing leaves this device.</p>
+          </div>
+
+          {create.isError ? (
+            <p className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
+              {create.error.message}
+            </p>
+          ) : null}
+
+          {lastArtifact ? <ResultCard artifact={lastArtifact} /> : null}
+        </CardContent>
+      </Card>
     </div>
   );
 }
