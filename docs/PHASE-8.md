@@ -1,6 +1,6 @@
 # Phase 8 — Notes and planning depth
 
-Status: **complete** (2026-10-21).
+Status: **complete** (2026-10-21, commit `bebd113`).
 
 ## Scope
 
