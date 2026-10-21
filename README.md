@@ -9,10 +9,10 @@ one app-data folder, backed by SQLite.
 
 ## Status
 
-**Phase 5 is complete.** Courses, assignments, checklists, notes with autosave,
-FTS5 search, attachments, the home dashboard, Upcoming, and Calendar are working
-alongside the full artifact set: DOCX, PDF, PPTX, XLSX, CSV, JSON, Jupyter
-notebooks, Python/JS/TS/SQL, ZIP, Mermaid SVG, and static SVG.
+**Release candidate — Phase 6.** Courses, assignments, checklists, notes with
+autosave, FTS5 search, attachments, the home dashboard, Upcoming, and Calendar
+are working alongside the full artifact set: DOCX, PDF, PPTX, XLSX, CSV, JSON,
+Jupyter notebooks, Python/JS/TS/SQL, ZIP, Mermaid SVG, and static SVG.
 
 Everything can be exported as JSON, CSV, or a ZIP with files; imports are
 validated before writing; local backups can be restored; and the whole workspace
@@ -22,8 +22,13 @@ OpenAI-compatible provider with deterministic fallbacks, editable quotas, and a
 local `AgentRun` audit trail.
 
 Hardening includes CSP/security headers, a CI secret scan, an axe-core WCAG A/AA
-gate, a bundle-size budget, and a bundled Unicode PDF font. Everything runs
-locally; the pywebview desktop shell and the CLI install are ready.
+gate, a bundle-size budget, and a bundled Unicode PDF font. The Windows CI job
+installs, launches, and uninstalls the real installer and emits a checksum
+manifest.
+
+The release candidate is ready for automated checks. A manual Windows GUI pass
+and code-signing certificates remain before the 0.1.0 tag; see
+[`docs/RELEASE.md`](docs/RELEASE.md).
 
 See:
 
@@ -34,6 +39,9 @@ See:
 - [`docs/PHASE-3.md`](docs/PHASE-3.md) — Office, notebook, code, ZIP, and SVG formats
 - [`docs/PHASE-4.md`](docs/PHASE-4.md) — AI summaries, breakdowns, Creator, quotas, and audit runs
 - [`docs/PHASE-5.md`](docs/PHASE-5.md) — export/import, backup/restore, reset, hardening, and accessibility
+- [`docs/PHASE-6.md`](docs/PHASE-6.md) — release candidate, installer validation, and remaining release blockers
+- [`RELEASE_NOTES.md`](RELEASE_NOTES.md) — what is in 0.1.0 and what is known
+- [`docs/RELEASE.md`](docs/RELEASE.md) — the release, Windows QA, signing, and rollback runbook
 - [`docs/BACKLOG.md`](docs/BACKLOG.md) — every deferred item, the phase-based work rule, and debugging/upgrade ownership
 - [`docs/DECISIONS.md`](docs/DECISIONS.md) — locked decisions
 - [`docs/API.md`](docs/API.md), [`docs/ARTIFACTS.md`](docs/ARTIFACTS.md), [`docs/AI.md`](docs/AI.md)
@@ -79,6 +87,15 @@ kivora --headless   # for scripts/diagnostics; no window or browser
 Other options: `--data-dir <path>`, `--port <port>`, `--host <address>`,
 `--no-browser`, `--debug`, `--version`.
 
+Shell completions are built in:
+
+```bash
+kivora --completions bash
+kivora --completions zsh
+kivora --completions fish
+kivora --completions powershell
+```
+
 The install script builds the web UI, installs the Python package into the uv
 tool environment, and exposes the `kivora` command. If the command is not on
 your PATH, run `uv tool update-shell`.
@@ -94,6 +111,7 @@ pnpm dev          # FastAPI + Vite + pywebview window
 pnpm dev:web      # FastAPI + Vite + browser at http://127.0.0.1:5173
 pnpm dev:headless # services only, for CI/smoke tests
 uv run kivora     # the installed-style CLI from the source tree
+uv run kivora --completions zsh   # print a shell completion script
 ```
 
 `pnpm dev` is the one command that starts everything. The browser UI and the

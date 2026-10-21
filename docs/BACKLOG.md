@@ -14,6 +14,7 @@ with an ID. When an item is resolved, mark it **Done** and add the commit hash.
 | 3 | PPTX, XLSX, `.ipynb`, code, ZIP, Mermaid/SVG | [`PHASE-3.md`](PHASE-3.md) §Limits |
 | 4 | LangChain Summarizer, Breakdown, Creator, quotas, audit runs (commit `4032990`) | [`PHASE-4.md`](PHASE-4.md) §Limits |
 | 5 | Export/import, backup/restore, reset, hardening, a11y, audit viewer (commit `f9902a3`) | [`PHASE-5.md`](PHASE-5.md) §Limits |
+| 6 | Release candidate: installer smoke/checksums, signing hooks, completions, release runbook | [`PHASE-6.md`](PHASE-6.md) §Remaining release blockers |
 
 ## Phase-based work rule
 
@@ -30,7 +31,7 @@ implemented as an ad-hoc change with no phase and no backlog entry.
 | 3 | Done | B-021–B-027 source | Office, notebook, code, ZIP, SVG, Mermaid |
 | 4 | Done | B-001–B-010 | LangChain agents, quotas, audit runs, redaction |
 | 5 | Done | B-011–B-021, B-027, B-035–B-036, B-046, B-051 | Export/import, backup/restore, hardening, a11y, academic polish |
-| 6 | Next | B-040–B-045 | Windows QA, signing, installer, release runbook |
+| 6 | Release candidate | B-040–B-045 | Windows QA, signing, installer, release runbook |
 
 ### Debugging on a completed phase
 
@@ -164,12 +165,12 @@ A phase is complete only when:
 
 | ID | Area | Item | Why deferred | Target | Priority | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| B-040 | Windows | Manual GUI test on a real Windows 10/11 machine | This Mac can only build and smoke-test headlessly | Release | P1 | Open |
-| B-041 | Windows | Code-sign the installer to avoid SmartScreen warnings | Requires a certificate | Later | P2 | Open |
-| B-042 | macOS | Code-sign the `.app` so Keychain access is trusted | Current local builds are unsigned | Later | P2 | Open |
+| B-040 | Windows | Manual GUI test on a real Windows 10/11 machine | Automated installer/API smoke exists, but GUI/WebView2 needs physical Windows hardware | Release | P1 | Open — automated portion done |
+| B-041 | Windows | Code-sign the installer to avoid SmartScreen warnings | Signing hook is implemented; no certificate is configured | Release | P2 | Open — needs certificate |
+| B-042 | macOS | Code-sign the `.app` so Keychain access is trusted | Signing script is implemented; no Developer ID certificate/notarization | Release | P2 | Open — needs certificate |
 | B-043 | Updates | Auto-update channel | Manual installer updates are enough for v1 | Later | P3 | Open |
-| B-044 | CI | Upgrade GitHub Actions off Node 20 warnings | Non-failing deprecation notices | Maintenance | P3 | Open |
-| B-045 | CLI | Shell completions for `kivora` | Core CLI works without them | Later | P3 | Open |
+| B-044 | CI | Upgrade GitHub Actions off Node 20 warnings | Non-failing deprecation notices | Phase 6 | P3 | Done |
+| B-045 | CLI | Shell completions for `kivora` | Core CLI works without them | Phase 6 | P3 | Done |
 
 ## Explicit non-goals for v1
 

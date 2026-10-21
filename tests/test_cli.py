@@ -4,7 +4,7 @@ import io
 
 import pytest
 
-from kivora.__main__ import build_parser, choose_mode
+from kivora.__main__ import build_parser, choose_mode, completion_script, main
 
 
 def test_explicit_modes_do_not_prompt() -> None:
@@ -43,3 +43,18 @@ def test_modes_are_mutually_exclusive() -> None:
     parser = build_parser()
     with pytest.raises(SystemExit):
         parser.parse_args(["--web", "--desktop"])
+
+
+@pytest.mark.parametrize("shell", ["bash", "zsh", "fish", "powershell"])
+def test_completion_scripts_cover_the_cli(shell: str) -> None:
+    script = completion_script(shell)
+    assert "kivora" in script
+    assert "completions" in script
+    assert "data-dir" in script
+
+
+def test_completions_print_without_starting_the_app(capsys) -> None:
+    assert main(["--completions", "bash"]) == 0
+    output = capsys.readouterr().out
+    assert "complete -F _kivora kivora" in output
+    assert "Kivora data root" not in output

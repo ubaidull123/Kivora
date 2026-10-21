@@ -29,6 +29,15 @@ The script:
 `kivora --desktop`, `kivora --web`, or `kivora --headless` to skip the prompt.
 If `kivora` is not on your PATH, run `uv tool update-shell`.
 
+Print a shell completion script with:
+
+```bash
+kivora --completions bash
+kivora --completions zsh
+kivora --completions fish
+kivora --completions powershell
+```
+
 The wheel contains both `kivora/web` and `kivora/alembic`, so the installed
 command can serve the UI and apply migrations outside the checkout. The install
 script builds the UI first; `uv tool install .` on its own requires
@@ -123,9 +132,15 @@ uv sync --all-extras --frozen
 pnpm install --dir web --frozen-lockfile
 pnpm --dir web build
 uv run pyinstaller kivora.spec --noconfirm
+scripts\sign_windows.ps1 -Path dist\Kivora\Kivora.exe   # optional, needs a cert
 choco install innosetup -y
 ISCC.exe installer\kivora.iss
+scripts\sign_windows.ps1 -Path dist\installer\Kivora-Setup-0.1.0.exe
 ```
+
+The job then silently installs, launches, and uninstalls the installer while
+checking the API, writes `dist/installer/SHA256SUMS.txt`, and uploads both the
+installer and checksum file as `kivora-windows-installer`.
 
 The result is `dist/installer/Kivora-Setup-0.1.0.exe`.
 
@@ -135,6 +150,18 @@ The installer:
 - needs no admin rights;
 - keeps user data in `%LOCALAPPDATA%\Kivora`;
 - creates Start Menu and optional desktop shortcuts.
+
+## Release
+
+The release gate, manual Windows matrix, signing setup, checksums, tagging,
+upgrade test, and rollback are in [`RELEASE.md`](RELEASE.md). Generate the macOS
+signature with:
+
+```bash
+CODESIGN_IDENTITY="Developer ID Application: ..." ./scripts/sign_macos.sh
+```
+
+Without a certificate, the script falls back to an ad-hoc signature.
 
 ## Troubleshooting
 

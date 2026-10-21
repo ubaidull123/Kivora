@@ -16,6 +16,65 @@ from kivora.desktop import run_window, wait_for_url
 
 logger = logging.getLogger("kivora")
 
+COMPLETION_SHELLS = ("bash", "zsh", "fish", "powershell")
+
+
+def completion_script(shell: str) -> str:
+    """Return a standalone completion script for the requested shell."""
+    if shell == "bash":
+        return """# Kivora bash completion
+_kivora() {
+  local cur="${COMP_WORDS[COMP_CWORD]}"
+  COMPREPLY=( $(compgen -W "--data-dir --port --host --web --desktop --headless --no-browser --debug --version --completions" -- "$cur") )
+}
+complete -F _kivora kivora
+"""
+    if shell == "zsh":
+        return """#compdef kivora
+_kivora() {
+  _arguments \\
+    '--data-dir[Use a custom data folder]:folder:_files -/' \\
+    '--port[Local API port]:port:' \\
+    '--host[Bind address]:host:' \\
+    '--web[Open the browser]' \\
+    '--desktop[Open the desktop window]' \\
+    '--headless[Run the API only]' \\
+    '--no-browser[Do not open a browser]' \\
+    '--debug[Enable debug logging]' \\
+    '--version[Show the version]' \\
+    '--completions[Print shell completions]:shell:(bash zsh fish powershell)'
+}
+compdef _kivora kivora
+"""
+    if shell == "fish":
+        return """# Kivora fish completion
+complete -c kivora -l data-dir -d "Use a custom data folder" -r
+complete -c kivora -l port -d "Local API port" -r
+complete -c kivora -l host -d "Bind address" -r
+complete -c kivora -l web -d "Open the browser"
+complete -c kivora -l desktop -d "Open the desktop window"
+complete -c kivora -l headless -d "Run the API only"
+complete -c kivora -l no-browser -d "Do not open a browser"
+complete -c kivora -l debug -d "Enable debug logging"
+complete -c kivora -l version -d "Show the version"
+complete -c kivora -l completions -d "Print shell completions" -r -a "bash zsh fish powershell"
+"""
+    if shell == "powershell":
+        return """# Kivora PowerShell completion
+Register-ArgumentCompleter -Native -CommandName kivora -ScriptBlock {
+  param($wordToComplete, $commandAst, $cursorPosition)
+  $options = @(
+    '--data-dir', '--port', '--host', '--web', '--desktop',
+    '--headless', '--no-browser', '--debug', '--version',
+    '--completions'
+  )
+  $options | Where-Object { $_ -like "$wordToComplete*" } | ForEach-Object {
+    [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterName', $_)
+  }
+}
+"""
+    raise ValueError(f"Unsupported shell: {shell}")
+
 
 def find_free_port(preferred: int) -> int:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as candidate:
@@ -60,6 +119,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--debug", action="store_true", help="Enable debug logging.")
     parser.add_argument(
+        "--completions",
+        choices=COMPLETION_SHELLS,
+        help="Print shell completion code and exit.",
+    )
+    parser.add_argument(
         "--version",
         action="version",
         version=f"Kivora {__version__}",
@@ -99,6 +163,9 @@ def choose_mode(args: argparse.Namespace) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.completions:
+        print(completion_script(args.completions), end="")
+        return 0
     mode = choose_mode(args)
     port = find_free_port(args.port)
     context = AppContext.create(data_dir=args.data_dir, debug=args.debug)

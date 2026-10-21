@@ -307,7 +307,7 @@ admin rights. User data is kept in `%LOCALAPPDATA%\Kivora`.
 | 3 | PPTX, XLSX, `.ipynb`, code, ZIP, Mermaid/SVG | **Done** |
 | 4 | LangChain summarizer, breakdown, creator planning, quotas, audit runs | **Done** |
 | 5 | Export/import, backup/restore, reset, hardening, a11y, audit viewer | **Done** |
-| 6 | Windows installer polish, PS1 smoke, release | **Next** |
+| 6 | Installer smoke/checksums, signing hooks, completions, release runbook | **Release candidate** |
 
 Every deferred item is tracked in [`BACKLOG.md`](BACKLOG.md). A phase is not
 closed until its limits are represented there.

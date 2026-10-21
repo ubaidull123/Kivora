@@ -1,0 +1,100 @@
+# Kivora 0.1.0 — Release Notes
+
+Kivora is a local-first student workspace. This is the first release candidate
+for Windows, with a matching macOS/Linux source install.
+
+## What is included
+
+- Courses, assignments, checklists, notes with autosave, FTS5 search, and one
+  attachment per note.
+- Dashboard, Upcoming, and Calendar views.
+- Sixteen artifact formats: Markdown, HTML, PDF, DOCX, PPTX, XLSX, CSV, JSON,
+  Jupyter notebooks, Python, JavaScript, TypeScript, SQL, ZIP, Mermaid SVG, and
+  static SVG.
+- Optional AI: note summaries, assignment breakdowns, and artifact planning
+  through any OpenAI-compatible provider, with editable quotas, deterministic
+  fallbacks, and a local audit trail.
+- Data ownership: JSON/CSV/ZIP export, validated JSON/CSV import, local
+  backups, whole-workspace restore, and a typed full reset.
+- Hardening: CSP/security headers, CI secret scan, axe-core WCAG A/AA checks,
+  a main-bundle budget, database-level uniqueness, and typed destructive
+  confirmations.
+- PDF text in Latin, Greek, and Cyrillic using bundled Noto Sans.
+
+## Install
+
+### CLI from source
+
+Requirements: Python 3.12, `uv`, Node.js 22+, and pnpm 10+.
+
+```bash
+./scripts/install.sh        # macOS / Linux
+.\scripts\install.ps1       # Windows PowerShell
+kivora
+```
+
+Kivora asks whether to open the desktop window or the browser. Flags:
+`--desktop`, `--web`, `--headless`, `--data-dir`, `--port`, `--host`,
+`--no-browser`, `--debug`, `--version`.
+
+Shell completion is available without extra packages:
+
+```bash
+kivora --completions bash
+kivora --completions zsh
+kivora --completions fish
+kivora --completions powershell
+```
+
+### Windows installer
+
+The per-user installer is uploaded by GitHub Actions as
+`kivora-windows-installer`. It installs to
+`%LOCALAPPDATA%\Programs\Kivora` without admin rights. A `SHA256SUMS.txt` file
+is included in the artifact.
+
+The installer is **unsigned in 0.1.0**, so Windows SmartScreen may show a
+warning. The signing hook is ready for a future certificate (see
+[`docs/RELEASE.md`](docs/RELEASE.md)).
+
+## Upgrade
+
+Install over the previous version. User data stays in the OS data folder:
+
+```
+Windows: %LOCALAPPDATA%\Kivora\
+macOS:   ~/Library/Application Support/Kivora/
+Linux:   ~/.local/share/kivora/
+```
+
+Create a backup in **Settings → Data & backups** before upgrading. The database
+migrates automatically on launch; keep the previous installer for rollback.
+
+## Known issues and limits
+
+- The real Windows GUI checklist still needs a manual pass on physical Windows
+  10/11 hardware (B-040). CI automates installer install/launch/uninstall and
+  API smoke tests.
+- Windows installer and macOS app signing require certificates that are not in
+  the repository (B-041/B-042). The installer is unsigned for 0.1.0.
+- Auto-update is not included; upgrade by installing the new build (B-043).
+- CJK and Arabic PDF text still needs additional fonts (B-054).
+- Backups are manual; there is no retention schedule (B-052).
+- JSON import restores text data; artifact/attachment binaries travel in the
+  ZIP export and full backup (B-055).
+- The Activity viewer shows the latest 100 runs without filters (B-056).
+- Code and notebooks are generated and validated but never executed.
+- No cloud sync, hosted accounts, collaboration, mobile apps, LMS adapters,
+  plugin marketplace, or public API.
+
+## Privacy
+
+AI is the only network call. It is off by default, uses the provider and key the
+user supplies, and stores keys only in the OS credential store. There is no
+telemetry.
+
+## Verification
+
+See [`docs/PHASE-5.md`](docs/PHASE-5.md) and
+[`docs/PHASE-6.md`](docs/PHASE-6.md) for the test counts, packaged-app checks,
+and release-gate status.
