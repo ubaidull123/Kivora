@@ -47,6 +47,10 @@ Screenshots:
 - [`screenshots/portable-json-mobile.png`](screenshots/portable-json-mobile.png)
 - [`screenshots/portable-json-dark.png`](screenshots/portable-json-dark.png)
 
+GitHub Actions run
+[`39807492487`](https://github.com/ubaidull123/Kivora/actions/runs/39807492487)
+completed green across Python, Web, Browser, and Windows installer jobs.
+
 ## Limits
 
 - JSON file embedding is capped at 8 MB raw; use ZIP for larger workspaces
