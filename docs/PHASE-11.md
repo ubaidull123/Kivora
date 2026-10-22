@@ -1,6 +1,6 @@
 # Phase 11 — Find and organize
 
-Status: **complete** (2026-10-22).
+Status: **complete** (2026-10-22, commit `c77d10d`).
 
 ## Scope
 

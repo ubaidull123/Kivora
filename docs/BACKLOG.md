@@ -19,7 +19,7 @@ with an ID. When an item is resolved, mark it **Done** and add the commit hash.
 | 8 | Multiple attachments, text previews, course-scoped manual assignment order (commit `bebd113`) | [`PHASE-8.md`](PHASE-8.md) §Limits |
 | 9 | Calendar week view with rescheduling and Activity filters (commit `8cd617a`) | [`PHASE-9.md`](PHASE-9.md) §Limits |
 | 10 | Summary history/stale markers, Breakdown dedupe, streamed assistant tasks (commit `40823b7`) | [`PHASE-10.md`](PHASE-10.md) §Limits |
-| 11 | Note tags, server-paged search, and substring fallback (pending commit) | [`PHASE-11.md`](PHASE-11.md) §Limits |
+| 11 | Note tags, server-paged search, and substring fallback (commit `c77d10d`) | [`PHASE-11.md`](PHASE-11.md) §Limits |
 
 ## Phase-based work rule
 
@@ -157,9 +157,9 @@ A phase is complete only when:
 | B-029 | Notes | Full offline sync queue (localStorage draft + online retry exists) | Electron/local-first queue is not needed yet | Later | P2 | Open |
 | B-030 | Notes | Multiple attachments per note | P0 keeps one file per note | Phase 8 | P1 | Done — `bebd113` |
 | B-031 | Notes | Inline text-file attachment preview | PDF/image previews cover the common case | Phase 8 | P2 | Done — `bebd113` |
-| B-032 | Notes | Note tags/labels | Courses already provide structure | Phase 11 | P2 | Done |
-| B-033 | Search | Cursor pagination (current cap: 200 results) | Local workspace rarely exceeds this | Phase 11 | P2 | Done |
-| B-034 | Search | Trigram/fuzzy fallback | FTS5 prefix search is sufficient for v1 | Phase 11 | P2 | Done |
+| B-032 | Notes | Note tags/labels | Courses already provide structure | Phase 11 | P2 | Done — `c77d10d` |
+| B-033 | Search | Cursor pagination (current cap: 200 results) | Local workspace rarely exceeds this | Phase 11 | P2 | Done — `c77d10d` |
+| B-034 | Search | Trigram/fuzzy fallback | FTS5 prefix search is sufficient for v1 | Phase 11 | P2 | Done — `c77d10d` |
 | B-035 | Tests | JPEG attachment coverage (the upload path supports it) | PNG/PDF/TXT/MD are covered | Phase 5 | P2 | Done — `f9902a3` |
 
 ### Academic workspace follow-ups
