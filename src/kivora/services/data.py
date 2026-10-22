@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import base64
 import contextlib
 import csv
+import hashlib
 import io
 import json
 import os
@@ -21,6 +23,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
 from kivora import __version__
+from kivora.artifacts import default_registry
 from kivora.core.config import AppConfig
 from kivora.core.context import AppContext
 from kivora.core.db import Database
@@ -29,9 +32,11 @@ from kivora.models import (
     AgentRun,
     Artifact,
     Assignment,
+    Attachment,
     ChecklistItem,
     Course,
     Note,
+    NoteSummaryRecord,
     utcnow,
 )
 from kivora.services.notes import MAX_NOTE_BYTES
@@ -44,6 +49,7 @@ BACKUP_VERSION = 1
 MAX_BACKUP_BYTES = 250 * 1024 * 1024
 MAX_BACKUP_FILES = 5_000
 MAX_IMPORT_BYTES = 20 * 1024 * 1024
+MAX_JSON_EMBED_BYTES = 8 * 1024 * 1024
 RESET_PHRASE = "DELETE ALL DATA"
 DEFAULT_ASSIGNMENT_TIME = dt_time(23, 59)
 
@@ -72,6 +78,10 @@ class ImportResult:
     checklist_created: int = 0
     warnings: list[str] = field(default_factory=list)
 
+    attachments_created: int = 0
+    artifacts_created: int = 0
+    summaries_created: int = 0
+
     def as_dict(self) -> dict[str, Any]:
         return {
             "dry_run": self.dry_run,
@@ -80,6 +90,9 @@ class ImportResult:
             "assignments_created": self.assignments_created,
             "notes_created": self.notes_created,
             "checklist_created": self.checklist_created,
+            "attachments_created": self.attachments_created,
+            "artifacts_created": self.artifacts_created,
+            "summaries_created": self.summaries_created,
             "warnings": self.warnings,
         }
 
@@ -95,7 +108,22 @@ def _export_config(context: AppContext) -> dict[str, Any]:
     )
 
 
-def build_export(context: AppContext) -> dict[str, Any]:
+def _embed_file(folder: Path, storage_path: str | None, budget: int) -> tuple[str | None, int]:
+    if not storage_path or budget <= 0:
+        return None, budget
+    root = folder.resolve()
+    path = (root / storage_path).resolve()
+    if not path.is_relative_to(root) or not path.is_file():
+        return None, budget
+    size = path.stat().st_size
+    if size > budget:
+        return None, budget
+    return base64.b64encode(path.read_bytes()).decode("ascii"), budget - size
+
+
+def build_export(
+    context: AppContext, *, include_files: bool = False
+) -> dict[str, Any]:
     """Build the portable, non-secret JSON export for one workspace."""
     with context.db.session() as session:
         courses = list(
@@ -117,7 +145,10 @@ def build_export(context: AppContext) -> dict[str, Any]:
             session.scalars(
                 select(Note)
                 .where(Note.deleted_at.is_(None))
-                .options(selectinload(Note.attachments))
+                .options(
+                    selectinload(Note.attachments),
+                    selectinload(Note.summary_history),
+                )
                 .order_by(Note.updated_at.desc())
             ).all()
         )
@@ -142,7 +173,7 @@ def build_export(context: AppContext) -> dict[str, Any]:
             "attachments": sum(len(note.attachments or []) for note in notes),
             "agent_runs": len(runs),
         }
-        return {
+        data: dict[str, Any] = {
             "format": DATA_FORMAT,
             "version": DATA_VERSION,
             "app_version": __version__,
@@ -201,6 +232,19 @@ def build_export(context: AppContext) -> dict[str, Any]:
                     "version": note.version,
                     "summary": note.summary,
                     "tags": list(note.tags or []),
+                    "summaries": [
+                        {
+                            "summary": record.summary,
+                            "source_version": record.source_version,
+                            "agent_run_id": record.agent_run_id,
+                            "created_at": _iso(record.created_at),
+                        }
+                        for record in sorted(
+                            note.summary_history or [],
+                            key=lambda item: item.created_at,
+                            reverse=True,
+                        )
+                    ],
                     "last_saved_at": _iso(note.last_saved_at),
                     "created_at": _iso(note.created_at),
                     "updated_at": _iso(note.updated_at),
@@ -269,11 +313,45 @@ def build_export(context: AppContext) -> dict[str, Any]:
                 for run in runs
             ],
         }
+        data["files_included"] = include_files
+        data["file_warnings"] = []
+        if include_files:
+            budget = MAX_JSON_EMBED_BYTES
+            for note in data["notes"]:
+                for attachment in note.get("attachments") or []:
+                    encoded, budget = _embed_file(
+                        context.paths.attachments,
+                        attachment.get("storage_path"),
+                        budget,
+                    )
+                    if encoded is None:
+                        data["file_warnings"].append(
+                            f"Attachment {attachment.get('file_name', 'file')} skipped: JSON file budget exceeded."
+                        )
+                    else:
+                        attachment["content_base64"] = encoded
+            for artifact in data["artifacts"]:
+                encoded, budget = _embed_file(
+                    context.paths.artifacts,
+                    artifact.get("storage_path"),
+                    budget,
+                )
+                if encoded is None:
+                    data["file_warnings"].append(
+                        f"Artifact {artifact.get('title', 'file')} skipped: JSON file budget exceeded."
+                    )
+                else:
+                    artifact["content_base64"] = encoded
+        return data
 
 
-def export_json_bytes(context: AppContext) -> bytes:
+def export_json_bytes(
+    context: AppContext, *, include_files: bool = False
+) -> bytes:
     return json.dumps(
-        build_export(context), ensure_ascii=False, indent=2
+        build_export(context, include_files=include_files),
+        ensure_ascii=False,
+        indent=2,
     ).encode("utf-8")
 
 
@@ -751,6 +829,39 @@ def _parse_due_at(
     return parsed.astimezone(UTC)
 
 
+def _decode_embedded_file(
+    value: Any, row: str, errors: list[dict[str, str]]
+) -> bytes | None:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        content = base64.b64decode(value, validate=True)
+    except (ValueError, TypeError):
+        errors.append({"row": row, "message": "embedded file is not valid base64"})
+        return None
+    if len(content) > MAX_IMPORT_BYTES:
+        errors.append({"row": row, "message": "embedded file is too large"})
+        return None
+    return content
+
+
+def _write_import_file(root: Path, storage_path: str, content: bytes) -> Path:
+    target = (root / storage_path).resolve()
+    target_root = root.resolve()
+    if not target.is_relative_to(target_root):
+        raise DataImportError(
+            [{"row": "files", "message": "invalid embedded file path"}]
+        )
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temp = target.with_name(target.name + ".tmp")
+    try:
+        temp.write_bytes(content)
+        os.replace(temp, target)
+    finally:
+        temp.unlink(missing_ok=True)
+    return target
+
+
 def _parse_bool(value: Any) -> bool:
     if isinstance(value, bool):
         return value
@@ -883,6 +994,9 @@ def _import_payload(
     courses_raw, assignments_raw, notes_raw = _flatten_payload(payload)
     errors: list[dict[str, str]] = []
     result = ImportResult(dry_run=dry_run)
+    old_note_ids: dict[str, Note] = {}
+    pending_attachments: list[dict[str, Any]] = []
+    pending_artifacts: list[dict[str, Any]] = []
     timezone = timezone_or_utc(
         str(payload.get("timezone") or context.config.timezone)
     )
@@ -1239,20 +1353,233 @@ def _import_payload(
                 body_bytes=body_bytes,
                 version=1,
                 summary=summary,
+                summary_version=1 if summary else None,
                 tags=tags,
                 last_saved_at=utcnow(),
             )
             session.add(note)
             result.notes_created += 1
+            if isinstance(raw.get("id"), str):
+                old_note_ids[raw["id"]] = note
+
+            raw_summaries = raw.get("summaries", [])
+            if raw_summaries is None:
+                raw_summaries = []
+            if not isinstance(raw_summaries, list):
+                errors.append({"row": row, "message": "summaries must be a list"})
+            else:
+                for summary_index, summary_raw in enumerate(raw_summaries[:20]):
+                    if not isinstance(summary_raw, dict):
+                        errors.append(
+                            {
+                                "row": f"{row}.summaries[{summary_index}]",
+                                "message": "summary must be an object",
+                            }
+                        )
+                        continue
+                    summary_text = summary_raw.get("summary")
+                    if not isinstance(summary_text, str) or not summary_text.strip():
+                        errors.append(
+                            {
+                                "row": f"{row}.summaries[{summary_index}]",
+                                "message": "summary text is required",
+                            }
+                        )
+                        continue
+                    session.add(
+                        NoteSummaryRecord(
+                            note=note,
+                            summary=summary_text,
+                            source_version=1,
+                            agent_run_id=(
+                                summary_raw.get("agent_run_id")
+                                if isinstance(summary_raw.get("agent_run_id"), str)
+                                else None
+                            ),
+                            created_at=utcnow(),
+                        )
+                    )
+                    result.summaries_created += 1
+                if raw_summaries and not summary:
+                    first = raw_summaries[0]
+                    if isinstance(first, dict) and isinstance(first.get("summary"), str):
+                        note.summary = first["summary"]
+                        note.summary_version = 1
+
+            raw_attachments = raw.get("attachments")
+            if raw_attachments is None and raw.get("attachment"):
+                raw_attachments = [raw["attachment"]]
+            if raw_attachments is None:
+                raw_attachments = []
+            if not isinstance(raw_attachments, list):
+                errors.append({"row": row, "message": "attachments must be a list"})
+            elif len(raw_attachments) > 12:
+                errors.append({"row": row, "message": "notes can have at most 12 attachments"})
+            else:
+                for attachment_index, attachment_raw in enumerate(raw_attachments):
+                    attachment_row = f"{row}.attachments[{attachment_index}]"
+                    if not isinstance(attachment_raw, dict):
+                        errors.append(
+                            {
+                                "row": attachment_row,
+                                "message": "attachment must be an object",
+                            }
+                        )
+                        continue
+                    encoded = attachment_raw.get("content_base64")
+                    if encoded is None:
+                        continue
+                    content = _decode_embedded_file(encoded, attachment_row, errors)
+                    if content is None:
+                        continue
+                    file_name = _clean_text(
+                        attachment_raw.get("file_name"),
+                        "file_name",
+                        255,
+                        row=attachment_row,
+                        errors=errors,
+                        required=True,
+                    )
+                    if not file_name:
+                        continue
+                    extension = Path(file_name).suffix.lower()
+                    if extension not in {".pdf", ".png", ".jpg", ".jpeg", ".txt", ".md"}:
+                        errors.append(
+                            {
+                                "row": attachment_row,
+                                "message": "unsupported attachment type",
+                            }
+                        )
+                        continue
+                    mime = attachment_raw.get("mime")
+                    if not isinstance(mime, str) or not mime:
+                        mime = {
+                            ".pdf": "application/pdf",
+                            ".png": "image/png",
+                            ".jpg": "image/jpeg",
+                            ".jpeg": "image/jpeg",
+                            ".txt": "text/plain",
+                            ".md": "text/markdown",
+                        }[extension]
+                    storage_path = f"{new_id()}{extension}"
+                    pending_attachments.append(
+                        {
+                            "note": note,
+                            "file_name": file_name,
+                            "mime": mime[:120],
+                            "content": content,
+                            "storage_path": storage_path,
+                        }
+                    )
+                    result.attachments_created += 1
+
+        artifacts_raw = payload.get("artifacts", [])
+        if artifacts_raw is None:
+            artifacts_raw = []
+        if not isinstance(artifacts_raw, list):
+            errors.append({"row": "artifacts", "message": "artifacts must be a list"})
+        else:
+            registry = default_registry()
+            for artifact_index, artifact_raw in enumerate(artifacts_raw):
+                artifact_row = f"artifacts[{artifact_index}]"
+                if not isinstance(artifact_raw, dict):
+                    errors.append(
+                        {"row": artifact_row, "message": "artifact must be an object"}
+                    )
+                    continue
+                encoded = artifact_raw.get("content_base64")
+                if encoded is None:
+                    continue
+                content = _decode_embedded_file(encoded, artifact_row, errors)
+                if content is None:
+                    continue
+                format_name = artifact_raw.get("format")
+                if not isinstance(format_name, str) or format_name not in registry.formats():
+                    errors.append(
+                        {"row": artifact_row, "message": "unsupported artifact format"}
+                    )
+                    continue
+                title = _clean_text(
+                    artifact_raw.get("title"),
+                    "title",
+                    200,
+                    row=artifact_row,
+                    errors=errors,
+                ) or "Imported artifact"
+                adapter = registry.get(format_name)
+                note_ref = artifact_raw.get("note_id")
+                assignment_ref = artifact_raw.get("assignment_id")
+                note = old_note_ids.get(str(note_ref)) if note_ref else None
+                assignment = old_assignment_ids.get(str(assignment_ref)) if assignment_ref else None
+                storage_path = f"{new_id()}{adapter.extension}"
+                pending_artifacts.append(
+                    {
+                        "format": format_name,
+                        "title": title,
+                        "mime": artifact_raw.get("mime") if isinstance(artifact_raw.get("mime"), str) else adapter.mime,
+                        "content": content,
+                        "storage_path": storage_path,
+                        "note": note,
+                        "assignment": assignment,
+                        "validation": artifact_raw.get("validation")
+                        if isinstance(artifact_raw.get("validation"), dict)
+                        else {},
+                    }
+                )
+                result.artifacts_created += 1
 
         if errors:
             raise DataImportError(errors[:100])
         if dry_run:
             return result
+        written: list[Path] = []
         try:
+            for item in pending_attachments:
+                written.append(
+                    _write_import_file(
+                        context.paths.attachments,
+                        item["storage_path"],
+                        item["content"],
+                    )
+                )
+                session.add(
+                    Attachment(
+                        note=item["note"],
+                        file_name=item["file_name"],
+                        mime=item["mime"],
+                        size_bytes=len(item["content"]),
+                        storage_path=item["storage_path"],
+                        sha256=hashlib.sha256(item["content"]).hexdigest(),
+                        preview_safe=True,
+                    )
+                )
+            for item in pending_artifacts:
+                written.append(
+                    _write_import_file(
+                        context.paths.artifacts,
+                        item["storage_path"],
+                        item["content"],
+                    )
+                )
+                session.add(
+                    Artifact(
+                        note=item["note"],
+                        assignment=item["assignment"],
+                        format=item["format"],
+                        title=item["title"],
+                        mime=item["mime"],
+                        size_bytes=len(item["content"]),
+                        storage_path=item["storage_path"],
+                        checksum_sha256=hashlib.sha256(item["content"]).hexdigest(),
+                        status="ready",
+                        validation_json=item["validation"],
+                    )
+                )
             session.commit()
         except IntegrityError as exc:
             session.rollback()
+            for path in written:
+                path.unlink(missing_ok=True)
             raise DataImportError(
                 [
                     {
@@ -1261,6 +1588,11 @@ def _import_payload(
                     }
                 ]
             ) from exc
+        except Exception:
+            session.rollback()
+            for path in written:
+                path.unlink(missing_ok=True)
+            raise
     return result
 
 

@@ -42,13 +42,21 @@ def summary(context: AppContext = Depends(get_context)) -> DataSummaryOut:
 
 
 @router.get("/data/export/json")
-def export_json(context: AppContext = Depends(get_context)) -> Response:
+def export_json(
+    include_files: bool = Query(default=False),
+    context: AppContext = Depends(get_context),
+) -> Response:
     stamp = datetime.now(UTC).strftime("%Y%m%d")
+    suffix = "-with-files" if include_files else ""
     return Response(
-        content=data_service.export_json_bytes(context),
+        content=data_service.export_json_bytes(
+            context, include_files=include_files
+        ),
         media_type="application/json",
         headers={
-            "Content-Disposition": f'attachment; filename="kivora-export-{stamp}.json"'
+            "Content-Disposition": (
+                f'attachment; filename="kivora-export-{stamp}{suffix}.json"'
+            )
         },
     )
 

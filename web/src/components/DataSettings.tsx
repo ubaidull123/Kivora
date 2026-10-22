@@ -117,6 +117,13 @@ export function DataSettings() {
   });
 
   const counts = summary.data?.counts;
+  const countText = counts
+    ? [
+        `${counts.courses} course${counts.courses === 1 ? "" : "s"}`,
+        `${counts.assignments} assignment${counts.assignments === 1 ? "" : "s"}`,
+        `${counts.notes} note${counts.notes === 1 ? "" : "s"}`,
+      ].join(" · ")
+    : "Loading counts…";
 
   return (
     <>
@@ -136,14 +143,16 @@ export function DataSettings() {
             <div className="rounded-lg border border-border bg-surface-2/50 p-3">
               <p className="text-sm font-medium text-ink-1">Export</p>
               <p className="mt-1 text-xs text-ink-3">
-                {counts
-                  ? `${counts.courses} courses · ${counts.assignments} assignments · ${counts.notes} notes`
-                  : "Loading counts…"}
+                {countText}
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <a href="/api/data/export/json" className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface-1 px-3 text-xs font-medium text-ink-2 hover:bg-surface-2">
                   <FileJson className="h-3.5 w-3.5" />
                   JSON
+                </a>
+                <a href="/api/data/export/json?include_files=1" className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface-1 px-3 text-xs font-medium text-ink-2 hover:bg-surface-2">
+                  <FileJson className="h-3.5 w-3.5" />
+                  JSON with files
                 </a>
                 <a href="/api/data/export/csv" className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface-1 px-3 text-xs font-medium text-ink-2 hover:bg-surface-2">
                   <FileSpreadsheet className="h-3.5 w-3.5" />
@@ -199,7 +208,13 @@ export function DataSettings() {
                 <p className="mt-2 text-xs text-success">
                   Added {importResult.courses_created} courses,{" "}
                   {importResult.assignments_created} assignments,{" "}
-                  {importResult.notes_created} notes.{" "}
+                  {importResult.notes_created} notes
+                  {importResult.attachments_created
+                    ? `, ${importResult.attachments_created} attachments`
+                    : ""}
+                  {importResult.artifacts_created
+                    ? `, ${importResult.artifacts_created} artifacts`
+                    : ""}.{" "}
                   {importResult.courses_reused
                     ? `${importResult.courses_reused} existing courses reused. `
                     : ""}

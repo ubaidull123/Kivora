@@ -424,6 +424,9 @@ export interface ImportResult {
   assignments_created: number;
   notes_created: number;
   checklist_created: number;
+  attachments_created: number;
+  artifacts_created: number;
+  summaries_created: number;
   warnings: string[];
 }
 

@@ -358,6 +358,11 @@ rejects path traversal.
 
 All data endpoints are local-only and never return the AI key.
 
+JSON export is metadata-only by default. `GET /api/data/export/json?include_files=1`
+adds `content_base64` to attachments and artifacts up to an 8 MB raw-file budget
+and reports skipped files in `file_warnings`. Note records include a `summaries`
+history array. Import restores embedded files and summary records.
+
 `GET /api/data/summary` returns counts and the local backup list:
 
 ```json
@@ -384,7 +389,7 @@ All data endpoints are local-only and never return the AI key.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/api/data/export/json` | full JSON export |
+| GET | `/api/data/export/json` | full JSON export; `?include_files=1` embeds base64 files |
 | GET | `/api/data/export/csv` | assignments-only CSV |
 | GET | `/api/data/export/zip` | JSON + CSV + config + artifact/attachment files |
 | POST | `/api/data/import?dry_run=false` | multipart `file`; `.json` or `.csv` |

@@ -335,3 +335,76 @@ def test_audit_filters_by_agent_status_and_date(
     assert errors[0]["error_code"] == "provider_error"
 
     assert client.get("/api/audit", params={"days": 0}).status_code == 422
+
+
+def test_json_export_with_files_round_trips_attachments_artifacts_and_summaries(
+    client: TestClient,
+    app_context: AppContext,
+    course_factory,
+    assignment_factory,
+    tmp_path: Path,
+) -> None:
+    from kivora.models import Artifact, Attachment, NoteSummaryRecord
+
+    seeded = _seed(client, course_factory, assignment_factory)
+    upload = client.post(
+        f"/api/notes/{seeded['note']['id']}/attachment",
+        files={"file": ("portable.txt", b"portable bytes", "text/plain")},
+    )
+    assert upload.status_code == 201
+    artifact = client.post(
+        "/api/artifacts",
+        json={"title": "Portable artifact", "format": "md", "prompt": "portable"},
+    )
+    assert artifact.status_code == 201
+    with app_context.db.session() as session:
+        session.add(
+            NoteSummaryRecord(
+                note_id=seeded["note"]["id"],
+                summary="- Portable summary",
+                source_version=1,
+            )
+        )
+        session.commit()
+
+    exported = client.get(
+        "/api/data/export/json", params={"include_files": "true"}
+    )
+    assert exported.status_code == 200, exported.text
+    payload = exported.json()
+    assert payload["files_included"] is True
+    exported_note = next(
+        note for note in payload["notes"] if note["id"] == seeded["note"]["id"]
+    )
+    assert exported_note["attachments"][0]["content_base64"]
+    exported_artifact = next(
+        item for item in payload["artifacts"] if item["title"] == "Portable artifact"
+    )
+    assert exported_artifact["content_base64"]
+    assert exported_note["summaries"][0]["summary"] == "- Portable summary"
+
+    target = AppContext.create(data_dir=tmp_path / "portable-target")
+    try:
+        result = data_service.import_json(target, exported.content, dry_run=False)
+        assert result.attachments_created == 1
+        assert result.artifacts_created == 1
+        assert result.summaries_created == 1
+        with target.db.session() as session:
+            note = session.scalar(select(Note))
+            assert note is not None
+            attachment = session.scalar(
+                select(Attachment).where(Attachment.note_id == note.id)
+            )
+            assert attachment is not None
+            assert (target.paths.attachments / attachment.storage_path).read_bytes() == b"portable bytes"
+            imported_artifact = session.scalar(select(Artifact))
+            assert imported_artifact is not None
+            assert imported_artifact.storage_path
+            assert (target.paths.artifacts / imported_artifact.storage_path).is_file()
+            summary = session.scalar(
+                select(NoteSummaryRecord).where(NoteSummaryRecord.note_id == note.id)
+            )
+            assert summary is not None
+            assert summary.summary == "- Portable summary"
+    finally:
+        target.close()

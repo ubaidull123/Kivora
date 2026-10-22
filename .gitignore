@@ -24,6 +24,7 @@ data/
 .phase8-data/
 .phase9-data/
 .phase11-data/
+.phase12-data/
 playwright-report/
 test-results/
 coverage/

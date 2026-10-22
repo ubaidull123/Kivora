@@ -473,6 +473,9 @@ class ImportResultOut(BaseModel):
     assignments_created: int
     notes_created: int
     checklist_created: int
+    attachments_created: int = 0
+    artifacts_created: int = 0
+    summaries_created: int = 0
     warnings: list[str]
 
 
