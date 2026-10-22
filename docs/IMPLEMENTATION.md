@@ -175,7 +175,7 @@ The full schema is in `src/kivora/models/entities.py`; migrations are in
 | GET | `/api/notes/{id}/attachments` | list every attachment |
 | DELETE | `/api/attachments/{id}` | remove one attachment |
 | GET | `/api/attachments/{id}/blob` | stream attachment |
-| GET | `/api/search` | FTS5 across notes, assignments, courses |
+| GET | `/api/search` | FTS5 across notes, assignments, courses; paged with substring fallback |
 | GET | `/api/artifacts/formats` | supported formats |
 | GET | `/api/artifacts` | list artifacts |
 | POST | `/api/artifacts` | generate + validate + store |
@@ -319,6 +319,7 @@ admin rights. User data is kept in `%LOCALAPPDATA%\Kivora`.
 | 8 | Multiple attachments, text previews, course-scoped manual assignment order | **Done** |
 | 9 | Calendar week view, drag/keyboard rescheduling, Activity filters | **Done** |
 | 10 | Summary history/stale markers, Breakdown dedupe, streamed assistant cancellation | **Done** |
+| 11 | Note tags, paged search, substring fallback | **Done** |
 
 Every deferred item is tracked in [`BACKLOG.md`](BACKLOG.md). A phase is not
 closed until its limits are represented there.

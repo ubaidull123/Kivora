@@ -57,12 +57,13 @@ export default function SearchPage() {
   const timezone = config.data?.timezone ?? "UTC";
   const enabled = debounced.length >= 2;
   const results = useQuery({
-    queryKey: ["search", debounced, filter],
+    queryKey: ["search", debounced, filter, page],
     queryFn: () =>
       api.search(
         debounced,
         filter === "all" ? undefined : [filter],
-        100,
+        pageSize,
+        (page - 1) * pageSize,
       ),
     enabled,
   });
@@ -74,7 +75,7 @@ export default function SearchPage() {
   }
 
   const items = results.data?.results ?? [];
-  const visible = items.slice((page - 1) * pageSize, page * pageSize);
+  const total = results.data?.total ?? 0;
 
   return (
     <div className="space-y-6">
@@ -167,10 +168,16 @@ export default function SearchPage() {
           </CardContent>
         </Card>
       ) : (
-        <Card>
-          <CardContent className="space-y-3 py-3">
+        <div className="space-y-3">
+          {results.data?.fallback ? (
+            <p className="rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">
+              No exact full-text matches. Showing approximate substring matches.
+            </p>
+          ) : null}
+          <Card>
+            <CardContent className="space-y-3 py-3">
             <div className="divide-y divide-border">
-              {visible.map((result) => {
+              {items.map((result) => {
                 const meta = KIND_META[result.kind];
                 const Icon = meta.icon;
                 return (
@@ -216,12 +223,13 @@ export default function SearchPage() {
             <Pagination
               page={page}
               pageSize={pageSize}
-              total={items.length}
+              total={total}
               onPageChange={setPage}
               label="results"
             />
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+        </div>
       )}
     </div>
   );

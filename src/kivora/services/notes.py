@@ -88,6 +88,21 @@ class NoteService:
         return assignment
 
     @staticmethod
+    def _normalize_tags(tags: list[str]) -> list[str]:
+        result: list[str] = []
+        seen: set[str] = set()
+        for raw in tags:
+            tag = " ".join(raw.strip().split())
+            if not tag:
+                continue
+            key = tag.casefold()
+            if key in seen:
+                continue
+            seen.add(key)
+            result.append(tag)
+        return result[:8]
+
+    @staticmethod
     def _attachment_out(attachment: Attachment) -> AttachmentOut:
         return AttachmentOut(
             id=attachment.id,
@@ -129,6 +144,7 @@ class NoteService:
                 and note.summary_version is not None
                 and note.summary_version != note.version
             ),
+            tags=list(note.tags or []),
             created_at=note.created_at,
             updated_at=note.updated_at,
         )
@@ -146,6 +162,7 @@ class NoteService:
             assignment_title=note.assignment.title if note.assignment else None,
             has_attachment=bool(note.attachments),
             attachment_count=len(note.attachments or []),
+            tags=list(note.tags or []),
         )
 
     def list(
@@ -220,6 +237,7 @@ class NoteService:
                 version=1,
                 course_id=course_id,
                 assignment_id=data.assignment_id,
+                tags=self._normalize_tags(data.tags),
                 last_saved_at=now,
             )
             session.add(note)
@@ -265,6 +283,9 @@ class NoteService:
                     note.course_id = note.course_id or assignment.course_id
                 else:
                     note.assignment_id = None
+
+            if "tags" in fields and data.tags is not None:
+                note.tags = self._normalize_tags(data.tags)
 
             if "assignment_id" not in fields and note.assignment_id:
                 assignment = session.get(Assignment, note.assignment_id)

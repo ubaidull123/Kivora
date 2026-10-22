@@ -98,7 +98,8 @@ Browser coverage includes:
 - One file per note. **Resolved in Phase 8** (B-030).
 - No inline text-file preview; text attachments download. **Resolved in Phase 8**
   (B-031).
-- AI summarization shipped in Phase 4; tags and other note metadata remain later backlog work.
+- AI summarization shipped in Phase 4; tags shipped in Phase 11. Other note
+  metadata remains later backlog work.
 
 ## Next: Phase 3
 

@@ -125,6 +125,7 @@ class Note(Base, TimestampMixin):
     version: Mapped[int] = mapped_column(Integer, default=1)
     summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     summary_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    tags: Mapped[list[str]] = mapped_column(JSON, default=list)
     last_saved_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     deleted_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
 

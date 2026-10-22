@@ -286,6 +286,7 @@ export interface Note {
   summary: string | null;
   summary_version: number | null;
   summary_stale: boolean;
+  tags: string[];
   created_at: string;
   updated_at: string;
 }
@@ -309,6 +310,7 @@ export interface NoteSummary {
   assignment_title: string | null;
   has_attachment: boolean;
   attachment_count: number;
+  tags: string[];
 }
 
 export interface NotePayload {
@@ -316,6 +318,7 @@ export interface NotePayload {
   body?: string;
   course_id?: string | null;
   assignment_id?: string | null;
+  tags?: string[];
 }
 
 export interface NoteUpdatePayload extends NotePayload {
@@ -336,6 +339,10 @@ export interface SearchResult {
 
 export interface SearchResponse {
   results: SearchResult[];
+  total: number;
+  offset: number;
+  limit: number;
+  fallback: boolean;
 }
 
 export interface SummarizeResponse {
@@ -643,8 +650,12 @@ export const api = {
         assignment_ids: assignmentIds,
       }),
     }),
-  search: (query: string, types?: string[], limit = 50) => {
-    const params = new URLSearchParams({ q: query, limit: String(limit) });
+  search: (query: string, types?: string[], limit = 50, offset = 0) => {
+    const params = new URLSearchParams({
+      q: query,
+      limit: String(limit),
+      offset: String(offset),
+    });
     for (const type of types ?? []) {
       params.append("type", type);
     }

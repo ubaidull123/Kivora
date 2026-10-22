@@ -42,6 +42,16 @@ export function NoteRow({
             .filter(Boolean)
             .join(" · ")}
         </p>
+        {note.tags?.length ? (
+          <p className="mt-1 flex flex-wrap gap-1 text-[10px] text-ink-3">
+            {note.tags.slice(0, 3).map((tag) => (
+              <span key={tag} className="rounded bg-surface-2 px-1.5 py-0.5">
+                #{tag}
+              </span>
+            ))}
+            {note.tags.length > 3 ? <span>+{note.tags.length - 3}</span> : null}
+          </p>
+        ) : null}
       </div>
     </Link>
   );

@@ -68,7 +68,7 @@ def test_fts_updates_when_a_note_changes(app_context: AppContext) -> None:
 def test_migrations_are_recorded(app_context: AppContext) -> None:
     with app_context.db.session() as session:
         version = session.execute(text("SELECT version_num FROM alembic_version")).scalar()
-    assert version == "0006_note_summary_history"
+    assert version == "0007_note_tags"
 
 
 def test_api_search_across_notes_assignments_and_courses(
@@ -172,3 +172,52 @@ def test_api_search_handles_fts_special_characters(
     response = client.get("/api/search", params={"q": 'midterm OR "notes"'})
     assert response.status_code == 200
     assert response.json()["results"]
+
+
+def test_api_search_supports_offset_and_total(
+    client: TestClient, course_factory
+) -> None:
+    course = course_factory()
+    for index in range(3):
+        client.post(
+            "/api/notes",
+            json={
+                "title": f"Pagination note {index}",
+                "body": "paginationtoken shared body",
+                "course_id": course["id"],
+            },
+        )
+
+    first = client.get(
+        "/api/search", params={"q": "paginationtoken", "limit": 1}
+    ).json()
+    second = client.get(
+        "/api/search",
+        params={"q": "paginationtoken", "limit": 1, "offset": 1},
+    ).json()
+    assert first["total"] == 3
+    assert second["total"] == 3
+    assert first["offset"] == 0
+    assert second["offset"] == 1
+    assert first["results"][0]["id"] != second["results"][0]["id"]
+
+
+def test_api_search_falls_back_to_substrings(
+    client: TestClient, course_factory
+) -> None:
+    course = course_factory()
+    note = client.post(
+        "/api/notes",
+        json={
+            "title": "Fallback note",
+            "body": "supercalifragilistic phrase",
+            "course_id": course["id"],
+        },
+    ).json()
+
+    response = client.get("/api/search", params={"q": "califrag"})
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["fallback"] is True
+    assert body["total"] == 1
+    assert body["results"][0]["id"] == note["id"]

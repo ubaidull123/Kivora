@@ -23,6 +23,8 @@ for Windows, with a matching macOS/Linux source install.
   compact shell, responsive mobile navigation, explicit pagination, a file-type
   dropdown, and a task-based AI assistant workspace with review, retry, history,
   and artifact actions.
+- Notes support tags and tag filtering; search pages through server results and
+  offers an approximate substring fallback.
 - AI summaries keep history and show when they are stale; Breakdown no longer
   duplicates existing checklist steps; Assistant tasks stream progress and can
   be cancelled server-side.

@@ -23,6 +23,7 @@ data/
 .ui-redesign-data/
 .phase8-data/
 .phase9-data/
+.phase11-data/
 playwright-report/
 test-results/
 coverage/

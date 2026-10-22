@@ -16,10 +16,12 @@ export function Pagination({
 }) {
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const current = Math.min(page, pages);
+  const noun =
+    total === 1 && label.endsWith("s") ? label.slice(0, -1) : label;
   if (total <= pageSize) {
     return (
       <p className="text-xs text-ink-3">
-        {total} {label}
+        {total} {noun}
       </p>
     );
   }
@@ -28,7 +30,7 @@ export function Pagination({
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
       <p className="text-xs text-ink-3">
-        {start}–{end} of {total} {label}
+        {start}–{end} of {total} {noun}
       </p>
       <div className="flex items-center gap-2">
         <Button

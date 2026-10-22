@@ -200,6 +200,7 @@ def build_export(context: AppContext) -> dict[str, Any]:
                     "body_bytes": note.body_bytes,
                     "version": note.version,
                     "summary": note.summary,
+                    "tags": list(note.tags or []),
                     "last_saved_at": _iso(note.last_saved_at),
                     "created_at": _iso(note.created_at),
                     "updated_at": _iso(note.updated_at),
@@ -1147,6 +1148,41 @@ def _import_payload(
             if summary is not None and not isinstance(summary, str):
                 errors.append({"row": row, "message": "summary must be text"})
                 continue
+            raw_tags = raw.get("tags", [])
+            if raw_tags is None:
+                raw_tags = []
+            if not isinstance(raw_tags, list):
+                errors.append({"row": row, "message": "tags must be a list"})
+                continue
+            tags: list[str] = []
+            tag_keys: set[str] = set()
+            tags_valid = True
+            for tag in raw_tags:
+                if not isinstance(tag, str):
+                    errors.append({"row": row, "message": "tags must be text"})
+                    tags_valid = False
+                    break
+                cleaned = " ".join(tag.strip().split())
+                if not cleaned:
+                    continue
+                if len(cleaned) > 24:
+                    errors.append(
+                        {"row": row, "message": "tags must be 24 characters or shorter"}
+                    )
+                    tags_valid = False
+                    break
+                key = cleaned.casefold()
+                if key in tag_keys:
+                    continue
+                tag_keys.add(key)
+                tags.append(cleaned)
+            if not tags_valid:
+                continue
+            if len(tags) > 8:
+                errors.append(
+                    {"row": row, "message": "notes can have at most 8 tags"}
+                )
+                continue
 
             course = None
             course_ref = raw.get("course_id")
@@ -1203,6 +1239,7 @@ def _import_payload(
                 body_bytes=body_bytes,
                 version=1,
                 summary=summary,
+                tags=tags,
                 last_saved_at=utcnow(),
             )
             session.add(note)

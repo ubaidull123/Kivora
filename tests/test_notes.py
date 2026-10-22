@@ -194,3 +194,39 @@ def test_dashboard_recent_notes_use_the_note_api(
     dashboard = client.get("/api/dashboard").json()
     assert dashboard["recent_notes"][0]["id"] == note["id"]
     assert dashboard["recent_notes"][0]["course_name"] == "CS 101"
+
+
+def test_note_tags_are_normalized_and_returned(client: TestClient) -> None:
+    created = client.post(
+        "/api/notes",
+        json={
+            "title": "Tagged note",
+            "body": "Body",
+            "tags": [" Biology ", "exam", "biology", "Exam prep"],
+        },
+    )
+    assert created.status_code == 201, created.text
+    note = created.json()
+    assert note["tags"] == ["Biology", "exam", "Exam prep"]
+
+    listed = client.get("/api/notes").json()
+    assert listed[0]["tags"] == ["Biology", "exam", "Exam prep"]
+
+    updated = client.patch(
+        f"/api/notes/{note['id']}",
+        json={"tags": ["review"], "version": note["version"]},
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["tags"] == ["review"]
+
+    too_many = client.post(
+        "/api/notes",
+        json={"title": "Too many", "tags": [f"tag-{index}" for index in range(9)]},
+    )
+    assert too_many.status_code == 422
+
+    too_long = client.post(
+        "/api/notes",
+        json={"title": "Too long", "tags": ["x" * 25]},
+    )
+    assert too_long.status_code == 422

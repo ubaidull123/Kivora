@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 
 from kivora.artifacts.types import Block
 
@@ -15,6 +15,10 @@ def _aware_utc(value: datetime) -> datetime:
 
 
 AwareDateTime = Annotated[datetime, AfterValidator(_aware_utc)]
+NoteTag = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=24),
+]
 AssignmentStatus = Literal["todo", "doing", "done"]
 AssignmentPriority = Literal["low", "med", "high"]
 
@@ -301,6 +305,7 @@ class NoteCreate(BaseModel):
     body: str = ""
     course_id: str | None = None
     assignment_id: str | None = None
+    tags: list[NoteTag] = Field(default_factory=list, max_length=8)
 
 
 class NoteUpdate(BaseModel):
@@ -308,6 +313,7 @@ class NoteUpdate(BaseModel):
     body: str | None = None
     course_id: str | None = None
     assignment_id: str | None = None
+    tags: list[NoteTag] | None = Field(default=None, max_length=8)
     version: int = Field(ge=1)
 
 
@@ -340,6 +346,7 @@ class NoteOut(BaseModel):
     summary: str | None = None
     summary_version: int | None = None
     summary_stale: bool = False
+    tags: list[str]
     created_at: datetime
     updated_at: datetime
 
@@ -363,6 +370,7 @@ class NoteSummary(BaseModel):
     assignment_title: str | None
     has_attachment: bool
     attachment_count: int
+    tags: list[str]
 
 
 class SearchResult(BaseModel):
@@ -379,6 +387,10 @@ class SearchResult(BaseModel):
 
 class SearchResponse(BaseModel):
     results: list[SearchResult]
+    total: int = 0
+    offset: int = 0
+    limit: int = 50
+    fallback: bool = False
 
 
 class SummarizeRequest(BaseModel):

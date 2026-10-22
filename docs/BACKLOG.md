@@ -19,6 +19,7 @@ with an ID. When an item is resolved, mark it **Done** and add the commit hash.
 | 8 | Multiple attachments, text previews, course-scoped manual assignment order (commit `bebd113`) | [`PHASE-8.md`](PHASE-8.md) §Limits |
 | 9 | Calendar week view with rescheduling and Activity filters (commit `8cd617a`) | [`PHASE-9.md`](PHASE-9.md) §Limits |
 | 10 | Summary history/stale markers, Breakdown dedupe, streamed assistant tasks (commit `40823b7`) | [`PHASE-10.md`](PHASE-10.md) §Limits |
+| 11 | Note tags, server-paged search, and substring fallback (pending commit) | [`PHASE-11.md`](PHASE-11.md) §Limits |
 
 ## Phase-based work rule
 
@@ -40,6 +41,7 @@ implemented as an ad-hoc change with no phase and no backlog entry.
 | 8 | Done | B-030, B-031, B-037 | Multiple attachments, text previews, assignment ordering |
 | 9 | Done | B-039, B-056 | Calendar week planning and audit filters |
 | 10 | Done | B-047, B-050, B-058 | AI summary history, dedupe, and streaming |
+| 11 | Done | B-032, B-033, B-034 | Note tags, search pagination, fuzzy fallback |
 
 ### Debugging on a completed phase
 
@@ -155,9 +157,9 @@ A phase is complete only when:
 | B-029 | Notes | Full offline sync queue (localStorage draft + online retry exists) | Electron/local-first queue is not needed yet | Later | P2 | Open |
 | B-030 | Notes | Multiple attachments per note | P0 keeps one file per note | Phase 8 | P1 | Done — `bebd113` |
 | B-031 | Notes | Inline text-file attachment preview | PDF/image previews cover the common case | Phase 8 | P2 | Done — `bebd113` |
-| B-032 | Notes | Note tags/labels | Courses already provide structure | Later | P2 | Open |
-| B-033 | Search | Cursor pagination (current cap: 200 results) | Local workspace rarely exceeds this | Later | P2 | Open |
-| B-034 | Search | Trigram/fuzzy fallback | FTS5 prefix search is sufficient for v1 | Later | P2 | Open |
+| B-032 | Notes | Note tags/labels | Courses already provide structure | Phase 11 | P2 | Done |
+| B-033 | Search | Cursor pagination (current cap: 200 results) | Local workspace rarely exceeds this | Phase 11 | P2 | Done |
+| B-034 | Search | Trigram/fuzzy fallback | FTS5 prefix search is sufficient for v1 | Phase 11 | P2 | Done |
 | B-035 | Tests | JPEG attachment coverage (the upload path supports it) | PNG/PDF/TXT/MD are covered | Phase 5 | P2 | Done — `f9902a3` |
 
 ### Academic workspace follow-ups
@@ -168,6 +170,14 @@ A phase is complete only when:
 | B-037 | Assignments | Drag-and-drop reordering | Positions are stored; UI is not built | Phase 8 | P1 | Done — `bebd113` |
 | B-038 | Assignments | Recurring assignments | Not in the v1 job list | Later | P2 | Open |
 | B-039 | Calendar | Week view and drag-to-reschedule | Month + list views are enough for v1 | Phase 9 | P2 | Done — `8cd617a` |
+
+### Phase 11 follow-ups
+
+| ID | Area | Item | Why deferred | Target | Priority | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| B-064 | Search | Include note tags in the FTS index | Tags are currently organizational filters, not search text | Later | P3 | Open |
+| B-065 | Search | Cursor pagination and exact totals beyond 600 matches | Per-type FTS queries are capped at 200 for local responsiveness | Later | P3 | Open |
+| B-066 | Notes | Server-side tag filtering beyond the latest 200 notes | The Notes page filters the loaded local set | Later | P3 | Open |
 
 ### Phase 10 follow-ups
 

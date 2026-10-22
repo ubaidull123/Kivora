@@ -23,6 +23,7 @@ export default function Notes() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [courseFilter, setCourseFilter] = useState("");
+  const [tagFilter, setTagFilter] = useState("");
   const [page, setPage] = useState(1);
   const pageSize = 15;
 
@@ -31,7 +32,7 @@ export default function Notes() {
   const notes = useQuery({
     queryKey: ["notes", { course_id: courseFilter }],
     queryFn: () =>
-      api.notes({ course_id: courseFilter || undefined }),
+      api.notes({ course_id: courseFilter || undefined, limit: 200 }),
   });
 
   const create = useMutation({
@@ -53,7 +54,17 @@ export default function Notes() {
 
   const timezone = config.data?.timezone ?? "UTC";
   const allNotes = notes.data ?? [];
-  const visible = allNotes.slice((page - 1) * pageSize, page * pageSize);
+  const allTags = [...new Set(allNotes.flatMap((note) => note.tags ?? []))].sort(
+    (left, right) => left.localeCompare(right),
+  );
+  const filteredNotes = tagFilter
+    ? allNotes.filter((note) =>
+        (note.tags ?? []).some(
+          (tag) => tag.toLowerCase() === tagFilter.toLowerCase(),
+        ),
+      )
+    : allNotes;
+  const visible = filteredNotes.slice((page - 1) * pageSize, page * pageSize);
 
   return (
     <div className="space-y-6">
@@ -78,6 +89,22 @@ export default function Notes() {
       />
 
       <div className="flex flex-wrap gap-2">
+        <Select
+          aria-label="Filter notes by tag"
+          value={tagFilter}
+          onChange={(event) => {
+            setTagFilter(event.target.value);
+            setPage(1);
+          }}
+          className="w-auto min-w-36"
+        >
+          <option value="">All tags</option>
+          {allTags.map((tag) => (
+            <option key={tag} value={tag}>
+              #{tag}
+            </option>
+          ))}
+        </Select>
         <Select
           aria-label="Filter notes by course"
           value={courseFilter}
@@ -112,17 +139,21 @@ export default function Notes() {
             <p className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
               {notes.error.message}
             </p>
-          ) : allNotes.length ? (
+          ) : filteredNotes.length ? (
             <>
               <NoteList notes={visible} timezone={timezone} />
               <Pagination
                 page={page}
                 pageSize={pageSize}
-                total={allNotes.length}
+                total={filteredNotes.length}
                 onPageChange={setPage}
                 label="notes"
               />
             </>
+          ) : allNotes.length ? (
+            <p className="py-8 text-center text-sm text-ink-3">
+              No notes match this tag.
+            </p>
           ) : (
             <EmptyState
               icon={<StickyNote className="h-5 w-5" />}

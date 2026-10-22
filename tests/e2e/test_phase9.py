@@ -76,6 +76,8 @@ def test_calendar_week_view_moves_deadlines_with_keyboard_and_drag(
         ).json()
         moved_day = datetime.fromisoformat(updated["due_at"]).date()
         assert moved_day == week_start + timedelta(days=3)
+        page.wait_for_timeout(700)
+        expect(page.get_by_text(title)).to_be_visible()
 
         target = week_start + timedelta(days=4)
         with page.expect_response(

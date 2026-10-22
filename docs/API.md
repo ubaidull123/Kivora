@@ -598,7 +598,7 @@ uses this endpoint so ranges can cross month and year boundaries.
 ## Notes
 
 `GET /api/notes` accepts `course_id`, `assignment_id`, and `limit`. It returns
-summaries:
+summaries, including tags:
 
 ```json
 [
@@ -612,7 +612,8 @@ summaries:
     "assignment_id": null,
     "assignment_title": null,
     "has_attachment": false,
-    "attachment_count": 0
+    "attachment_count": 0,
+    "tags": ["biology", "lecture"]
   }
 ]
 ```
@@ -624,14 +625,18 @@ summaries:
   "title": "Week 1",
   "body": "# Lecture 1\n\nWhat is computation?",
   "course_id": "01M5...",
-  "assignment_id": null
+  "assignment_id": null,
+  "tags": ["biology", "lecture"]
 }
 ```
 
+Notes accept up to 8 tags of 1–24 characters. Tags are trimmed,
+whitespace-normalized, and deduplicated case-insensitively.
+
 `GET /api/notes/{id}` returns the full note, including `version`, `body_bytes`,
 `last_saved_at`, `attachments`, the backward-compatible first-file `attachment`,
-`summary` (the latest AI summary, or `null`), `summary_version`, and
-`summary_stale`.
+`summary` (the latest AI summary, or `null`), `summary_version`,
+`summary_stale`, and `tags`.
 
 `PATCH /api/notes/{id}` is the autosave endpoint:
 
@@ -681,16 +686,24 @@ preview; the default is `Content-Disposition: attachment`.
 
 ## Search
 
-`GET /api/search?q=midterm&type=note&limit=50`
+`GET /api/search?q=midterm&type=note&limit=15&offset=0`
 
 - `q` must be 2–200 characters.
 - `type` may be repeated: `note`, `assignment`, `course`.
+- `limit` is 1–200 and `offset` is 0–5000.
 - Results are ranked with SQLite FTS5 `bm25`.
 - Snippets use `[[...]]` markers; the UI renders them as React `<mark>`
   elements, not raw HTML.
+- The response now includes `total`, `offset`, `limit`, and `fallback`.
+- If FTS5 returns no matches, `fallback: true` indicates bounded substring
+  results. The Search page labels these as approximate.
 
 ```json
 {
+  "total": 1,
+  "offset": 0,
+  "limit": 50,
+  "fallback": false,
   "results": [
     {
       "kind": "note",

@@ -31,6 +31,7 @@ def _seed(client: TestClient, course_factory, assignment_factory) -> dict:
             "body": "A note that should survive export and import.",
             "course_id": course["id"],
             "assignment_id": assignment["id"],
+            "tags": ["export", "roundtrip"],
         },
     ).json()
     return {"course": course, "assignment": assignment, "note": note}
@@ -67,6 +68,7 @@ def test_export_json_csv_and_zip(client: TestClient, course_factory, assignment_
         "export.txt",
         "second.md",
     ]
+    assert exported_note["tags"] == ["export", "roundtrip"]
     assert payload["counts"]["attachments"] == 2
     assert "api_key" not in json.dumps(payload).lower()
 
@@ -112,6 +114,7 @@ def test_import_json_round_trip_into_a_new_workspace(
             assert note is not None and note.title == "Export note"
             assert note.course_id == course.id
             assert note.assignment_id == assignment.id
+            assert note.tags == ["export", "roundtrip"]
     finally:
         target.close()
 

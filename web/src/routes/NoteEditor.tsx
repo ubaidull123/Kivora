@@ -44,6 +44,7 @@ interface LocalDraft {
   body: string;
   courseId: string;
   assignmentId: string;
+  tags: string[];
   version: number;
   savedAt: string;
 }
@@ -165,6 +166,8 @@ function NoteEditor({
   const [version, setVersion] = useState(note.version);
   const [courseId, setCourseId] = useState(note.course_id ?? "");
   const [assignmentId, setAssignmentId] = useState(note.assignment_id ?? "");
+  const [tags, setTags] = useState<string[]>(note.tags ?? []);
+  const [tagInput, setTagInput] = useState("");
   const [lastSavedAt, setLastSavedAt] = useState(note.last_saved_at);
   const [status, setStatus] = useState<SaveStatus>("saved");
   const [dirty, setDirty] = useState(false);
@@ -205,7 +208,7 @@ function NoteEditor({
   const save = useCallback(async () => {
     if (savingRef.current) return;
     savingRef.current = true;
-    const snapshot = { title, body, courseId, assignmentId };
+    const snapshot = { title, body, courseId, assignmentId, tags };
     setStatus("saving");
     try {
       const updated = await api.updateNote(note.id, {
@@ -213,17 +216,20 @@ function NoteEditor({
         body,
         course_id: courseId || null,
         assignment_id: assignmentId || null,
+        tags,
         version,
       });
       const unchanged =
         title === snapshot.title &&
         body === snapshot.body &&
         courseId === snapshot.courseId &&
-        assignmentId === snapshot.assignmentId;
+        assignmentId === snapshot.assignmentId &&
+        tags.join("\u0000") === snapshot.tags.join("\u0000");
       setVersion(updated.version);
       setLastSavedAt(updated.last_saved_at);
       setSummary(updated.summary);
       setSummaryStale(updated.summary_stale);
+      setTags(updated.tags);
       setConflict(null);
       setErrorMessage("");
       queryClient.setQueryData(["note", note.id], updated);
@@ -277,6 +283,7 @@ function NoteEditor({
     courseId,
     note.id,
     queryClient,
+    tags,
     title,
     version,
   ]);
@@ -287,7 +294,7 @@ function NoteEditor({
       void save();
     }, 800);
     return () => window.clearTimeout(timer);
-  }, [body, courseId, assignmentId, dirty, save, title]);
+  }, [body, courseId, assignmentId, dirty, save, tags, title]);
 
   useEffect(() => {
     const handler = () => {
@@ -324,6 +331,7 @@ function NoteEditor({
       body,
       courseId,
       assignmentId,
+      tags,
       version,
       savedAt: new Date().toISOString(),
       ...overrides,
@@ -423,6 +431,7 @@ function NoteEditor({
       setVersion(fresh.version);
       setCourseId(fresh.course_id ?? "");
       setAssignmentId(fresh.assignment_id ?? "");
+      setTags(fresh.tags);
       setAttachments(
         fresh.attachments?.length
           ? fresh.attachments
@@ -452,7 +461,8 @@ function NoteEditor({
     (draft.title !== note.title ||
       draft.body !== note.body ||
       draft.courseId !== (note.course_id ?? "") ||
-      draft.assignmentId !== (note.assignment_id ?? ""));
+      draft.assignmentId !== (note.assignment_id ?? "") ||
+      (draft.tags ?? []).join("\u0000") !== (note.tags ?? []).join("\u0000"));
 
   const statusMeta = {
     saved: {
@@ -471,12 +481,37 @@ function NoteEditor({
     : 0;
   const bodyBytes = new TextEncoder().encode(body).length;
 
+  function commitTags(next: string[]) {
+    setTags(next);
+    markChanged({ tags: next });
+  }
+
+  function addTag() {
+    const cleaned = tagInput.trim().replace(/^#/, "").trim();
+    if (!cleaned) return;
+    if (tags.length >= 8) {
+      toast.error("A note can have at most 8 tags");
+      return;
+    }
+    if (tags.some((tag) => tag.toLowerCase() === cleaned.toLowerCase())) {
+      setTagInput("");
+      return;
+    }
+    commitTags([...tags, cleaned.slice(0, 24)]);
+    setTagInput("");
+  }
+
+  function removeTag(tag: string) {
+    commitTags(tags.filter((item) => item !== tag));
+  }
+
   function restoreDraft() {
     if (!draft) return;
     setTitle(draft.title);
     setBody(draft.body);
     setCourseId(draft.courseId);
     setAssignmentId(draft.assignmentId);
+    setTags(draft.tags ?? []);
     setVersion(draft.version);
     setDraft(null);
     setDirty(true);
@@ -614,6 +649,46 @@ function NoteEditor({
         <span className="text-xs text-ink-3">
           Times in {timezone}. Autosave runs after a short pause.
         </span>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-3">
+          Tags
+        </span>
+        {tags.map((tag) => (
+          <span
+            key={tag}
+            className="inline-flex items-center gap-1 rounded-md bg-accent-soft px-2 py-1 text-xs font-medium text-accent"
+          >
+            #{tag}
+            <button
+              type="button"
+              aria-label={`Remove tag ${tag}`}
+              onClick={() => removeTag(tag)}
+              className="rounded p-0.5 hover:bg-accent/10"
+            >
+              ×
+            </button>
+          </span>
+        ))}
+        <input
+          value={tagInput}
+          onChange={(event) => setTagInput(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === ",") {
+              event.preventDefault();
+              addTag();
+            } else if (event.key === "Backspace" && !tagInput && tags.length) {
+              removeTag(tags[tags.length - 1]);
+            }
+          }}
+          onBlur={addTag}
+          placeholder="Add a tag"
+          aria-label="Add a tag"
+          maxLength={24}
+          className="h-8 w-28 rounded-md border border-border bg-surface-1 px-2 text-xs text-ink-1 placeholder:text-ink-3 focus:border-accent focus:outline-none"
+        />
+        <span className="text-[11px] text-ink-3">Up to 8. Press Enter to add.</span>
       </div>
 
       {draftDiffers ? (

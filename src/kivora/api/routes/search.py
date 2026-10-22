@@ -23,10 +23,11 @@ def search(
         default=None, alias="type"
     ),
     limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0, le=5000),
     service: SearchService = Depends(_service),
 ) -> SearchResponse:
     try:
-        return service.search(q, types=result_type, limit=limit)
+        return service.search(q, types=result_type, limit=limit, offset=offset)
     except SearchValidationError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
