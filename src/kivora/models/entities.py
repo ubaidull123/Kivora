@@ -199,6 +199,7 @@ class Artifact(Base, TimestampMixin):
         ForeignKey("assignments.id", ondelete="SET NULL"), nullable=True
     )
     capability_run_id: Mapped[str | None] = mapped_column(String(26), nullable=True)
+    chat_run_id: Mapped[str | None] = mapped_column(String(26), nullable=True)
     format: Mapped[str] = mapped_column(String(16))
     title: Mapped[str] = mapped_column(String(200))
     storage_path: Mapped[str | None] = mapped_column(String(500), nullable=True)
@@ -216,6 +217,7 @@ class Artifact(Base, TimestampMixin):
     __table_args__ = (
         Index("ix_artifacts_created_at", "created_at"),
         Index("ix_artifacts_format", "format"),
+        Index("ix_artifacts_chat_run_id", "chat_run_id"),
     )
 
 
@@ -258,6 +260,103 @@ class CapabilityRun(Base):
     finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
 
     __table_args__ = (Index("ix_capability_runs_started_at", "started_at"),)
+
+
+class ChatConversation(Base, TimestampMixin):
+    __tablename__ = "chat_conversations"
+
+    id: Mapped[str] = mapped_column(String(26), primary_key=True, default=new_id)
+    title: Mapped[str] = mapped_column(String(160), default="New conversation")
+    archived: Mapped[bool] = mapped_column(Boolean, default=False)
+    deleted_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+    messages: Mapped[list[ChatMessage]] = relationship(
+        back_populates="conversation",
+        cascade="all, delete-orphan",
+        order_by="ChatMessage.created_at",
+    )
+    runs: Mapped[list[ChatRun]] = relationship(
+        back_populates="conversation",
+        cascade="all, delete-orphan",
+        order_by="ChatRun.started_at",
+    )
+
+    __table_args__ = (
+        Index("ix_chat_conversations_updated_at", "updated_at"),
+        Index("ix_chat_conversations_deleted_at", "deleted_at"),
+        Index("ix_chat_conversations_archived", "archived"),
+    )
+
+
+class ChatMessage(Base):
+    __tablename__ = "chat_messages"
+
+    id: Mapped[str] = mapped_column(String(26), primary_key=True, default=new_id)
+    conversation_id: Mapped[str] = mapped_column(
+        ForeignKey("chat_conversations.id", ondelete="CASCADE"), nullable=False
+    )
+    role: Mapped[str] = mapped_column(String(16), default="user")
+    content: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(16), default="completed")
+    mode: Mapped[str] = mapped_column(String(16), default="ask")
+    provider: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    model_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    model_label: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    model: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    context_type: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    context_id: Mapped[str | None] = mapped_column(String(26), nullable=True)
+    context_label: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        UTCDateTime, default=utcnow, onupdate=utcnow
+    )
+
+    conversation: Mapped[ChatConversation] = relationship(back_populates="messages")
+
+    __table_args__ = (
+        Index("ix_chat_messages_conversation_id", "conversation_id"),
+        Index("ix_chat_messages_created_at", "created_at"),
+        Index("ix_chat_messages_status", "status"),
+    )
+
+
+class ChatRun(Base):
+    __tablename__ = "chat_runs"
+
+    id: Mapped[str] = mapped_column(String(26), primary_key=True, default=new_id)
+    conversation_id: Mapped[str] = mapped_column(
+        ForeignKey("chat_conversations.id", ondelete="CASCADE"), nullable=False
+    )
+    user_message_id: Mapped[str | None] = mapped_column(String(26), nullable=True)
+    assistant_message_id: Mapped[str | None] = mapped_column(
+        String(26), nullable=True
+    )
+    mode: Mapped[str] = mapped_column(String(16), default="ask")
+    provider: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    model_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    model_label: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    model: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    status: Mapped[str] = mapped_column(String(16), default="queued")
+    plan_json: Mapped[list[Any]] = mapped_column(JSON, default=list)
+    events_json: Mapped[list[Any]] = mapped_column(JSON, default=list)
+    result_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    input_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    output_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    duration_ms: Mapped[int] = mapped_column(Integer, default=0)
+    error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    started_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+    conversation: Mapped[ChatConversation] = relationship(back_populates="runs")
+
+    __table_args__ = (
+        Index("ix_chat_runs_conversation_id", "conversation_id"),
+        Index("ix_chat_runs_started_at", "started_at"),
+        Index("ix_chat_runs_status", "status"),
+    )
 
 
 class AppSetting(Base):

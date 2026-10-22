@@ -9,11 +9,17 @@ Settings → AI provider:
 
 - Provider preset: OpenAI, OpenRouter, Groq, Together, Ollama, LM Studio, Custom.
 - Base URL.
-- Model name.
+- Model name for the provider connection.
 - API key.
-- Temperature and max tokens.
+- One to five pinned **chat models** for the Agent model picker, with a default.
 - Enable/disable switch.
 - **Test connection** button.
+- Advanced temperature, token, and agent-limit controls inside a collapsed
+  section.
+
+Pinned models share the provider connection and key. The first release supports
+one connection with up to five model IDs (B-074); it does not yet store a
+separate credential per model.
 
 The OpenRouter preset defaults to the free model
 `minimax/minimax-m3.1-flash:free`. Selecting a preset fills the base URL and
@@ -27,7 +33,7 @@ The backend builds a LangChain `ChatOpenAI`:
 
 ```python
 ChatOpenAI(
-    model=config.model,
+    model=selected_model.model,
     base_url=config.base_url,
     api_key=key or "not-needed",
     temperature=config.temperature,
@@ -120,21 +126,38 @@ assignment checklist shows **Break it down**; repeated runs skip steps already
 present. The Create card shows **Use AI planning**, can attach an optional source
 note, and falls back to the local planner if the provider fails.
 
-### Assistant workspace
+### Agent workspace
 
-The `/assistant` screen turns the three task endpoints into a focused work
-assistant. Choose **Plan a file**, **Summarize a note**, or **Break down an
-assignment**, then review the request before running it. The review card shows
-the active provider and model. Running tasks stream stage events from the local
-server and show a cancel control; completed tasks show artifact
-download/preview or the resulting summary/steps. Run ids and execution metadata
-are collapsed by default; raw provider traces are never displayed.
+The Library → **Agent** screen (`/assistant`, kept for link compatibility) is a
+persistent chat workspace with a conversation sidebar, searchable history,
+rename/archive/delete, a streamed message view, and a composer with a model
+picker, Ask/Work switch, and workspace-context picker.
 
-Completed, failed, and cancelled tasks are kept in browser `localStorage`
-(capped at 30 turns) and off-screen turns use CSS `content-visibility`. Cancel
-marks the server task cancelled and prevents local writes; an in-flight provider
-HTTP request may finish upstream (B-062). The stream carries progress and the
-final response, not every model token.
+- **Ask** is read-only. It can use an explicitly selected workspace, course,
+  assignment, or note as untrusted context. It does not create or change records.
+- **Work** first produces a short plan, then executes one real built-in tool:
+  workspace search, artifact creation, note summary, or assignment checklist
+  breakdown. Tool activity is compact and collapsible; generated files use the
+  existing validated artifact engine.
+- Only one run may be active per conversation. Stop marks the server run
+  cancelled and persists partial text truthfully.
+- Runs left active when Kivora exits are marked interrupted on the next start.
+  Conversation detail includes the run receipts needed to show activity after a
+  reload.
+- Stream events use `message_started`, `message_delta`, `status_changed`,
+  `tool_started`, `tool_progress`, `tool_completed`, `tool_failed`,
+  `artifact_created`, `usage_updated`, `message_completed`, `message_failed`, and
+  `generation_cancelled`.
+- Messages are rendered through sanitized Markdown; assistant code blocks include
+  copy controls. Raw provider traces and hidden reasoning are not displayed.
+
+The existing Summarize, Breakdown, and Creator endpoints remain available and
+are reused by Work mode and the note/assignment screens.
+
+External MCP servers, third-party plugin installation, and per-connection
+credentials are not part of this release. The Settings → Agent capabilities card
+lists the built-in tools and their read/write scope without implying a connector
+that does not exist (B-073, B-074).
 
 ### Structured output
 
@@ -165,19 +188,22 @@ Mermaid remains browser-rendered and is not sent to the AI planner.
 
 ### Quotas
 
-Editable in Settings → AI provider → Agent limits. These are the defaults for a
-new workspace:
+Editable in Settings → AI provider → Advanced model limits. These are the
+defaults for a new workspace:
 
 | Agent | Per minute | Per day | Shared daily token cap |
 | --- | --- | --- | --- |
 | Summarizer | 5 | — | 100,000 |
 | Breakdown | 3 | — | 100,000 |
 | Creator | 2 | 20 | 100,000 |
+| Agent chat | 10 | — | 100,000 |
 
-Every attempt, including a rate-limited one, creates an `AgentRun`. The response
-is `429` with `Retry-After` and a stable code (`rate_limited`,
-`daily_cap_reached`, or `daily_token_cap_reached`). The token cap is shared by
-all agents.
+The legacy task and note/assignment endpoints record every attempt, including a
+rate-limited one, as an `AgentRun`. Agent chat runs are recorded as `ChatRun`
+rows, including failure, cancellation, and partial content. Chat usage is
+included in the shared daily token cap. Quota responses return `429` with
+`Retry-After` and a stable code (`rate_limited` or
+`daily_token_cap_reached`).
 
 ### Audit record
 

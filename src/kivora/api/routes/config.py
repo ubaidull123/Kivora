@@ -8,6 +8,7 @@ from kivora.core.config import ConfigValidationError, ConfigWriteError
 from kivora.core.context import AppContext
 from kivora.core.secrets import SecretStoreError
 from kivora.schemas import (
+    AIModelProbeOut,
     AITestRequest,
     AITestResponse,
     APIKeyUpdate,
@@ -75,6 +76,13 @@ def remove_ai_key(context: AppContext = Depends(get_context)) -> ConfigOut:
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={"code": "secret_store_failed", "message": str(exc)},
         ) from exc
+
+
+@router.post("/ai/models/{model_id}/probe", response_model=AIModelProbeOut)
+def probe_model(
+    model_id: str, context: AppContext = Depends(get_context)
+) -> AIModelProbeOut:
+    return settings_service.probe_model(context, model_id)
 
 
 @router.get("/ai/providers")

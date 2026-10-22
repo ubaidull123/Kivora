@@ -5,6 +5,7 @@ import io
 from pptx import Presentation
 from pptx.util import Inches
 
+from kivora.artifacts.markdown_blocks import parse_inline, plain_text
 from kivora.artifacts.types import Plan, Slide, ValidationResult
 
 
@@ -26,7 +27,7 @@ class PptxAdapter:
             slide = presentation.slides.add_slide(presentation.slide_layouts[1])
             title = slide.shapes.title
             if title is not None:
-                title.text = slide_data.title or plan.title
+                title.text = plain_text(slide_data.title or plan.title)
 
             if slide_data.bullets:
                 text_frame = slide.shapes.add_textbox(
@@ -39,7 +40,13 @@ class PptxAdapter:
                         if index == 0
                         else text_frame.add_paragraph()
                     )
-                    paragraph.text = bullet
+                    for run in parse_inline(bullet):
+                        piece = paragraph.add_run()
+                        piece.text = run.text
+                        piece.font.bold = run.bold or None
+                        piece.font.italic = run.italic or None
+                        if run.code:
+                            piece.font.name = "Courier New"
                     paragraph.level = 0
 
             if slide_data.notes:

@@ -128,7 +128,8 @@ the OS folder. `--data-dir` switches to portable mode.
 ## 6. Data model
 
 Core tables: `profiles`, `courses`, `assignments`, `checklist_items`, `notes`,
-`attachments`, `artifacts`, `agent_runs`, `capability_runs`, `app_settings`.
+`attachments`, `artifacts`, `agent_runs`, `capability_runs`, `app_settings`,
+`chat_conversations`, `chat_messages`, `chat_runs`.
 
 Key rules:
 
@@ -156,9 +157,17 @@ The full schema is in `src/kivora/models/entities.py`; migrations are in
 | POST | `/api/agents/summarize` | note → 3-bullet summary with source version/history |
 | POST | `/api/agents/breakdown` | assignment → 3–7 checklist steps |
 | POST | `/api/agents/create` | prompt/source → AI plan → validated artifact |
-| POST | `/api/agents/tasks` | start streamed task for the Assistant |
+| POST | `/api/agents/tasks` | start streamed legacy task |
 | GET | `/api/agents/tasks/{id}/events` | SSE progress and final result |
 | POST | `/api/agents/tasks/{id}/cancel` | server-side task cancellation |
+| GET/POST | `/api/agent/conversations` | list/search or create Agent conversations |
+| GET/PATCH/DELETE | `/api/agent/conversations/{id}` | detail / rename/archive / soft delete |
+| POST | `/api/agent/conversations/{id}/messages` | start Ask/Work reply |
+| POST | `/api/agent/conversations/{id}/messages/{messageId}/retry` | retry a saved reply |
+| GET | `/api/agent/runs/{id}` | run state and receipts |
+| GET | `/api/agent/runs/{id}/events` | typed SSE with sequence replay |
+| POST | `/api/agent/runs/{id}/cancel` | request cancellation |
+| GET | `/api/agent/capabilities` | built-in Agent tools and permissions |
 | GET/POST | `/api/courses` | list / create courses |
 | GET/PATCH/DELETE | `/api/courses/{id}` | detail / update / soft delete |
 | GET/POST | `/api/assignments` | list / create assignments |
@@ -218,6 +227,19 @@ the same provider settings.
   present in the assignment checklist (case/whitespace normalized).
 - **Creator** returns a structured `Plan` for the requested format, then runs
   the same adapter/validator/write pipeline as the deterministic planner.
+- **Agent chat** persists conversations/messages/runs. Ask mode streams a
+  read-only answer with explicitly selected workspace context. Work mode asks
+  the model for a one-action plan, executes one built-in tool (search, artifact,
+  note summary, or assignment breakdown), and then streams a truthful summary.
+  The same provider/key is shared by one to five pinned chat models.
+
+`src/kivora/services/chat_runs.py` runs each chat in a local worker and stores
+typed events for replay. Only one run may be active per conversation. At startup,
+`ChatService.recover_interrupted_runs()` marks abandoned runs and partial
+messages as interrupted. Chat tokens are included in the shared daily cap.
+The API hides credentials and stores tool summaries/receipts, not raw provider
+traces or hidden reasoning. External MCP/plugin installation remains deferred
+(B-073).
 
 `src/kivora/ai/structured.py` first tries LangChain structured output, then a
 JSON-only prompt containing the Pydantic schema. This keeps OpenAI-compatible
@@ -322,6 +344,7 @@ admin rights. User data is kept in `%LOCALAPPDATA%\Kivora`.
 | 11 | Note tags, paged search, substring fallback | **Done** |
 | 12 | Portable JSON files and summary history | **Done** |
 | 13 | Backup retention and automatic safety snapshots | **Done** |
+| 14.5 | Agent workspace refinement | **In progress** |
 
 Every deferred item is tracked in [`BACKLOG.md`](BACKLOG.md). A phase is not
 closed until its limits are represented there.

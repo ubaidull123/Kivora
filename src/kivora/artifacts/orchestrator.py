@@ -4,6 +4,8 @@ import hashlib
 import os
 from pathlib import Path
 
+from kivora.artifacts.markdown_blocks import prepare_plan
+from kivora.artifacts.quality import plan_warnings
 from kivora.artifacts.registry import ArtifactRegistry
 from kivora.artifacts.types import (
     ArtifactResult,
@@ -22,10 +24,16 @@ class ArtifactOrchestrator:
 
     def generate(self, plan: Plan, artifact_id: str) -> ArtifactResult:
         adapter = self.registry.get(plan.format)
+        plan = prepare_plan(plan)
         data = adapter.generate(plan)
         validation = adapter.validate(data)
         if not validation.ok:
             raise ArtifactValidationError(plan.format, validation.errors)
+        warnings = plan_warnings(plan)
+        if warnings:
+            validation = validation.model_copy(
+                update={"details": {**validation.details, "warnings": warnings}}
+            )
 
         filename = f"{artifact_id}{adapter.extension}"
         target = self.artifacts_dir / filename

@@ -7,7 +7,7 @@ from pathlib import Path
 from platformdirs import user_data_dir
 
 APP_NAME = "Kivora"
-APP_AUTHOR = "Kivora"
+APP_AUTHOR = "Ubaidullah Saeed"
 DATA_DIR_ENV = "KIVORA_DATA_DIR"
 
 
@@ -36,6 +36,10 @@ class AppPaths:
     @property
     def database(self) -> Path:
         return self.root / "kivora.db"
+
+    @property
+    def agent_checkpoints(self) -> Path:
+        return self.root / "agent-checkpoints.sqlite3"
 
     @property
     def artifacts(self) -> Path:

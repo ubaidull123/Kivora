@@ -5,9 +5,12 @@ import {
   KeyRound,
   Monitor,
   Moon,
+  Plus,
   Save,
   ShieldCheck,
   Sun,
+  Trash2,
+  Wrench,
   XCircle,
 } from "lucide-react";
 import { useState } from "react";
@@ -29,6 +32,7 @@ import {
   api,
   type AIProvider,
   type AITestResponse,
+  type ChatModel,
   type ConfigResponse,
   type Diagnostics,
 } from "../lib/api";
@@ -91,6 +95,10 @@ function SettingsForm({
 }) {
   const queryClient = useQueryClient();
   const { theme, setTheme } = useTheme();
+  const capabilities = useQuery({
+    queryKey: ["agent-capabilities"],
+    queryFn: api.agentCapabilities,
+  });
 
   const [profileName, setProfileName] = useState(config.profile_name);
   const [timezone, setTimezone] = useState(config.timezone);
@@ -115,6 +123,12 @@ function SettingsForm({
   );
   const [apiKey, setApiKey] = useState("");
   const [testResult, setTestResult] = useState<AITestResponse | null>(null);
+  const [chatModels, setChatModels] = useState<ChatModel[]>(
+    config.ai.chat_models ?? [],
+  );
+  const [defaultChatModel, setDefaultChatModel] = useState<string | null>(
+    config.ai.default_chat_model,
+  );
 
   const safeTemperature = clampNumber(temperature, 0, 2, 0.2);
   const safeMaxTokens = Math.round(clampNumber(maxTokens, 1, 128_000, 2048));
@@ -149,6 +163,35 @@ function SettingsForm({
   function chooseTheme(next: Theme) {
     setTheme(next);
     saveTheme.mutate(next);
+  }
+
+  function addChatModel() {
+    if (chatModels.length >= 5) return;
+    const id = `chat-${Date.now().toString(36)}-${Math.random()
+      .toString(36)
+      .slice(2, 7)}`;
+    const next = [
+      ...chatModels,
+      { id, label: `Model ${chatModels.length + 1}`, model: "" },
+    ];
+    setChatModels(next);
+    if (!defaultChatModel) setDefaultChatModel(id);
+  }
+
+  function updateChatModel(id: string, patch: Partial<ChatModel>) {
+    setChatModels((current) =>
+      current.map((model) =>
+        model.id === id ? { ...model, ...patch } : model,
+      ),
+    );
+  }
+
+  function removeChatModel(id: string) {
+    const next = chatModels.filter((model) => model.id !== id);
+    setChatModels(next);
+    if (defaultChatModel === id) {
+      setDefaultChatModel(next[0]?.id ?? null);
+    }
   }
 
   const saveProfile = useMutation({
@@ -190,6 +233,23 @@ function SettingsForm({
           daily_token_cap: Math.round(
             clampNumber(dailyTokenCap, 1000, 10_000_000, 100_000),
           ),
+          chat_models: chatModels
+            .map((model) => ({
+              ...model,
+              label: model.label.trim(),
+              model: model.model.trim(),
+            }))
+            .filter((model) => model.label && model.model),
+          default_chat_model:
+            defaultChatModel &&
+            chatModels.some(
+              (model) =>
+                model.id === defaultChatModel &&
+                model.label.trim() &&
+                model.model.trim(),
+            )
+              ? defaultChatModel
+              : null,
         },
       }),
     onSuccess: () => {
@@ -441,114 +501,206 @@ function SettingsForm({
                 />
               </Field>
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Temperature" htmlFor="ai-temperature">
-                  <Input
-                    id="ai-temperature"
-                    type="number"
-                    min={0}
-                    max={2}
-                    step={0.1}
-                    value={temperature}
-                    onChange={(event) =>
-                      setTemperature(Number(event.target.value) || 0)
-                    }
-                  />
-                </Field>
-                <Field label="Max tokens" htmlFor="ai-max-tokens">
-                  <Input
-                    id="ai-max-tokens"
-                    type="number"
-                    min={1}
-                    max={128000}
-                    step={1}
-                    value={maxTokens}
-                    onChange={(event) =>
-                      setMaxTokens(Number(event.target.value) || 1)
-                    }
-                  />
-                </Field>
+              <div className="rounded-lg border border-border p-3">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-medium text-ink-1">Chat models</p>
+                    <p className="mt-1 text-xs text-ink-3">
+                      Pin 1–5 models for the Agent model picker. They share this
+                      provider connection and key.
+                    </p>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={addChatModel}
+                    disabled={chatModels.length >= 5}
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Add model
+                  </Button>
+                </div>
+                {chatModels.length ? (
+                  <div className="mt-3 space-y-2">
+                    {chatModels.map((chatModel, index) => (
+                      <div
+                        key={chatModel.id}
+                        className="grid gap-2 rounded-lg bg-surface-2/50 p-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto]"
+                      >
+                        <Input
+                          aria-label={`Model display name ${index + 1}`}
+                          value={chatModel.label}
+                          onChange={(event) =>
+                            updateChatModel(chatModel.id, {
+                              label: event.target.value,
+                            })
+                          }
+                          placeholder="Display name"
+                          maxLength={80}
+                        />
+                        <Input
+                          aria-label={`Model ID ${index + 1}`}
+                          value={chatModel.model}
+                          onChange={(event) =>
+                            updateChatModel(chatModel.id, {
+                              model: event.target.value,
+                            })
+                          }
+                          placeholder="provider-model-id"
+                          maxLength={120}
+                        />
+                        <label className="flex cursor-pointer items-center gap-1.5 px-1 text-xs text-ink-2">
+                          <input
+                            type="radio"
+                            name="default-chat-model"
+                            checked={defaultChatModel === chatModel.id}
+                            onChange={() => setDefaultChatModel(chatModel.id)}
+                            className="h-3.5 w-3.5 accent-accent"
+                          />
+                          Default
+                        </label>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          aria-label={`Remove model ${index + 1}`}
+                          onClick={() => removeChatModel(chatModel.id)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="mt-3 text-xs text-ink-3">
+                    No pinned models yet. The provider model above is used as
+                    the fallback.
+                  </p>
+                )}
+                {chatModels.length >= 5 ? (
+                  <p className="mt-2 text-xs text-ink-3">
+                    Five is the maximum number of chat models.
+                  </p>
+                ) : null}
               </div>
 
-              <div className="rounded-lg border border-border bg-surface-2/50 p-3">
-                <p className="text-xs font-medium text-ink-2">Agent limits</p>
-                <p className="mt-1 text-xs text-ink-3">
-                  Local rate limits. The token cap is shared across all agents.
-                </p>
-                <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  <Field
-                    label="Summaries / minute"
-                    htmlFor="ai-summary-limit"
-                  >
-                    <Input
-                      id="ai-summary-limit"
-                      type="number"
-                      min={1}
-                      max={100}
-                      value={summaryPerMinute}
-                      onChange={(event) =>
-                        setSummaryPerMinute(Number(event.target.value) || 1)
-                      }
-                    />
-                  </Field>
-                  <Field
-                    label="Breakdowns / minute"
-                    htmlFor="ai-breakdown-limit"
-                  >
-                    <Input
-                      id="ai-breakdown-limit"
-                      type="number"
-                      min={1}
-                      max={100}
-                      value={breakdownPerMinute}
-                      onChange={(event) =>
-                        setBreakdownPerMinute(Number(event.target.value) || 1)
-                      }
-                    />
-                  </Field>
-                  <Field label="Creates / minute" htmlFor="ai-create-limit">
-                    <Input
-                      id="ai-create-limit"
-                      type="number"
-                      min={1}
-                      max={50}
-                      value={createPerMinute}
-                      onChange={(event) =>
-                        setCreatePerMinute(Number(event.target.value) || 1)
-                      }
-                    />
-                  </Field>
-                  <Field label="Creates / day" htmlFor="ai-create-day-limit">
-                    <Input
-                      id="ai-create-day-limit"
-                      type="number"
-                      min={1}
-                      max={1000}
-                      value={createPerDay}
-                      onChange={(event) =>
-                        setCreatePerDay(Number(event.target.value) || 1)
-                      }
-                    />
-                  </Field>
-                  <Field
-                    label="Daily token cap"
-                    htmlFor="ai-token-limit"
-                    hint="1,000 to 10,000,000"
-                  >
-                    <Input
-                      id="ai-token-limit"
-                      type="number"
-                      min={1000}
-                      max={10_000_000}
-                      step={1000}
-                      value={dailyTokenCap}
-                      onChange={(event) =>
-                        setDailyTokenCap(Number(event.target.value) || 1000)
-                      }
-                    />
-                  </Field>
+              <details className="rounded-lg border border-border bg-surface-2/50 p-3">
+                <summary className="cursor-pointer select-none text-xs font-medium text-ink-2">
+                  Advanced model limits
+                </summary>
+                <div className="mt-3 space-y-4">
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <Field label="Temperature" htmlFor="ai-temperature">
+                      <Input
+                        id="ai-temperature"
+                        type="number"
+                        min={0}
+                        max={2}
+                        step={0.1}
+                        value={temperature}
+                        onChange={(event) =>
+                          setTemperature(Number(event.target.value) || 0)
+                        }
+                      />
+                    </Field>
+                    <Field label="Max tokens" htmlFor="ai-max-tokens">
+                      <Input
+                        id="ai-max-tokens"
+                        type="number"
+                        min={1}
+                        max={128000}
+                        step={1}
+                        value={maxTokens}
+                        onChange={(event) =>
+                          setMaxTokens(Number(event.target.value) || 1)
+                        }
+                      />
+                    </Field>
+                  </div>
+
+                  <div>
+                    <p className="text-xs font-medium text-ink-2">Agent limits</p>
+                    <p className="mt-1 text-xs text-ink-3">
+                      Local rate limits. The token cap is shared across all
+                      agents.
+                    </p>
+                    <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                      <Field
+                        label="Summaries / minute"
+                        htmlFor="ai-summary-limit"
+                      >
+                        <Input
+                          id="ai-summary-limit"
+                          type="number"
+                          min={1}
+                          max={100}
+                          value={summaryPerMinute}
+                          onChange={(event) =>
+                            setSummaryPerMinute(Number(event.target.value) || 1)
+                          }
+                        />
+                      </Field>
+                      <Field
+                        label="Breakdowns / minute"
+                        htmlFor="ai-breakdown-limit"
+                      >
+                        <Input
+                          id="ai-breakdown-limit"
+                          type="number"
+                          min={1}
+                          max={100}
+                          value={breakdownPerMinute}
+                          onChange={(event) =>
+                            setBreakdownPerMinute(
+                              Number(event.target.value) || 1,
+                            )
+                          }
+                        />
+                      </Field>
+                      <Field label="Creates / minute" htmlFor="ai-create-limit">
+                        <Input
+                          id="ai-create-limit"
+                          type="number"
+                          min={1}
+                          max={50}
+                          value={createPerMinute}
+                          onChange={(event) =>
+                            setCreatePerMinute(Number(event.target.value) || 1)
+                          }
+                        />
+                      </Field>
+                      <Field label="Creates / day" htmlFor="ai-create-day-limit">
+                        <Input
+                          id="ai-create-day-limit"
+                          type="number"
+                          min={1}
+                          max={1000}
+                          value={createPerDay}
+                          onChange={(event) =>
+                            setCreatePerDay(Number(event.target.value) || 1)
+                          }
+                        />
+                      </Field>
+                      <Field
+                        label="Daily token cap"
+                        htmlFor="ai-token-limit"
+                        hint="1,000 to 10,000,000"
+                      >
+                        <Input
+                          id="ai-token-limit"
+                          type="number"
+                          min={1000}
+                          max={10_000_000}
+                          step={1000}
+                          value={dailyTokenCap}
+                          onChange={(event) =>
+                            setDailyTokenCap(Number(event.target.value) || 1000)
+                          }
+                        />
+                      </Field>
+                    </div>
+                  </div>
                 </div>
-              </div>
+              </details>
 
               <Field
                 label="API key"
@@ -759,6 +911,40 @@ function SettingsForm({
                   </span>
                 </div>
               </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <div className="flex items-center gap-2">
+                <Wrench className="h-4 w-4 text-accent" />
+                <CardTitle>Agent capabilities</CardTitle>
+              </div>
+              <CardDescription>
+                Built-in local tools available to Work mode.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {capabilities.data?.tools.map((tool) => (
+                <div
+                  key={tool.id}
+                  className="flex items-start justify-between gap-2 rounded-lg bg-surface-2/50 px-2.5 py-2"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-ink-1">{tool.label}</p>
+                    <p className="mt-0.5 text-[11px] leading-5 text-ink-3">
+                      {tool.description}
+                    </p>
+                  </div>
+                  <Badge variant={tool.permission === "write" ? "accent" : "neutral"}>
+                    {tool.permission}
+                  </Badge>
+                </div>
+              ))}
+              <p className="border-t border-border pt-2 text-[11px] leading-5 text-ink-3">
+                External MCP servers and third-party plugins are not available
+                in this local-only release.
+              </p>
             </CardContent>
           </Card>
 

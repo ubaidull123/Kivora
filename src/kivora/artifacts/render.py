@@ -21,7 +21,11 @@ def _block_to_markdown(block: Block) -> list[str]:
         return [block.text]
     if block.type == "list":
         marker = "1." if block.ordered else "-"
-        return [f"{marker} {item}" for item in block.items]
+        depths = block.depths if len(block.depths) == len(block.items) else []
+        return [
+            f"{'    ' * (depths[index] if depths else 0)}{marker} {item}"
+            for index, item in enumerate(block.items)
+        ]
     if block.type == "code":
         language = block.language or ""
         return [f"```{language}", block.text, "```"]

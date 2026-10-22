@@ -51,6 +51,14 @@ Errors use a stable JSON shape:
     "model": "gpt-4.1-mini",
     "temperature": 0.2,
     "max_tokens": 2048,
+    "chat_models": [
+      {
+        "id": "study",
+        "label": "Kivora Study",
+        "model": "gpt-4.1-mini"
+      }
+    ],
+    "default_chat_model": "study",
     "has_api_key": false,
     "key_hint": null
   },
@@ -61,7 +69,9 @@ Errors use a stable JSON shape:
 
 `PUT /api/config` accepts a partial profile update, backup retention settings,
 and, optionally, a complete AI update. `backup_auto` creates at most one backup
-per 24 hours when the API starts. `backup_keep` is clamped to 1–50 backups:
+per 24 hours when the API starts. `backup_keep` is clamped to 1–50 backups.
+`chat_models` accepts 1–5 pinned model entries on the shared provider
+connection; duplicate IDs or duplicate model IDs return `422`.
 
 ```json
 {
@@ -356,6 +366,57 @@ file. It returns `204`; a second delete returns `404`.
 
 The download route resolves the storage path inside the artifacts folder and
 rejects path traversal.
+
+## Agent
+
+The Agent is a local, single-user workspace. Conversations, messages, runs, and
+tool receipts are stored in SQLite. Provider secrets remain in the OS credential
+manager.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/agent/conversations?q=&archived=false&limit=50&offset=0` | list and search conversations |
+| POST | `/api/agent/conversations` | create `{ "title": "optional" }` |
+| GET | `/api/agent/conversations/{id}` | messages, runs, and any active run |
+| PATCH | `/api/agent/conversations/{id}` | rename or archive |
+| DELETE | `/api/agent/conversations/{id}` | soft-delete a conversation |
+| POST | `/api/agent/conversations/{id}/messages` | start a reply; returns `202` |
+| POST | `/api/agent/conversations/{id}/messages/{message_id}/retry` | retry a failed reply without duplicating the user message |
+| GET | `/api/agent/runs/{run_id}` | run state and receipts |
+| POST | `/api/agent/runs/{run_id}/cancel` | request cancellation |
+| GET | `/api/agent/runs/{run_id}/events` | SSE stream; supports `after=<seq>` replay |
+| GET | `/api/agent/capabilities` | built-in tool catalogue and permission scope |
+
+Start a message with:
+
+```json
+{
+  "content": "Explain eigenvectors in one sentence.",
+  "mode": "ask",
+  "model_id": "study",
+  "context_type": "note",
+  "context_id": "01M5..."
+}
+```
+
+`mode` is `ask` or `work`. `context_type` is `workspace`, `course`,
+`assignment`, or `note`; the selected context is redacted and treated as
+untrusted data. Work mode can choose one built-in action: workspace search,
+artifact creation, note summary, or assignment checklist breakdown. It never
+gets shell execution, external sharing, or delete tools.
+
+SSE event names are `message_started`, `message_delta`, `status_changed`,
+`tool_started`, `tool_progress`, `tool_completed`, `tool_failed`,
+`artifact_created`, `usage_updated`, `message_completed`, `message_failed`, and
+`generation_cancelled`. Every event has a monotonically increasing `seq` in its
+data payload. `message_delta` carries `{ "text": "..." }`; final events carry the
+persisted message content/status.
+
+Only one run may be active per conversation. A second send returns
+`409 chat_busy`. Runs left active when the app exits are marked `interrupted` at
+the next startup; partial content is preserved. Local cancellation stops the
+stream and marks the run cancelled, but an upstream provider HTTP request may
+finish (B-077). External MCP/plugin installation is not available (B-073).
 
 ## Data
 

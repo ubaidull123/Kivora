@@ -78,15 +78,18 @@ def provider_requires_key(provider: str) -> bool:
     return bool(preset["requires_key"])
 
 
-def build_model(config: AIConfig, api_key: str | None) -> ChatOpenAI:
+def build_model(
+    config: AIConfig, api_key: str | None, *, model_name: str | None = None
+) -> ChatOpenAI:
     if not config.base_url.strip():
         raise AIUnavailableError("Add a base URL for the AI provider.")
-    if not config.model.strip():
+    selected_model = (model_name or config.model).strip()
+    if not selected_model:
         raise AIUnavailableError("Add a model name for the AI provider.")
 
     key = api_key.strip() if api_key else "not-needed"
     return ChatOpenAI(
-        model=config.model,
+        model=selected_model,
         base_url=config.base_url,
         api_key=key,  # type: ignore[arg-type]
         temperature=config.temperature,
@@ -94,6 +97,46 @@ def build_model(config: AIConfig, api_key: str | None) -> ChatOpenAI:
         timeout=20,
         max_retries=1,
     )
+
+
+def probe_tool_calling(
+    config: AIConfig, api_key: str | None, *, model_name: str | None = None
+) -> tuple[bool, str]:
+    """Probe whether the selected model can return a real tool call.
+
+    This is deliberately a real request, not a provider-name heuristic. A
+    model may be able to answer text while still being unsuitable for Work
+    mode.
+    """
+    try:
+        model = build_model(config, api_key, model_name=model_name)
+        tool = {
+            "type": "function",
+            "function": {
+                "name": "kivora_probe",
+                "description": (
+                    "Call this tool exactly once with the value 'ok'. "
+                    "Do not answer with text."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {"value": {"type": "string"}},
+                    "required": ["value"],
+                },
+            },
+        }
+        response = model.bind_tools([tool]).invoke(
+            "Call kivora_probe exactly once with value 'ok'. "
+            "Do not answer with text."
+        )
+        calls = getattr(response, "tool_calls", None) or []
+        return bool(calls), (
+            "Tool calling probe passed."
+            if calls
+            else "The model did not return a tool call."
+        )
+    except Exception as exc:  # noqa: BLE001
+        return False, redact(f"{type(exc).__name__}: {exc}")[:300]
 
 
 def test_connection(config: AIConfig, api_key: str | None) -> AITestResult:

@@ -6,6 +6,7 @@ from typing import Annotated, Literal
 from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 
 from kivora.artifacts.types import Block
+from kivora.core.config import ChatModelConfig
 
 
 def _aware_utc(value: datetime) -> datetime:
@@ -41,6 +42,8 @@ class AIConfigOut(BaseModel):
     create_per_minute: int
     create_per_day: int
     daily_token_cap: int
+    chat_models: list[ChatModelConfig]
+    default_chat_model: str | None = None
     has_api_key: bool
     key_hint: str | None = None
 
@@ -69,6 +72,8 @@ class AIConfigUpdate(BaseModel):
     create_per_minute: int = 2
     create_per_day: int = 20
     daily_token_cap: int = 100_000
+    chat_models: list[ChatModelConfig] | None = None
+    default_chat_model: str | None = None
 
 
 class ConfigUpdate(BaseModel):
@@ -100,6 +105,12 @@ class AITestResponse(BaseModel):
     latency_ms: int = 0
     model: str = ""
     suggested_provider: str | None = None
+
+
+class AIModelProbeOut(BaseModel):
+    model_id: str
+    supports_tools: bool
+    message: str
 
 
 class CreateArtifactRequest(BaseModel):
@@ -446,6 +457,112 @@ class AgentTaskStarted(BaseModel):
     kind: Literal["summarize", "breakdown", "create"]
     provider: str
     model: str
+
+
+ChatMode = Literal["ask", "work"]
+ChatContextType = Literal["workspace", "course", "assignment", "note"]
+
+
+class ChatConversationCreate(BaseModel):
+    title: str | None = Field(default=None, max_length=160)
+
+
+class ChatConversationUpdate(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=160)
+    archived: bool | None = None
+
+
+class ChatMessageCreate(BaseModel):
+    content: str = Field(min_length=1, max_length=20_000)
+    mode: ChatMode = "ask"
+    model_id: str | None = Field(default=None, max_length=64)
+    context_type: ChatContextType | None = None
+    context_id: str | None = Field(default=None, max_length=26)
+
+
+class ChatMessageOut(BaseModel):
+    id: str
+    conversation_id: str
+    role: Literal["user", "assistant"]
+    content: str
+    status: str
+    mode: ChatMode
+    provider: str | None = None
+    model_id: str | None = None
+    model_label: str | None = None
+    model: str | None = None
+    context_type: str | None = None
+    context_id: str | None = None
+    context_label: str | None = None
+    error_code: str | None = None
+    error_message: str | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class ChatRunOut(BaseModel):
+    id: str
+    conversation_id: str
+    user_message_id: str | None = None
+    assistant_message_id: str | None = None
+    mode: ChatMode
+    provider: str | None = None
+    model_id: str | None = None
+    model_label: str | None = None
+    model: str | None = None
+    status: str
+    plan: list[str] = Field(default_factory=list)
+    events: list[dict] = Field(default_factory=list)
+    result: dict = Field(default_factory=dict)
+    input_tokens: int = 0
+    output_tokens: int = 0
+    duration_ms: int = 0
+    error_code: str | None = None
+    error_message: str | None = None
+    started_at: datetime
+    finished_at: datetime | None = None
+
+
+class ChatConversationSummary(BaseModel):
+    id: str
+    title: str
+    archived: bool
+    created_at: datetime
+    updated_at: datetime
+    message_count: int = 0
+    preview: str = ""
+
+
+class ChatConversationOut(ChatConversationSummary):
+    messages: list[ChatMessageOut] = Field(default_factory=list)
+    runs: list[ChatRunOut] = Field(default_factory=list)
+    active_run: ChatRunOut | None = None
+
+
+class ChatConversationList(BaseModel):
+    conversations: list[ChatConversationSummary]
+    total: int
+    archived: bool = False
+
+
+class ChatMessageStarted(BaseModel):
+    conversation: ChatConversationSummary
+    user_message: ChatMessageOut
+    assistant_message: ChatMessageOut
+    run: ChatRunOut
+
+
+class ChatRunStatus(BaseModel):
+    run: ChatRunOut
+
+
+class ChatApprovalDecision(BaseModel):
+    type: Literal["approve", "reject"]
+    message: str | None = Field(default=None, max_length=1_000)
+
+
+class ChatApprovalRequest(BaseModel):
+    decisions: list[ChatApprovalDecision] = Field(min_length=1, max_length=10)
 
 
 class DataCounts(BaseModel):

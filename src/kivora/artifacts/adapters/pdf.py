@@ -20,9 +20,47 @@ from reportlab.platypus import (
     TableStyle,
 )
 
+from kivora.artifacts.markdown_blocks import parse_inline, plain_text
 from kivora.artifacts.types import Plan, ValidationResult
 
 ASSET_DIR = Path(__file__).resolve().parents[2] / "assets"
+CODE_WRAP_COLUMNS = 92
+LINK_COLOR = "#4F46E5"
+
+
+def markup(text: str, code_font: str = "Courier") -> str:
+    """Convert inline Markdown to ReportLab paragraph markup, escaping the rest."""
+    parts: list[str] = []
+    for run in parse_inline(text):
+        piece = escape(run.text)
+        if run.code:
+            face = code_font if run.text.isascii() else "KivoraSans"
+            piece = f'<font face="{face}" size="9" backColor="#F1F5F9">{piece}</font>'
+        if run.bold:
+            piece = f"<b>{piece}</b>"
+        if run.italic:
+            piece = f"<i>{piece}</i>"
+        if run.href:
+            href = escape(run.href, {'"': "&quot;"})
+            piece = f'<a href="{href}" color="{LINK_COLOR}">{piece}</a>'
+        parts.append(piece)
+    return "".join(parts).replace("\n", "<br/>")
+
+
+def wrap_code(text: str, columns: int = CODE_WRAP_COLUMNS) -> str:
+    """Hard-wrap long code lines so they stay inside the page."""
+    lines: list[str] = []
+    for line in text.expandtabs(4).split("\n"):
+        if len(line) <= columns:
+            lines.append(line)
+            continue
+        indent = len(line) - len(line.lstrip(" "))
+        continuation = " " * min(indent + 2, columns // 2)
+        lines.append(line[:columns])
+        rest = line[columns:]
+        width = columns - len(continuation)
+        lines.extend(continuation + rest[i : i + width] for i in range(0, len(rest), width))
+    return "\n".join(lines)
 
 
 def _register_fonts() -> tuple[str, str, str]:
@@ -83,16 +121,20 @@ class PdfAdapter:
             spaceAfter=14,
             textColor=colors.HexColor("#0F172A"),
         )
-        heading_style = ParagraphStyle(
-            "KivoraHeading",
-            parent=styles["Heading2"],
-            fontName=bold_font,
-            fontSize=15,
-            leading=19,
-            spaceBefore=14,
-            spaceAfter=6,
-            textColor=colors.HexColor("#0F172A"),
-        )
+        heading_styles = {
+            level: ParagraphStyle(
+                f"KivoraHeading{level}",
+                parent=styles["Heading2"],
+                fontName=bold_font,
+                fontSize=size,
+                leading=size + 4,
+                spaceBefore=14 if level == 1 else 10,
+                spaceAfter=6,
+                keepWithNext=1,
+                textColor=colors.HexColor("#0F172A" if level < 3 else "#334155"),
+            )
+            for level, size in {1: 16, 2: 13.5, 3: 11.5}.items()
+        }
         body_style = ParagraphStyle(
             "KivoraBody",
             parent=styles["BodyText"],
@@ -145,35 +187,69 @@ class PdfAdapter:
             fontName=bold_font,
         )
 
-        story: list = [Paragraph(escape(plan.title or "Untitled"), title_style)]
+        def code_flowable(text: str) -> Preformatted:
+            wrapped = wrap_code(text)
+            style = code_style
+            if not wrapped.isascii():
+                # Courier cannot draw non-Latin text; use the Unicode body font.
+                style = ParagraphStyle("KivoraCodeUnicode", parent=code_style, fontName=body_font)
+            return Preformatted(wrapped, style)
+
+        story: list = [Paragraph(markup(plain_text(plan.title or "Untitled")), title_style)]
         for block in plan.blocks:
             if block.type == "heading":
-                story.append(Paragraph(escape(block.text or "Section"), heading_style))
+                level = min(max(block.level, 1), 3)
+                story.append(Paragraph(markup(block.text or "Section"), heading_styles[level]))
             elif block.type == "paragraph":
-                story.append(
-                    Paragraph(escape(block.text).replace("\n", "<br/>"), body_style)
-                )
+                story.append(Paragraph(markup(block.text), body_style))
             elif block.type == "list":
-                for index, item in enumerate(block.items, start=1):
-                    prefix = f"{index}." if block.ordered else "•"
-                    story.append(Paragraph(f"{prefix} {escape(str(item))}", bullet_style))
+                depths = (
+                    block.depths
+                    if len(block.depths) == len(block.items)
+                    else [0] * len(block.items)
+                )
+                counters = [0, 0, 0, 0]
+                for item, depth in zip(block.items, depths, strict=True):
+                    depth = min(max(depth, 0), 3)
+                    counters[depth] += 1
+                    for deeper in range(depth + 1, len(counters)):
+                        counters[deeper] = 0
+                    prefix = f"{counters[depth]}." if block.ordered else ("•" if depth == 0 else "–")
+                    item_style = ParagraphStyle(
+                        f"KivoraBullet{depth}",
+                        parent=bullet_style,
+                        leftIndent=14 + 14 * depth,
+                        bulletIndent=4 + 14 * depth,
+                    )
+                    story.append(
+                        Paragraph(markup(str(item)), item_style, bulletText=prefix)
+                    )
                 story.append(Spacer(1, 4))
             elif block.type == "code":
-                story.append(Preformatted(block.text, code_style))
+                story.append(code_flowable(block.text))
             elif block.type == "table":
                 story.append(self._build_table(block.rows, document.width, cell_style, header_cell_style))
                 story.append(Spacer(1, 8))
             elif block.type == "callout":
                 story.append(
                     Paragraph(
-                        f"<b>{escape(block.tone.title())}:</b> {escape(block.text)}",
+                        f"<b>{escape(block.tone.title())}:</b> {markup(block.text)}",
                         callout_style,
                     )
                 )
             elif block.type == "mermaid":
-                story.append(Preformatted(block.source, code_style))
+                story.append(code_flowable(block.source))
 
-        document.build(story)
+        def footer(canvas, doc) -> None:  # noqa: ANN001
+            canvas.saveState()
+            canvas.setFont(body_font, 8)
+            canvas.setFillColor(colors.HexColor("#64748B"))
+            canvas.drawCentredString(
+                A4[0] / 2, 10 * mm, f"Generated by Kivora  ·  Page {doc.page}"
+            )
+            canvas.restoreState()
+
+        document.build(story, onFirstPage=footer, onLaterPages=footer)
         return buffer.getvalue()
 
     @staticmethod
@@ -186,9 +262,16 @@ class PdfAdapter:
         data = []
         for row_index, row in enumerate(normalized):
             style = header_style if row_index == 0 else cell_style
-            data.append([Paragraph(escape(cell), style) for cell in row])
+            data.append([Paragraph(markup(cell), style) for cell in row])
 
-        table = Table(data, colWidths=[width / columns] * columns, repeatRows=1)
+        # Give wider columns more room, within sensible bounds.
+        weights = [
+            min(max(max(len(plain_text(row[col])) for row in normalized), 8), 60)
+            for col in range(columns)
+        ]
+        total = sum(weights)
+        col_widths = [width * weight / total for weight in weights]
+        table = Table(data, colWidths=col_widths, repeatRows=1)
         table.setStyle(
             TableStyle(
                 [

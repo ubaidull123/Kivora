@@ -7,6 +7,7 @@ from sqlalchemy import select
 
 from kivora.ai.provider import (
     PROVIDER_PRESETS,
+    probe_tool_calling,
     provider_requires_key,
     test_connection,
 )
@@ -21,6 +22,7 @@ from kivora.core.secrets import detect_key_provider
 from kivora.models import Profile
 from kivora.schemas import (
     AIConfigOut,
+    AIModelProbeOut,
     AITestRequest,
     AITestResponse,
     ConfigOut,
@@ -40,6 +42,61 @@ def _backfill_key_hint(context: AppContext) -> str | None:
         with contextlib.suppress(OSError):
             context.config_store.update({"ai": {"key_hint": hint}})
     return hint
+
+
+def probe_model(context: AppContext, model_id: str) -> AIModelProbeOut:
+    config = context.config.ai
+    if not config.enabled:
+        return AIModelProbeOut(
+            model_id=model_id,
+            supports_tools=False,
+            message="Enable AI and save the model first.",
+        )
+    selected = None
+    if config.chat_models:
+        selected = next(
+            (item for item in config.chat_models if item.id == model_id), None
+        )
+        if selected is None:
+            return AIModelProbeOut(
+                model_id=model_id,
+                supports_tools=False,
+                message="That model is not pinned.",
+            )
+        model_name = selected.model
+    else:
+        if model_id not in {"default", config.model}:
+            return AIModelProbeOut(
+                model_id=model_id,
+                supports_tools=False,
+                message="That model is not pinned.",
+            )
+        model_name = config.model
+    key = secrets.get_api_key()
+    if not key and provider_requires_key(config.provider):
+        return AIModelProbeOut(
+            model_id=model_id,
+            supports_tools=False,
+            message="Add an API key in Settings first.",
+        )
+    supported, message = probe_tool_calling(
+        config, key, model_name=model_name
+    )
+    if config.chat_models:
+        updated = [
+            item.model_dump()
+            for item in config.chat_models
+        ]
+        for item in updated:
+            if item["id"] == model_id:
+                item["supports_tools"] = supported
+        with contextlib.suppress(OSError):
+            context.config_store.update({"ai": {"chat_models": updated}})
+    return AIModelProbeOut(
+        model_id=model_id,
+        supports_tools=supported,
+        message=message,
+    )
 
 
 def config_out(context: AppContext) -> ConfigOut:
@@ -76,7 +133,12 @@ def update_config(context: AppContext, update: ConfigUpdate) -> ConfigOut:
             ) from exc
 
     if update.ai is not None:
-        patch["ai"] = update.ai.model_dump()
+        ai_patch = update.ai.model_dump()
+        if "chat_models" not in update.ai.model_fields_set:
+            ai_patch.pop("chat_models", None)
+        if "default_chat_model" not in update.ai.model_fields_set:
+            ai_patch.pop("default_chat_model", None)
+        patch["ai"] = ai_patch
 
     if patch:
         context.config_store.update(patch)

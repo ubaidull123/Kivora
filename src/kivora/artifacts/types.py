@@ -17,6 +17,7 @@ class Block(BaseModel):
     level: int = 1
     ordered: bool = False
     items: list[str] = Field(default_factory=list)
+    depths: list[int] = Field(default_factory=list)
     language: str = ""
     rows: list[list[str]] = Field(default_factory=list)
     tone: str = "info"

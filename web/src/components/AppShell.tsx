@@ -42,7 +42,7 @@ const groups = [
     label: "Library",
     items: [
       { to: "/artifacts", label: "Files", icon: FileText },
-      { to: "/assistant", label: "Assistant", icon: Sparkles },
+      { to: "/assistant", label: "Agent", icon: Sparkles },
       { to: "/activity", label: "Activity", icon: Activity },
     ],
   },
@@ -279,7 +279,7 @@ export function AppShell() {
               className="hidden h-8 items-center gap-1.5 rounded-lg border border-border bg-surface-1 px-2.5 text-[12px] font-medium text-ink-2 hover:bg-surface-2 sm:flex"
             >
               <Sparkles className="h-3.5 w-3.5 text-accent" />
-              Assistant
+              Agent
             </Link>
             <ThemeToggle className="md:hidden" />
             <div className="hidden sm:block">

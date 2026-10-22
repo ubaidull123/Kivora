@@ -4,12 +4,14 @@ import csv
 import io
 import json
 import logging
+import re
 import time
 from collections.abc import Callable
 from datetime import timedelta
 from threading import Event
 from typing import Any
 
+from langchain_core.messages import HumanMessage
 from langchain_core.prompts import ChatPromptTemplate
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
@@ -35,6 +37,12 @@ from kivora.artifacts import (
     ZipEntry,
     sample_plan,
 )
+from kivora.artifacts.markdown_blocks import (
+    document_from_markdown,
+    markdown_to_slides,
+    plain_text,
+)
+from kivora.artifacts.quality import is_thin_document
 from kivora.core import secrets
 from kivora.core.context import AppContext
 from kivora.core.ids import new_id
@@ -67,31 +75,50 @@ CREATE_PER_MINUTE = 2
 CREATE_PER_DAY = 20
 DAILY_TOKEN_CAP = 100_000
 MAX_SOURCE_CHARS = 8_000
+CREATOR_SOURCE_CHARS = 24_000
 CREATOR_MAX_TOKENS = 8_192
+CREATOR_ATTEMPTS = 2
+DIRECT_CONTENT_FORMATS = {"md", "html", "docx", "pdf", "pptx"}
+MAX_DIRECT_CONTENT_CHARS = 60_000
 
 logger = logging.getLogger(__name__)
 
+DOCUMENT_RULES = (
+    "Write a complete, well-organized document, not an outline. Use roughly 8 "
+    "to 30 blocks: a short introduction paragraph, then logical sections that "
+    "each start with a heading block (level 1 for sections, level 2 for "
+    "subsections), paragraphs of 2 to 5 full sentences, list blocks for "
+    "enumerations, table blocks (first row is the header) for comparisons or "
+    "data, and a closing conclusion or next-steps section. Do not repeat the "
+    "document title as a heading. Never write placeholder text such as 'add "
+    "details here'. Each block's text is plain text with optional inline "
+    "Markdown only (**bold**, *italic*, `code`, [label](https://example.com)). "
+    "Never put block-level Markdown such as '#' headings, '-' bullets, or "
+    "'|' tables inside a paragraph; use separate blocks instead. Base facts "
+    "only on the request and <source>. Do not invent citations, statistics, "
+    "quotes, or URLs."
+)
+REPORT_RULES = (
+    " This is a report: open with a short executive summary, use numbered "
+    "section headings (for example '1. Background'), support findings with "
+    "specifics from the source, end with a conclusion, and add recommendations "
+    "when the request calls for them. Add a Sources list only when the "
+    "source provides references."
+)
+REPORT_REQUEST = re.compile(
+    r"\b(report|essay|paper|analysis|proposal|case study|white ?paper|lab write)",
+    re.IGNORECASE,
+)
+
 CREATOR_FORMAT_RULES = {
-    "docx": (
-        "Keep the document short: at most 8 blocks. Use one heading and a few "
-        "concise paragraphs or bullet lists. Avoid tables unless the request "
-        "needs one."
-    ),
-    "html": (
-        "Keep the page short: at most 8 blocks. Use one heading and a few "
-        "concise paragraphs or bullet lists."
-    ),
-    "md": (
-        "Keep the note short: at most 8 blocks. Use one heading and a few "
-        "concise paragraphs or bullet lists."
-    ),
-    "pdf": (
-        "Keep the document short: at most 8 blocks. Use one heading and a few "
-        "concise paragraphs or bullet lists."
-    ),
+    "docx": DOCUMENT_RULES,
+    "html": DOCUMENT_RULES,
+    "md": DOCUMENT_RULES,
+    "pdf": DOCUMENT_RULES,
     "pptx": (
-        "Use at most 6 slides. Give each slide a title and at most 3 short "
-        "bullets."
+        "Use 5 to 10 slides. Give each slide a short title and 3 to 5 concise "
+        "bullets that are complete thoughts. Put detail in speaker notes. Open "
+        "with an overview slide and close with a summary or next steps."
     ),
     "xlsx": (
         "Use at most 2 sheets with at most 12 rows each. Keep cell text short."
@@ -205,9 +232,21 @@ class AgentCancelledError(RuntimeError):
     pass
 
 
+class AgentPlanError(RuntimeError):
+    """The planner could not produce a usable file and no fallback was allowed."""
+
+
+def creator_format_rules(format_name: str, request: str) -> str:
+    rules = CREATOR_FORMAT_RULES.get(format_name, "Keep the output compact and complete.")
+    if format_name in {"md", "html", "docx", "pdf"} and REPORT_REQUEST.search(request):
+        rules += REPORT_RULES
+    return rules
+
+
 class AgentService:
-    def __init__(self, context: AppContext) -> None:
+    def __init__(self, context: AppContext, *, model_name: str | None = None) -> None:
         self.context = context
+        self.model_name = model_name
 
     def _model(self):  # noqa: ANN201
         config = self.context.config.ai
@@ -217,6 +256,8 @@ class AgentService:
         if not key and provider_requires_key(config.provider):
             raise AIProviderError("Add an API key in Settings first.")
         try:
+            if self.model_name:
+                return config, build_model(config, key, model_name=self.model_name)
             return config, build_model(config, key)
         except AIUnavailableError as exc:
             raise AIProviderError(str(exc)) from exc
@@ -698,6 +739,7 @@ class AgentService:
         *,
         cancel_event: Event | None = None,
         on_stage: Callable[[str], None] | None = None,
+        allow_fallback: bool = True,
     ) -> AgentCreateResponse:
         self._check_cancel(cancel_event)
         self._stage(on_stage, "preparing")
@@ -780,7 +822,7 @@ class AgentService:
                 )
                 if note is None:
                     raise AgentTargetNotFoundError("Note not found")
-                source_parts.append(f"Note: {note.title}\n{note.body[:MAX_SOURCE_CHARS]}")
+                source_parts.append(f"Note: {note.title}\n{note.body[:CREATOR_SOURCE_CHARS]}")
         if assignment_id:
             with self.context.db.session() as session:
                 assignment = session.scalar(
@@ -793,11 +835,11 @@ class AgentService:
                     raise AgentTargetNotFoundError("Assignment not found")
                 source_parts.append(
                     f"Assignment: {assignment.title}\n"
-                    f"{assignment.description or ''}"[:MAX_SOURCE_CHARS]
+                    f"{assignment.description or ''}"[:CREATOR_SOURCE_CHARS]
                 )
 
-        redacted_request = redact(request.request)[:MAX_SOURCE_CHARS]
-        redacted_source = redact("\n\n".join(source_parts))[:MAX_SOURCE_CHARS]
+        redacted_request = redact(request.request)[:CREATOR_SOURCE_CHARS]
+        redacted_source = redact("\n\n".join(source_parts))[:CREATOR_SOURCE_CHARS]
         prompt_for_hash = redacted_request + "\n" + redacted_source
 
         with self.context.db.session() as session:
@@ -815,6 +857,8 @@ class AgentService:
         try:
             _config, model = self._model()
         except AIProviderError:
+            if not allow_fallback:
+                self._fail_plan(run_id, started, "provider_unavailable")
             return self._fallback_creator(
                 request,
                 run_id,
@@ -828,9 +872,7 @@ class AgentService:
 
         messages = CREATOR_PROMPT.format_messages(
             format=request.format,
-            format_rules=CREATOR_FORMAT_RULES.get(
-                request.format, "Keep the output compact and complete."
-            ),
+            format_rules=creator_format_rules(request.format, request.request),
             request=redacted_request,
             source=redacted_source or "No source selected.",
         )
@@ -843,35 +885,14 @@ class AgentService:
 
         try:
             self._check_cancel(cancel_event)
-            self._stage(on_stage, "provider")
-            parsed, raw = invoke_structured(creator_model, CreatorOutput, messages)
-            self._stage(on_stage, "validating")
-            self._check_cancel(cancel_event)
-            proposed_title = (request.title or "").strip()
-            if not proposed_title:
-                proposed_title = (parsed.title or "").strip()
-            if not proposed_title or proposed_title.lower() == "untitled":
-                lines = request.request.strip().splitlines()
-                proposed_title = lines[0][:80] if lines else ""
-            plan = Plan(
-                format=request.format,
-                title=proposed_title[:200] or "Kivora artifact",
-                blocks=parsed.blocks,
-                slides=parsed.slides,
-                sheets=parsed.sheets,
-                cells=parsed.cells,
-                entries=parsed.entries,
-                meta=parsed.meta,
+            plan, input_tokens, output_tokens = self._plan_with_retries(
+                creator_model, messages, request, cancel_event, on_stage
             )
-            plan = self._normalize_plan(plan)
-            if not self._plan_has_content(plan):
-                raise AgentValidationError("The AI returned an empty plan")
             self._check_cancel(cancel_event)
             self._stage(on_stage, "saving")
             artifact = ArtifactService(self.context).create_from_plan(
                 plan, note_id=note_id, assignment_id=assignment_id
             )
-            input_tokens, output_tokens = usage_from_raw(raw)
             with self.context.db.session() as session:
                 self._finish_run(
                     session,
@@ -898,6 +919,8 @@ class AgentService:
                 "Creator plan failed; using local fallback: %s",
                 redact(f"{type(exc).__name__}: {exc}")[:500],
             )
+            if not allow_fallback:
+                self._fail_plan(run_id, started, "plan_invalid")
             return self._fallback_creator(
                 request,
                 run_id,
@@ -908,6 +931,204 @@ class AgentService:
                 cancel_event=cancel_event,
                 on_stage=on_stage,
             )
+
+    def create_from_content(
+        self,
+        *,
+        content: str,
+        format: str,  # noqa: A002
+        title: str | None = None,
+        note_id: str | None = None,
+        assignment_id: str | None = None,
+        cancel_event: Event | None = None,
+        on_stage: Callable[[str], None] | None = None,
+    ) -> AgentCreateResponse:
+        """Render finished Markdown straight into a file, with no AI planning call.
+
+        Used when the Work agent has already written the document. Nothing
+        leaves the machine and no AI quota is spent.
+        """
+        self._check_cancel(cancel_event)
+        self._stage(on_stage, "preparing")
+        if format not in DIRECT_CONTENT_FORMATS:
+            raise AgentValidationError(
+                "Direct content works for: " + ", ".join(sorted(DIRECT_CONTENT_FORMATS)) + "."
+            )
+        text = content.strip()[:MAX_DIRECT_CONTENT_CHARS]
+        if not text:
+            raise AgentValidationError("The content is empty.")
+
+        if note_id:
+            with self.context.db.session() as session:
+                if session.scalar(
+                    select(Note.id).where(Note.id == note_id, Note.deleted_at.is_(None))
+                ) is None:
+                    raise AgentTargetNotFoundError("Note not found")
+        if assignment_id:
+            with self.context.db.session() as session:
+                if session.scalar(
+                    select(Assignment.id).where(
+                        Assignment.id == assignment_id, Assignment.deleted_at.is_(None)
+                    )
+                ) is None:
+                    raise AgentTargetNotFoundError("Assignment not found")
+
+        document_title, blocks = document_from_markdown(text)
+        first_line = next((line.lstrip("# ").strip() for line in text.splitlines() if line.strip()), "")
+        final_title = (
+            plain_text((title or "").strip() or document_title or first_line)[:200]
+            or "Kivora document"
+        )
+        if format == "pptx":
+            plan = Plan(format=format, title=final_title, slides=markdown_to_slides(text, final_title))
+        else:
+            plan = Plan(format=format, title=final_title, blocks=blocks)
+        if not self._plan_has_content(plan):
+            raise AgentValidationError("The content has no usable text.")
+
+        started = time.perf_counter()
+        with self.context.db.session() as session:
+            run = self._start_run(
+                session,
+                "create_direct",
+                "note" if note_id else "assignment" if assignment_id else None,
+                note_id or assignment_id,
+                text,
+                self.context.config.ai,
+            )
+            run_id = run.id
+        try:
+            self._check_cancel(cancel_event)
+            self._stage(on_stage, "saving")
+            artifact = ArtifactService(self.context).create_from_plan(
+                plan, note_id=note_id, assignment_id=assignment_id
+            )
+        except AgentCancelledError:
+            self._finish_cancelled(run_id, started)
+            raise
+        except Exception:
+            with self.context.db.session() as session:
+                self._finish_run(
+                    session,
+                    run_id,
+                    "error",
+                    error_code="render_failed",
+                    duration_ms=int((time.perf_counter() - started) * 1000),
+                )
+            raise
+        with self.context.db.session() as session:
+            self._finish_run(
+                session,
+                run_id,
+                "ok",
+                duration_ms=int((time.perf_counter() - started) * 1000),
+            )
+        return AgentCreateResponse(
+            agent_run_id=run_id,
+            artifact=self._artifact_out(artifact),
+            ai_used=False,
+            notice=None,
+        )
+
+    def _fail_plan(self, run_id: str, started: float, code: str) -> None:
+        """Record a failed run and raise instead of saving a placeholder file."""
+        with self.context.db.session() as session:
+            self._finish_run(
+                session,
+                run_id,
+                "error",
+                error_code=code,
+                duration_ms=int((time.perf_counter() - started) * 1000),
+            )
+        raise AgentPlanError(
+            "The AI could not produce a usable file. Try again, or pass the full "
+            "finished document as content."
+        )
+
+    @staticmethod
+    def _plan_from_output(parsed: CreatorOutput, request: AgentCreateRequest) -> Plan:
+        proposed_title = (request.title or "").strip()
+        if not proposed_title:
+            proposed_title = (parsed.title or "").strip()
+        if not proposed_title or proposed_title.lower() == "untitled":
+            lines = request.request.strip().splitlines()
+            proposed_title = lines[0][:80] if lines else ""
+        plan = Plan(
+            format=request.format,
+            title=plain_text(proposed_title)[:200] or "Kivora artifact",
+            blocks=parsed.blocks,
+            slides=parsed.slides,
+            sheets=parsed.sheets,
+            cells=parsed.cells,
+            entries=parsed.entries,
+            meta=parsed.meta,
+        )
+        return AgentService._normalize_plan(plan)
+
+    def _plan_with_retries(
+        self,
+        model: Any,
+        messages: list[Any],
+        request: AgentCreateRequest,
+        cancel_event: Event | None,
+        on_stage: Callable[[str], None] | None,
+    ) -> tuple[Plan, int, int]:
+        """Ask the planner, and retry once with feedback when the plan is unusable.
+
+        A thin or invalid first answer is retried with a specific instruction.
+        On the last attempt a plan that has any content is accepted rather than
+        thrown away.
+        """
+        input_total = 0
+        output_total = 0
+        attempt_messages = list(messages)
+        for attempt in range(1, CREATOR_ATTEMPTS + 1):
+            last = attempt == CREATOR_ATTEMPTS
+            self._check_cancel(cancel_event)
+            self._stage(on_stage, "provider")
+            try:
+                parsed, raw = invoke_structured(model, CreatorOutput, attempt_messages)
+            except StructuredInvocationError:
+                if last:
+                    raise
+                attempt_messages = [
+                    *messages,
+                    HumanMessage(
+                        content=(
+                            "Your previous reply did not match the required schema. "
+                            "Return only the structured output for the requested format."
+                        )
+                    ),
+                ]
+                continue
+            used_in, used_out = usage_from_raw(raw)
+            input_total += used_in
+            output_total += used_out
+            self._stage(on_stage, "validating")
+            self._check_cancel(cancel_event)
+            plan = self._plan_from_output(parsed, request)
+            has_content = self._plan_has_content(plan)
+            if has_content and not is_thin_document(plan):
+                return plan, input_total, output_total
+            if last:
+                if has_content:
+                    return plan, input_total, output_total
+                raise AgentValidationError("The AI returned an empty plan")
+            problem = (
+                "The plan was empty."
+                if not has_content
+                else "The document was too short to be useful."
+            )
+            attempt_messages = [
+                *messages,
+                HumanMessage(
+                    content=(
+                        f"{problem} Return the complete structured output again with "
+                        "real, substantial content that follows the format rules."
+                    )
+                ),
+            ]
+        raise AgentValidationError("The AI returned an empty plan")
 
     def _fallback_creator(
         self,

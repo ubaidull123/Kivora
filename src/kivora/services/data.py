@@ -411,6 +411,7 @@ def _write_zip(
     *,
     kind: str,
     database: Path | None = None,
+    checkpoints: Path | None = None,
 ) -> bytes:
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
@@ -443,11 +444,18 @@ def _write_zip(
                 "- artifacts/: generated files\n"
                 "- attachments/: note attachments\n"
                 + ("- kivora.db: complete SQLite backup\n" if database else "")
+                + (
+                    "- agent-checkpoints.sqlite3: LangGraph agent state\n"
+                    if checkpoints
+                    else ""
+                )
                 + "\nNo API key is included. Keys stay in the OS credential store.\n"
             ),
         )
         if database is not None:
             archive.write(database, "kivora.db")
+        if checkpoints is not None and checkpoints.is_file():
+            archive.write(checkpoints, "agent-checkpoints.sqlite3")
 
         for artifact in data["artifacts"]:
             storage_path = artifact.get("storage_path")
@@ -555,6 +563,7 @@ def create_backup(context: AppContext, *, reason: str = "manual") -> dict[str, A
     target = context.paths.backups / name
     temp_dir = Path(tempfile.mkdtemp(dir=context.paths.root, prefix=".backup-"))
     db_copy = temp_dir / "kivora.db"
+    checkpoint_copy = temp_dir / "agent-checkpoints.sqlite3"
     try:
         source = sqlite3.connect(context.paths.database)
         destination = sqlite3.connect(db_copy)
@@ -563,11 +572,20 @@ def create_backup(context: AppContext, *, reason: str = "manual") -> dict[str, A
         finally:
             destination.close()
             source.close()
+        if context.paths.agent_checkpoints.is_file():
+            source = sqlite3.connect(context.paths.agent_checkpoints)
+            destination = sqlite3.connect(checkpoint_copy)
+            try:
+                source.backup(destination)
+            finally:
+                destination.close()
+                source.close()
         payload = _write_zip(
             context,
             {**data, "backup_reason": reason},
             kind=BACKUP_KIND,
             database=db_copy,
+            checkpoints=checkpoint_copy if checkpoint_copy.is_file() else None,
         )
         target.write_bytes(payload)
     finally:
@@ -601,7 +619,15 @@ def _validate_zip_names(archive: zipfile.ZipFile) -> None:
         ):
             raise DataRestoreError("The backup contains an unsafe path")
         allowed = (
-            raw_name in {"manifest.json", "data.json", "config.json", "kivora.db", "README.txt", "assignments.csv"}
+            raw_name in {
+                "manifest.json",
+                "data.json",
+                "config.json",
+                "kivora.db",
+                "agent-checkpoints.sqlite3",
+                "README.txt",
+                "assignments.csv",
+            }
             or raw_name.startswith("artifacts/")
             or raw_name.startswith("attachments/")
         )
@@ -661,7 +687,10 @@ def restore_backup(context: AppContext, payload: bytes) -> dict[str, Any]:
     old_attachments = context.paths.attachments.with_name("attachments.restore-old")
     old_database = context.paths.database.with_name("kivora.restore-old.db")
     old_config = context.paths.config.with_name("config.restore-old.json")
-    for leftover in (old_database, old_config):
+    old_checkpoints = context.paths.agent_checkpoints.with_name(
+        "agent-checkpoints.restore-old.sqlite3"
+    )
+    for leftover in (old_database, old_config, old_checkpoints):
         leftover.unlink(missing_ok=True)
     for leftover in (old_artifacts, old_attachments):
         shutil.rmtree(leftover, ignore_errors=True)
@@ -669,6 +698,7 @@ def restore_backup(context: AppContext, payload: bytes) -> dict[str, Any]:
     had_old_attachments = context.paths.attachments.exists()
     had_old_database = context.paths.database.exists()
     had_old_config = context.paths.config.exists()
+    had_old_checkpoints = context.paths.agent_checkpoints.exists()
     swap_started = False
     safety: dict[str, Any] | None = None
     try:
@@ -690,6 +720,9 @@ def restore_backup(context: AppContext, payload: bytes) -> dict[str, Any]:
         if not staged_db.is_file():
             raise DataRestoreError("The backup is missing its database")
         _validate_backup_database(staged_db)
+        staged_checkpoints = staging / "agent-checkpoints.sqlite3"
+        if staged_checkpoints.is_file():
+            _validate_backup_database(staged_checkpoints)
         try:
             staged_data = json.loads((staging / "data.json").read_text("utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
@@ -712,6 +745,8 @@ def restore_backup(context: AppContext, payload: bytes) -> dict[str, Any]:
             os.replace(context.paths.database, old_database)
         if had_old_config:
             os.replace(context.paths.config, old_config)
+        if had_old_checkpoints:
+            os.replace(context.paths.agent_checkpoints, old_checkpoints)
 
         if had_old_artifacts:
             os.replace(context.paths.artifacts, old_artifacts)
@@ -734,6 +769,12 @@ def restore_backup(context: AppContext, payload: bytes) -> dict[str, Any]:
         shutil.copy2(staged_db, context.paths.database)
         for suffix in ("-wal", "-shm"):
             Path(str(context.paths.database) + suffix).unlink(missing_ok=True)
+        if staged_checkpoints.is_file():
+            shutil.copy2(staged_checkpoints, context.paths.agent_checkpoints)
+        else:
+            context.paths.agent_checkpoints.unlink(missing_ok=True)
+        for suffix in ("-wal", "-shm"):
+            Path(str(context.paths.agent_checkpoints) + suffix).unlink(missing_ok=True)
         if staged_config is not None:
             context.config_store.save(staged_config)
         else:
@@ -756,6 +797,10 @@ def restore_backup(context: AppContext, payload: bytes) -> dict[str, Any]:
             if context.paths.config.exists():
                 context.paths.config.unlink()
             os.replace(old_config, context.paths.config)
+        if old_checkpoints.exists():
+            if context.paths.agent_checkpoints.exists():
+                context.paths.agent_checkpoints.unlink()
+            os.replace(old_checkpoints, context.paths.agent_checkpoints)
         for current, previous, existed in (
             (context.paths.artifacts, old_artifacts, had_old_artifacts),
             (context.paths.attachments, old_attachments, had_old_attachments),
@@ -776,7 +821,7 @@ def restore_backup(context: AppContext, payload: bytes) -> dict[str, Any]:
             pass
         raise
     else:
-        for path in (old_database, old_config):
+        for path in (old_database, old_config, old_checkpoints):
             path.unlink(missing_ok=True)
         for path in (old_artifacts, old_attachments):
             shutil.rmtree(path, ignore_errors=True)
@@ -1784,6 +1829,9 @@ def reset_data(context: AppContext, confirmation: str) -> None:
         context.paths.database,
         Path(str(context.paths.database) + "-wal"),
         Path(str(context.paths.database) + "-shm"),
+        context.paths.agent_checkpoints,
+        Path(str(context.paths.agent_checkpoints) + "-wal"),
+        Path(str(context.paths.agent_checkpoints) + "-shm"),
     ):
         path.unlink(missing_ok=True)
     for directory in (

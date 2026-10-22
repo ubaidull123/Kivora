@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 
 from kivora import __version__
 from kivora.api.routes import (
+    agent_chat,
     agents,
     artifacts,
     assignments,
@@ -27,6 +28,7 @@ from kivora.api.routes import (
 )
 from kivora.core.context import AppContext
 from kivora.services import data as data_service
+from kivora.services.chat import ChatService
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +60,10 @@ def create_app(context: AppContext) -> FastAPI:
         data_service.maybe_auto_backup(context)
     except Exception:  # noqa: BLE001
         logger.exception("Automatic backup failed")
+    try:
+        ChatService(context).recover_interrupted_runs()
+    except Exception:  # noqa: BLE001
+        logger.exception("Could not recover interrupted Agent runs")
 
     @app.exception_handler(Exception)
     async def unhandled_exception(request: Request, exc: Exception) -> JSONResponse:
@@ -123,6 +129,7 @@ def create_app(context: AppContext) -> FastAPI:
     app.include_router(attachments.router, prefix="/api", tags=["attachments"])
     app.include_router(search.router, prefix="/api", tags=["search"])
     app.include_router(agents.router, prefix="/api", tags=["agents"])
+    app.include_router(agent_chat.router, prefix="/api", tags=["agent"])
     app.include_router(artifacts.router, prefix="/api", tags=["artifacts"])
     app.include_router(audit.router, prefix="/api", tags=["audit"])
     app.include_router(data.router, prefix="/api", tags=["data"])

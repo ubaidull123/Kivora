@@ -32,6 +32,8 @@ def deterministic_config(page: Page):
             "create_per_minute": 2,
             "create_per_day": 20,
             "daily_token_cap": 100000,
+            "chat_models": [],
+            "default_chat_model": None,
             "has_api_key": False,
             "key_hint": None,
         },

@@ -22,6 +22,7 @@ with an ID. When an item is resolved, mark it **Done** and add the commit hash.
 | 11 | Note tags, server-paged search, and substring fallback (commit `c77d10d`) | [`PHASE-11.md`](PHASE-11.md) §Limits |
 | 12 | Portable JSON with attachment/artifact binaries and summary history (commit `5d405eb`) | [`PHASE-12.md`](PHASE-12.md) §Limits |
 | 13 | Backup retention, automatic startup safety snapshots, and delete (commit `2a9d94c`) | [`PHASE-13.md`](PHASE-13.md) §Limits |
+| 14.5 | Persistent streaming Agent workspace, Ask/Work modes, and pinned chat models | [`PHASE-14.5.md`](PHASE-14.5.md) §Limits |
 
 ## Phase-based work rule
 
@@ -46,6 +47,7 @@ implemented as an ad-hoc change with no phase and no backlog entry.
 | 11 | Done | B-032, B-033, B-034 | Note tags, search pagination, fuzzy fallback |
 | 12 | Done | B-055, B-063 | Portable JSON and summary history |
 | 13 | Done | B-052 | Backup retention and safety |
+| 14.5 | In progress | B-069–B-072 | Agent workspace refinement |
 
 ### Debugging on a completed phase
 
@@ -174,6 +176,26 @@ A phase is complete only when:
 | B-037 | Assignments | Drag-and-drop reordering | Positions are stored; UI is not built | Phase 8 | P1 | Done — `bebd113` |
 | B-038 | Assignments | Recurring assignments | Not in the v1 job list | Later | P2 | Open |
 | B-039 | Calendar | Week view and drag-to-reschedule | Month + list views are enough for v1 | Phase 9 | P2 | Done — `8cd617a` |
+
+### Phase 14.5 follow-ups
+
+| ID | Area | Item | Why deferred | Target | Priority | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| B-073 | Agent | External MCP/plugin integration manager | Third-party plugin installation is a v1 non-goal; enabling it needs an explicit product decision | Later | P2 | Open — blocked by non-goal |
+| B-074 | Agent | Multiple provider connections with per-connection credentials | The first release shares one provider connection and key across pinned models | Later | P2 | Open |
+| B-075 | Agent | Chat attachment picking beyond note/course/assignment context | Workspace context covers the first vertical slice | Later | P2 | Open |
+| B-076 | Agent | Provider model discovery in Settings | Manual model IDs are reliable across OpenAI-compatible endpoints | Later | P2 | Open |
+| B-077 | Agent | Guaranteed upstream request abort | Local cancellation and truthfully persisted run states are implemented; provider HTTP behavior varies | Later | P2 | Open |
+| B-078 | Agent | Conversations in portable JSON export | Full SQLite backups already preserve chat tables | Later | P3 | Open |
+
+### Phase 14.5 core work
+
+| ID | Area | Item | Why | Target | Priority | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| B-069 | Agent | Persistent conversations with streamed replies, stop, retry, and restart recovery | Core Agent workspace | Phase 14.5 | P0 | In progress |
+| B-070 | Agent | Ask/Work modes with built-in workspace tools and visible activity | Real tool use without a generic chatbot | Phase 14.5 | P0 | In progress |
+| B-071 | Agent | One to five pinned chat models in the existing provider connection | Simple model selection | Phase 14.5 | P0 | In progress |
+| B-072 | Agent | Conversation search, rename, archive, and delete | Usable local history | Phase 14.5 | P1 | In progress |
 
 ### Phase 13 follow-ups
 

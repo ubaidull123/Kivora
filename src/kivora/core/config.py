@@ -7,7 +7,16 @@ import time
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel, Field, ValidationError, field_validator
+from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
+
+
+class ChatModelConfig(BaseModel):
+    """A pinned model ID exposed in the Agent composer."""
+
+    id: str = Field(min_length=1, max_length=64)
+    label: str = Field(min_length=1, max_length=80)
+    model: str = Field(min_length=1, max_length=120)
+    supports_tools: bool | None = None
 
 
 class AIConfig(BaseModel):
@@ -24,8 +33,29 @@ class AIConfig(BaseModel):
     create_per_minute: int = 2
     create_per_day: int = 20
     daily_token_cap: int = 100_000
+    chat_models: list[ChatModelConfig] = Field(default_factory=list, max_length=5)
+    default_chat_model: str | None = None
     key_saved: bool = False
     key_hint: str | None = None
+
+    @field_validator("chat_models")
+    @classmethod
+    def _chat_models(cls, value: list[ChatModelConfig]) -> list[ChatModelConfig]:
+        ids = [item.id for item in value]
+        models = [item.model.casefold() for item in value]
+        if len(set(ids)) != len(ids):
+            raise ValueError("chat model IDs must be unique")
+        if len(set(models)) != len(models):
+            raise ValueError("pin each provider model only once")
+        return value
+
+    @model_validator(mode="after")
+    def _default_chat_model(self) -> AIConfig:
+        if self.default_chat_model and not any(
+            item.id == self.default_chat_model for item in self.chat_models
+        ):
+            raise ValueError("default_chat_model must reference a pinned chat model")
+        return self
 
     @field_validator("temperature")
     @classmethod

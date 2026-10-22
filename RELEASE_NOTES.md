@@ -21,8 +21,14 @@ for Windows, with a matching macOS/Linux source install.
   confirmations.
 - A redesigned interface with semantic light/dark/system themes, a stable
   compact shell, responsive mobile navigation, explicit pagination, a file-type
-  dropdown, and a task-based AI assistant workspace with review, retry, history,
-  and artifact actions.
+  dropdown, and a persistent Agent workspace. Ask mode is read-only; Work mode
+  shows a plan and uses real built-in tools to search, summarize, break down, or
+  create a validated artifact. Conversations stream, retain history, and support
+  retry, stop, rename, archive, and delete.
+- Agent settings support one to five pinned chat models on the existing provider
+  connection, with a clear default and advanced limits collapsed by default.
+  External MCP/plugin installation and per-connection credentials remain
+  deferred.
 - Automatic safety backups can run once a day at startup; old snapshots are
   pruned and backups can be deleted from Settings.
 - Portable JSON export can embed attachments and artifacts, and import restores
@@ -30,7 +36,7 @@ for Windows, with a matching macOS/Linux source install.
 - Notes support tags and tag filtering; search pages through server results and
   offers an approximate substring fallback.
 - AI summaries keep history and show when they are stale; Breakdown no longer
-  duplicates existing checklist steps; Assistant tasks stream progress and can
+  duplicates existing checklist steps; Agent chat streams typed events and can
   be cancelled server-side.
 - Calendar has a Monday–Sunday week view with drag-to-reschedule and keyboard
   move controls. Activity history can be filtered by agent, status, and date.

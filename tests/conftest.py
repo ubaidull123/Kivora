@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import threading
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
@@ -88,31 +89,157 @@ def mock_openai_server() -> Iterator[str]:
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self) -> None:  # noqa: N802
             length = int(self.headers.get("content-length", "0"))
-            self.rfile.read(length)
-            payload = {
+            raw = self.rfile.read(length)
+            payload = json.loads(raw or b"{}")
+            messages = payload.get("messages", [])
+            text_parts: list[str] = []
+            for message in messages:
+                content = message.get("content")
+                if isinstance(content, str):
+                    text_parts.append(content)
+                elif isinstance(content, list):
+                    text_parts.extend(
+                        block["text"]
+                        for block in content
+                        if isinstance(block, dict)
+                        and isinstance(block.get("text"), str)
+                    )
+            text = "\n".join(text_parts)
+            has_tool_result = any(
+                message.get("role") == "tool" for message in messages
+            )
+            if payload.get("tools"):
+                if has_tool_result:
+                    self._respond_json(
+                        "The mock Agent streamed this answer for the test.",
+                        payload,
+                    )
+                    return
+                lowered = text.casefold()
+                if "find" in lowered or "search" in lowered:
+                    self._respond_tool_call(
+                        "search_workspace", {"query": "algebra"}, payload
+                    )
+                    return
+                self._respond_json(
+                    "The mock Agent streamed this answer for the test.",
+                    payload,
+                )
+                return
+            if payload.get("stream"):
+                self._respond_stream(
+                    "The mock Agent streamed this answer for the test.",
+                    payload,
+                )
+                return
+            self._respond_json("OK", payload)
+
+        def _respond_tool_call(
+            self, name: str, arguments: dict, payload: dict
+        ) -> None:
+            body = json.dumps(
+                {
+                    "id": "chatcmpl-kivora-test",
+                    "object": "chat.completion",
+                    "created": 1_700_000_000,
+                    "model": payload.get("model", "mock-model"),
+                    "choices": [
+                        {
+                            "index": 0,
+                            "message": {
+                                "role": "assistant",
+                                "content": None,
+                                "tool_calls": [
+                                    {
+                                        "id": "call-kivora-1",
+                                        "type": "function",
+                                        "function": {
+                                            "name": name,
+                                            "arguments": json.dumps(arguments),
+                                        },
+                                    }
+                                ],
+                            },
+                            "finish_reason": "tool_calls",
+                        }
+                    ],
+                    "usage": {
+                        "prompt_tokens": 5,
+                        "completion_tokens": 3,
+                        "total_tokens": 8,
+                    },
+                }
+            ).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _respond_json(self, content: str, payload: dict) -> None:
+            body = json.dumps(
+                {
+                    "id": "chatcmpl-kivora-test",
+                    "object": "chat.completion",
+                    "created": 1_700_000_000,
+                    "model": payload.get("model", "mock-model"),
+                    "choices": [
+                        {
+                            "index": 0,
+                            "message": {"role": "assistant", "content": content},
+                            "finish_reason": "stop",
+                        }
+                    ],
+                    "usage": {
+                        "prompt_tokens": 5,
+                        "completion_tokens": 1,
+                        "total_tokens": 6,
+                    },
+                }
+            ).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _respond_stream(self, content: str, payload: dict) -> None:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            for word in re.findall(r"\S+\s*", content):
+                chunk = {
+                    "id": "chatcmpl-kivora-test",
+                    "object": "chat.completion.chunk",
+                    "created": 1_700_000_000,
+                    "model": payload.get("model", "mock-model"),
+                    "choices": [
+                        {
+                            "index": 0,
+                            "delta": {"content": word},
+                            "finish_reason": None,
+                        }
+                    ],
+                }
+                self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+                self.wfile.flush()
+            final = {
                 "id": "chatcmpl-kivora-test",
-                "object": "chat.completion",
+                "object": "chat.completion.chunk",
                 "created": 1_700_000_000,
-                "model": "mock-model",
-                "choices": [
-                    {
-                        "index": 0,
-                        "message": {"role": "assistant", "content": "OK"},
-                        "finish_reason": "stop",
-                    }
-                ],
+                "model": payload.get("model", "mock-model"),
+                "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}],
                 "usage": {
                     "prompt_tokens": 5,
                     "completion_tokens": 1,
                     "total_tokens": 6,
                 },
             }
-            body = json.dumps(payload).encode("utf-8")
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
+            self.wfile.write(
+                f"data: {json.dumps(final)}\n\ndata: [DONE]\n\n".encode()
+            )
+            self.wfile.flush()
 
         def log_message(self, format: str, *args) -> None:  # noqa: A002
             return

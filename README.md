@@ -9,7 +9,7 @@ one app-data folder, backed by SQLite.
 
 ## Status
 
-**Release candidate — Phase 13 backup safety.** Courses, assignments, checklists, notes with
+**Release candidate — Phase 14.5 Agent workspace refinement.** Courses, assignments, checklists, notes with
 autosave, FTS5 search, attachments, the home dashboard, Upcoming, and Calendar
 are working alongside the full artifact set: DOCX, PDF, PPTX, XLSX, CSV, JSON,
 Jupyter notebooks, Python/JS/TS/SQL, ZIP, Mermaid SVG, and static SVG.
@@ -27,12 +27,15 @@ installs, launches, and uninstalls the real installer and emits a checksum
 manifest.
 
 The interface uses a restrained semantic theme system, a stable compact shell,
-explicit pagination, responsive mobile navigation, and a task-based AI
-assistant workspace. AI summaries keep source-versioned history with stale markers, Breakdown avoids
-duplicate checklist steps, and the Assistant streams server task progress with
-cancellation. Notes hold multiple previewable attachments, courses support
+explicit pagination, responsive mobile navigation, and a persistent Agent
+workspace. Ask mode answers with selected workspace context; Work mode shows a
+plan and uses real built-in tools to search the workspace, update a note,
+break down an assignment, or create a validated file. Conversations survive
+restart, stream typed events, and can be searched, renamed, archived, retried,
+and cancelled. One to five pinned chat models share the existing provider
+connection. Notes hold multiple previewable attachments, courses support
 persisted manual ordering, and the calendar has a week view with drag and
-keyboard rescheduling. See [`docs/PHASE-10.md`](docs/PHASE-10.md).
+keyboard rescheduling. See [`docs/PHASE-14.5.md`](docs/PHASE-14.5.md).
 
 The release candidate is ready for automated checks. A manual Windows GUI pass
 and code-signing certificates remain before the 0.1.0 tag; see
@@ -55,6 +58,7 @@ See:
 - [`docs/PHASE-11.md`](docs/PHASE-11.md) — note tags, server-paged search, substring fallback
 - [`docs/PHASE-12.md`](docs/PHASE-12.md) — portable JSON with files and summary history
 - [`docs/PHASE-13.md`](docs/PHASE-13.md) — backup retention and automatic safety snapshots
+- [`docs/PHASE-14.5.md`](docs/PHASE-14.5.md) — persistent streaming Agent workspace, Ask/Work modes, pinned models
 - [`RELEASE_NOTES.md`](RELEASE_NOTES.md) — what is in 0.1.0 and what is known
 - [`docs/RELEASE.md`](docs/RELEASE.md) — the release, Windows QA, signing, and rollback runbook
 - [`docs/BACKLOG.md`](docs/BACKLOG.md) — every deferred item, the phase-based work rule, and debugging/upgrade ownership

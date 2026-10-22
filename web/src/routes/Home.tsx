@@ -222,7 +222,7 @@ export default function Home() {
             <Link to="/assistant">
               <Button>
                 <Sparkles className="h-3.5 w-3.5" />
-                Ask the assistant
+                Open the Agent
               </Button>
             </Link>
           </>

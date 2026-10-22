@@ -4,6 +4,13 @@ export interface HealthResponse {
   checks: Record<string, string>;
 }
 
+export interface ChatModel {
+  id: string;
+  label: string;
+  model: string;
+  supports_tools?: boolean | null;
+}
+
 export interface AIConfig {
   enabled: boolean;
   provider: string;
@@ -16,6 +23,8 @@ export interface AIConfig {
   create_per_minute: number;
   create_per_day: number;
   daily_token_cap: number;
+  chat_models: ChatModel[];
+  default_chat_model: string | null;
   has_api_key: boolean;
   key_hint: string | null;
 }
@@ -44,6 +53,8 @@ export interface AIConfigUpdate {
   create_per_minute: number;
   create_per_day: number;
   daily_token_cap: number;
+  chat_models?: ChatModel[];
+  default_chat_model?: string | null;
 }
 
 export interface ConfigUpdate {
@@ -399,6 +410,119 @@ export interface AgentTaskEvent {
   data: Record<string, unknown>;
 }
 
+export type ChatMode = "ask" | "work";
+export type ChatContextType = "workspace" | "course" | "assignment" | "note";
+
+export interface ChatConversationSummary {
+  id: string;
+  title: string;
+  archived: boolean;
+  created_at: string;
+  updated_at: string;
+  message_count: number;
+  preview: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  conversation_id: string;
+  role: "user" | "assistant";
+  content: string;
+  status: string;
+  mode: ChatMode;
+  provider: string | null;
+  model_id: string | null;
+  model_label: string | null;
+  model: string | null;
+  context_type: string | null;
+  context_id: string | null;
+  context_label: string | null;
+  error_code: string | null;
+  error_message: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ChatRun {
+  id: string;
+  conversation_id: string;
+  user_message_id: string | null;
+  assistant_message_id: string | null;
+  mode: ChatMode;
+  provider: string | null;
+  model_id: string | null;
+  model_label: string | null;
+  model: string | null;
+  status: string;
+  plan: string[];
+  events: Array<{ seq: number; event: string; data: Record<string, unknown> }>;
+  result: Record<string, unknown>;
+  input_tokens: number;
+  output_tokens: number;
+  duration_ms: number;
+  error_code: string | null;
+  error_message: string | null;
+  started_at: string;
+  finished_at: string | null;
+}
+
+export interface ChatConversation extends ChatConversationSummary {
+  messages: ChatMessage[];
+  runs: ChatRun[];
+  active_run: ChatRun | null;
+}
+
+export interface ChatConversationList {
+  conversations: ChatConversationSummary[];
+  total: number;
+  archived: boolean;
+}
+
+export interface ChatMessageStarted {
+  conversation: ChatConversationSummary;
+  user_message: ChatMessage;
+  assistant_message: ChatMessage;
+  run: ChatRun;
+}
+
+export interface ChatRunEvent {
+  event:
+    | "message_started"
+    | "message_delta"
+    | "status_changed"
+    | "tool_started"
+    | "tool_progress"
+    | "tool_completed"
+    | "tool_failed"
+    | "approval_required"
+    | "artifact_created"
+    | "usage_updated"
+    | "message_completed"
+    | "message_failed"
+    | "generation_cancelled"
+    | string;
+  data: Record<string, unknown>;
+}
+
+export interface ChatApprovalDecision {
+  type: "approve" | "reject";
+  message?: string;
+}
+
+export interface ChatCapability {
+  id: string;
+  label: string;
+  description: string;
+  permission: "read" | "write";
+  external: boolean;
+}
+
+export interface ChatCapabilities {
+  tools: ChatCapability[];
+  external_integrations: boolean;
+  note: string;
+}
+
 export interface DataCounts {
   courses: number;
   assignments: number;
@@ -554,6 +678,14 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload ?? {}),
     }),
+  probeModel: (modelId: string) =>
+    request<{
+      model_id: string;
+      supports_tools: boolean;
+      message: string;
+    }>(`/api/ai/models/${encodeURIComponent(modelId)}/probe`, {
+      method: "POST",
+    }),
   courses: () => request<Course[]>("/api/courses"),
   course: (id: string) => request<Course>(`/api/courses/${id}`),
   createCourse: (payload: CoursePayload) =>
@@ -704,6 +836,75 @@ export const api = {
       `/api/agents/tasks/${taskId}/cancel`,
       { method: "POST" },
     ),
+  agentConversations: (params?: {
+    q?: string;
+    archived?: boolean;
+    limit?: number;
+    offset?: number;
+  }) =>
+    request<ChatConversationList>(
+      `/api/agent/conversations${queryString({
+        q: params?.q,
+        archived: String(params?.archived ?? false),
+        limit: params?.limit ?? 50,
+        offset: params?.offset ?? 0,
+      })}`,
+    ),
+  createAgentConversation: (title?: string) =>
+    request<ChatConversationSummary>("/api/agent/conversations", {
+      method: "POST",
+      body: JSON.stringify({ title: title ?? null }),
+    }),
+  agentConversation: (id: string) =>
+    request<ChatConversation>(`/api/agent/conversations/${id}`),
+  updateAgentConversation: (
+    id: string,
+    payload: { title?: string; archived?: boolean },
+  ) =>
+    request<ChatConversationSummary>(`/api/agent/conversations/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deleteAgentConversation: (id: string) =>
+    request<void>(`/api/agent/conversations/${id}`, { method: "DELETE" }),
+  sendAgentMessage: (
+    conversationId: string,
+    payload: {
+      content: string;
+      mode: ChatMode;
+      model_id?: string;
+      context_type?: ChatContextType;
+      context_id?: string;
+    },
+  ) =>
+    request<ChatMessageStarted>(
+      `/api/agent/conversations/${conversationId}/messages`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+    ),
+  retryAgentMessage: (conversationId: string, messageId: string) =>
+    request<ChatMessageStarted>(
+      `/api/agent/conversations/${conversationId}/messages/${messageId}/retry`,
+      { method: "POST" },
+    ),
+  agentRun: (runId: string) =>
+    request<{ run: ChatRun }>(`/api/agent/runs/${runId}`),
+  cancelAgentRun: (runId: string) =>
+    request<{ run_id: string; status: string }>(
+      `/api/agent/runs/${runId}/cancel`,
+      { method: "POST" },
+    ),
+  approveAgentRun: (runId: string, decisions: ChatApprovalDecision[]) =>
+    request<{ run_id: string; status: string }>(
+      `/api/agent/runs/${runId}/approve`,
+      {
+        method: "POST",
+        body: JSON.stringify({ decisions }),
+      },
+    ),
+  agentCapabilities: () => request<ChatCapabilities>("/api/agent/capabilities"),
   audit: (
     limit = 100,
     filters?: { agent_type?: string; status?: string; days?: number },
@@ -829,6 +1030,86 @@ export async function streamAgentTask(
   }
   if (buffer.trim()) dispatch(buffer);
   if (!finalEvent) throw new Error("The task stream ended before a result");
+  return finalEvent;
+}
+
+export async function streamChatRun(
+  runId: string,
+  onEvent: (event: ChatRunEvent) => void,
+  signal?: AbortSignal,
+  after = 0,
+): Promise<ChatRunEvent> {
+  const response = await fetch(
+    `/api/agent/runs/${runId}/events?after=${after}`,
+    {
+      signal,
+      headers: { Accept: "text/event-stream" },
+    },
+  );
+  if (!response.ok) {
+    let detail: unknown;
+    try {
+      detail = (await response.json())?.detail;
+    } catch {
+      detail = null;
+    }
+    const message =
+      typeof detail === "object" && detail !== null && "message" in detail
+        ? String((detail as { message: unknown }).message)
+        : `Could not open the Agent stream (${response.status})`;
+    throw new ApiError(message, response.status, detail);
+  }
+  if (!response.body) throw new Error("The Agent stream was empty");
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let finalEvent: ChatRunEvent | null = null;
+  const terminal = new Set([
+    "message_completed",
+    "message_failed",
+    "generation_cancelled",
+    "approval_required",
+  ]);
+
+  function dispatch(chunk: string) {
+    let event = "message";
+    const data: string[] = [];
+    for (const rawLine of chunk.split("\n")) {
+      const line = rawLine.replace(/\r$/, "");
+      if (line.startsWith("event:")) event = line.slice(6).trim();
+      if (line.startsWith("data:")) data.push(line.slice(5).trimStart());
+    }
+    if (!data.length) return;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(data.join("\n"));
+    } catch {
+      return;
+    }
+    const result: ChatRunEvent = {
+      event,
+      data:
+        typeof parsed === "object" && parsed !== null
+          ? (parsed as Record<string, unknown>)
+          : { value: parsed },
+    };
+    onEvent(result);
+    if (terminal.has(result.event)) finalEvent = result;
+  }
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let boundary = buffer.indexOf("\n\n");
+    while (boundary >= 0) {
+      dispatch(buffer.slice(0, boundary));
+      buffer = buffer.slice(boundary + 2);
+      boundary = buffer.indexOf("\n\n");
+    }
+  }
+  if (buffer.trim()) dispatch(buffer);
+  if (!finalEvent) throw new Error("The Agent stream ended before a result");
   return finalEvent;
 }
 
