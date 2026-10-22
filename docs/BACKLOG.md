@@ -20,7 +20,7 @@ with an ID. When an item is resolved, mark it **Done** and add the commit hash.
 | 9 | Calendar week view with rescheduling and Activity filters (commit `8cd617a`) | [`PHASE-9.md`](PHASE-9.md) §Limits |
 | 10 | Summary history/stale markers, Breakdown dedupe, streamed assistant tasks (commit `40823b7`) | [`PHASE-10.md`](PHASE-10.md) §Limits |
 | 11 | Note tags, server-paged search, and substring fallback (commit `c77d10d`) | [`PHASE-11.md`](PHASE-11.md) §Limits |
-| 12 | Portable JSON with attachment/artifact binaries and summary history (pending commit) | [`PHASE-12.md`](PHASE-12.md) §Limits |
+| 12 | Portable JSON with attachment/artifact binaries and summary history (commit `5d405eb`) | [`PHASE-12.md`](PHASE-12.md) §Limits |
 
 ## Phase-based work rule
 
@@ -136,7 +136,7 @@ A phase is complete only when:
 | B-052 | Backups | Backup schedule, retention policy, and automatic cleanup | Manual backups are predictable for v1 | Later | P2 | Open |
 | B-053 | Backups | Per-record restore/merge preview instead of whole-workspace replace | Whole-database restore is simpler and safer | Later | P2 | Open |
 | B-054 | PDF | CJK/Arabic font coverage on top of Noto Sans | Font assets are large; Latin/Greek/Cyrillic cover the common case | Later | P1 | Open |
-| B-055 | Import | Restore artifact and attachment binaries from JSON (not just ZIP/backup) | Binaries already travel in ZIP/backup | Phase 12 | P2 | Done |
+| B-055 | Import | Restore artifact and attachment binaries from JSON (not just ZIP/backup) | Binaries already travel in ZIP/backup | Phase 12 | P2 | Done — `5d405eb` |
 | B-056 | Audit | Filters and pagination in the Activity viewer | Latest 100 runs are enough for v1 | Phase 9 | P2 | Done — `8cd617a` |
 
 ### Artifact engine follow-ups
@@ -192,7 +192,7 @@ A phase is complete only when:
 | ID | Area | Item | Why deferred | Target | Priority | Status |
 | --- | --- | --- | --- | --- | --- | --- |
 | B-062 | AI | True upstream request abort and token-level streaming | The local task cancels and discards results, but an in-flight provider HTTP call may finish upstream | Later | P3 | Open |
-| B-063 | Data | Include summary history in portable JSON export/import | Full SQLite backups already preserve the history | Phase 12 | P3 | Done |
+| B-063 | Data | Include summary history in portable JSON export/import | Full SQLite backups already preserve the history | Phase 12 | P3 | Done — `5d405eb` |
 
 ### Phase 9 follow-ups
 

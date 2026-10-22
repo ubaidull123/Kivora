@@ -1,6 +1,6 @@
 # Phase 12 — Portable workspace
 
-Status: **complete** (2026-10-22).
+Status: **complete** (2026-10-22, commit `5d405eb`).
 
 ## Scope
 
