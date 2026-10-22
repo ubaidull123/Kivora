@@ -38,7 +38,12 @@ Screenshots:
 - [`screenshots/backup-retention-mobile.png`](screenshots/backup-retention-mobile.png)
 - [`screenshots/backup-retention-dark.png`](screenshots/backup-retention-dark.png)
 
-GitHub Actions verification will be recorded after the phase commit is pushed.
+GitHub Actions run
+[`39820545426`](https://github.com/ubaidull123/Kivora/actions/runs/39820545426)
+completed green across Python, Web, Browser, and Windows installer jobs. The
+docs-only completion run
+[`39820758819`](https://github.com/ubaidull123/Kivora/actions/runs/39820758819)
+also completed green.
 
 ## Limits
 
