@@ -57,6 +57,10 @@ Screenshots:
 - [`screenshots/search-fallback-desktop.png`](screenshots/search-fallback-desktop.png)
 - [`screenshots/search-fallback-mobile.png`](screenshots/search-fallback-mobile.png)
 
+GitHub Actions run
+[`39795252340`](https://github.com/ubaidull123/Kivora/actions/runs/39795252340)
+completed green across Web, Browser, Windows installer, and Python jobs.
+
 ## Limits
 
 - Tags are not yet indexed by FTS5; tag text is not a search field (B-064).
