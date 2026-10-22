@@ -1,6 +1,6 @@
 # Phase 13 — Backup retention and safety
 
-Status: **complete** (2026-10-22).
+Status: **complete** (2026-10-22, commit `2a9d94c`).
 
 ## Scope
 

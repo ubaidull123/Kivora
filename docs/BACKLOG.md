@@ -21,7 +21,7 @@ with an ID. When an item is resolved, mark it **Done** and add the commit hash.
 | 10 | Summary history/stale markers, Breakdown dedupe, streamed assistant tasks (commit `40823b7`) | [`PHASE-10.md`](PHASE-10.md) §Limits |
 | 11 | Note tags, server-paged search, and substring fallback (commit `c77d10d`) | [`PHASE-11.md`](PHASE-11.md) §Limits |
 | 12 | Portable JSON with attachment/artifact binaries and summary history (commit `5d405eb`) | [`PHASE-12.md`](PHASE-12.md) §Limits |
-| 13 | Backup retention, automatic startup safety snapshots, and delete (pending commit) | [`PHASE-13.md`](PHASE-13.md) §Limits |
+| 13 | Backup retention, automatic startup safety snapshots, and delete (commit `2a9d94c`) | [`PHASE-13.md`](PHASE-13.md) §Limits |
 
 ## Phase-based work rule
 
@@ -135,7 +135,7 @@ A phase is complete only when:
 
 | ID | Area | Item | Why deferred | Target | Priority | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| B-052 | Backups | Backup schedule, retention policy, and automatic cleanup | Manual backups are predictable for v1 | Phase 13 | P2 | Done |
+| B-052 | Backups | Backup schedule, retention policy, and automatic cleanup | Manual backups are predictable for v1 | Phase 13 | P2 | Done — `2a9d94c` |
 | B-053 | Backups | Per-record restore/merge preview instead of whole-workspace replace | Whole-database restore is simpler and safer | Later | P2 | Open |
 | B-054 | PDF | CJK/Arabic font coverage on top of Noto Sans | Font assets are large; Latin/Greek/Cyrillic cover the common case | Later | P1 | Open |
 | B-055 | Import | Restore artifact and attachment binaries from JSON (not just ZIP/backup) | Binaries already travel in ZIP/backup | Phase 12 | P2 | Done — `5d405eb` |
