@@ -18,7 +18,7 @@ with an ID. When an item is resolved, mark it **Done** and add the commit hash.
 | 7 | Premium UI/UX redesign, themes, pagination, assistant workspace, responsive QA (commit `018af78`) | [`PHASE-7.md`](PHASE-7.md) §Limits |
 | 8 | Multiple attachments, text previews, course-scoped manual assignment order (commit `bebd113`) | [`PHASE-8.md`](PHASE-8.md) §Limits |
 | 9 | Calendar week view with rescheduling and Activity filters (commit `8cd617a`) | [`PHASE-9.md`](PHASE-9.md) §Limits |
-| 10 | Summary history/stale markers, Breakdown dedupe, streamed assistant tasks (local verification; CI pending) | [`PHASE-10.md`](PHASE-10.md) §Limits |
+| 10 | Summary history/stale markers, Breakdown dedupe, streamed assistant tasks (commit `40823b7`) | [`PHASE-10.md`](PHASE-10.md) §Limits |
 
 ## Phase-based work rule
 
@@ -39,7 +39,7 @@ implemented as an ad-hoc change with no phase and no backlog entry.
 | 7 | Done | B-057 | Premium UI/UX redesign |
 | 8 | Done | B-030, B-031, B-037 | Multiple attachments, text previews, assignment ordering |
 | 9 | Done | B-039, B-056 | Calendar week planning and audit filters |
-| 10 | In progress | B-047, B-050, B-058 | AI summary history, dedupe, and streaming |
+| 10 | Done | B-047, B-050, B-058 | AI summary history, dedupe, and streaming |
 
 ### Debugging on a completed phase
 
@@ -104,10 +104,10 @@ A phase is complete only when:
 | ID | Area | Item | Why deferred | Target | Priority | Status |
 | --- | --- | --- | --- | --- | --- | --- |
 | B-046 | AI | Editable quota settings (per-minute, daily request, daily token cap) | Phase 4 uses safe hardcoded defaults | Phase 5 | P1 | Done — `f9902a3` |
-| B-047 | AI | Summary history and a stale-summary marker after note edits | The current summary is a single saved field | Phase 10 | P2 | In progress |
+| B-047 | AI | Summary history and a stale-summary marker after note edits | The current summary is a single saved field | Phase 10 | P2 | Done — `40823b7` |
 | B-048 | AI | Background queue for long Creator/provider calls | Inline calls are acceptable for local files | Later | P2 | Open |
 | B-049 | AI | AI-generated Mermaid source rendered locally | The browser renderer remains the safest path | Later | P2 | Open |
-| B-050 | AI | De-duplicate checklist steps when Breakdown is run repeatedly | Appending is predictable for v1 | Phase 10 | P2 | In progress |
+| B-050 | AI | De-duplicate checklist steps when Breakdown is run repeatedly | Appending is predictable for v1 | Phase 10 | P2 | Done — `40823b7` |
 | B-051 | AI | Adversarial prompt-injection evaluation suite | Current tests cover note, assignment, and Creator sources | Phase 5 | P1 | Done — `f9902a3` |
 
 ### Phase 5 — Data rights and hardening (complete)
@@ -194,7 +194,7 @@ A phase is complete only when:
 | ID | Area | Item | Why deferred | Target | Priority | Status |
 | --- | --- | --- | --- | --- | --- | --- |
 | B-057 | UX | Premium UI/UX redesign: semantic themes, stable shell, compact density, pagination, responsive layouts, AI assistant workspace, screenshot QA | Phase 7 | Phase 7 | P0 | Done — `018af78` |
-| B-058 | AI/UX | Streaming assistant responses and server-side cancellation | Current synchronous task endpoints only cancel the client wait | Phase 10 | P2 | In progress |
+| B-058 | AI/UX | Streaming assistant responses and server-side cancellation | Current synchronous task endpoints only cancel the client wait | Phase 10 | P2 | Done — `40823b7` |
 
 ### Release, packaging, and QA
 

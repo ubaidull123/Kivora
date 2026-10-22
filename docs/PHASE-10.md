@@ -1,6 +1,6 @@
 # Phase 10 — AI review and streaming
 
-Status: **local verification complete** (2026-10-22); push and CI/CD are deferred until the next working day.
+Status: **complete** (2026-10-22, commit `40823b7`).
 
 ## Scope
 
@@ -62,7 +62,11 @@ Screenshots:
 - [`screenshots/summary-history-mobile.png`](screenshots/summary-history-mobile.png)
 - [`screenshots/summary-history-dark.png`](screenshots/summary-history-dark.png)
 
-Push, GitHub Actions, and installer CI are intentionally pending.
+GitHub Actions run
+[`39785035338`](https://github.com/ubaidull123/Kivora/actions/runs/39785035338)
+is green across Python, Web, Browser, and Windows installer jobs. The Windows
+job built, installed, launched, and uninstalled the app; browser tests passed
+the full 30-test suite.
 
 ## Limits
 
