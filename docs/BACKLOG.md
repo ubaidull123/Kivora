@@ -21,6 +21,7 @@ with an ID. When an item is resolved, mark it **Done** and add the commit hash.
 | 10 | Summary history/stale markers, Breakdown dedupe, streamed assistant tasks (commit `40823b7`) | [`PHASE-10.md`](PHASE-10.md) §Limits |
 | 11 | Note tags, server-paged search, and substring fallback (commit `c77d10d`) | [`PHASE-11.md`](PHASE-11.md) §Limits |
 | 12 | Portable JSON with attachment/artifact binaries and summary history (commit `5d405eb`) | [`PHASE-12.md`](PHASE-12.md) §Limits |
+| 13 | Backup retention, automatic startup safety snapshots, and delete (pending commit) | [`PHASE-13.md`](PHASE-13.md) §Limits |
 
 ## Phase-based work rule
 
@@ -44,6 +45,7 @@ implemented as an ad-hoc change with no phase and no backlog entry.
 | 10 | Done | B-047, B-050, B-058 | AI summary history, dedupe, and streaming |
 | 11 | Done | B-032, B-033, B-034 | Note tags, search pagination, fuzzy fallback |
 | 12 | Done | B-055, B-063 | Portable JSON and summary history |
+| 13 | Done | B-052 | Backup retention and safety |
 
 ### Debugging on a completed phase
 
@@ -133,7 +135,7 @@ A phase is complete only when:
 
 | ID | Area | Item | Why deferred | Target | Priority | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| B-052 | Backups | Backup schedule, retention policy, and automatic cleanup | Manual backups are predictable for v1 | Later | P2 | Open |
+| B-052 | Backups | Backup schedule, retention policy, and automatic cleanup | Manual backups are predictable for v1 | Phase 13 | P2 | Done |
 | B-053 | Backups | Per-record restore/merge preview instead of whole-workspace replace | Whole-database restore is simpler and safer | Later | P2 | Open |
 | B-054 | PDF | CJK/Arabic font coverage on top of Noto Sans | Font assets are large; Latin/Greek/Cyrillic cover the common case | Later | P1 | Open |
 | B-055 | Import | Restore artifact and attachment binaries from JSON (not just ZIP/backup) | Binaries already travel in ZIP/backup | Phase 12 | P2 | Done — `5d405eb` |
@@ -172,6 +174,12 @@ A phase is complete only when:
 | B-037 | Assignments | Drag-and-drop reordering | Positions are stored; UI is not built | Phase 8 | P1 | Done — `bebd113` |
 | B-038 | Assignments | Recurring assignments | Not in the v1 job list | Later | P2 | Open |
 | B-039 | Calendar | Week view and drag-to-reschedule | Month + list views are enough for v1 | Phase 9 | P2 | Done — `8cd617a` |
+
+### Phase 13 follow-ups
+
+| ID | Area | Item | Why deferred | Target | Priority | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| B-068 | Backups | Continuous scheduled backups while the app remains open | Startup snapshots are enough for v1; no background scheduler is needed yet | Later | P3 | Open |
 
 ### Phase 12 follow-ups
 

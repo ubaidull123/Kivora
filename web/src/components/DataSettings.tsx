@@ -25,6 +25,7 @@ import {
   api,
   importData,
   restoreBackup,
+  type ConfigResponse,
   type ImportResult,
 } from "../lib/api";
 import { formatBytes, formatRelative } from "../lib/utils";
@@ -50,11 +51,13 @@ export function DataSettings() {
   const [restoreFile, setRestoreFile] = useState<File | null>(null);
   const [restoreOpen, setRestoreOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
+  const [backupToDelete, setBackupToDelete] = useState<string | null>(null);
 
   const summary = useQuery({
     queryKey: ["data-summary"],
     queryFn: api.dataSummary,
   });
+  const config = useQuery({ queryKey: ["config"], queryFn: api.config });
 
   const backup = useMutation({
     mutationFn: api.createBackup,
@@ -64,6 +67,49 @@ export function DataSettings() {
     },
     onError: (error: Error) =>
       toast.error("Could not create the backup", {
+        description: error.message,
+      }),
+  });
+
+  const backupSettings = useMutation({
+    mutationFn: (backupAuto: boolean) =>
+      api.updateConfig({ backup_auto: backupAuto }),
+    onMutate: async (backupAuto) => {
+      await queryClient.cancelQueries({ queryKey: ["config"] });
+      const previous = queryClient.getQueryData<ConfigResponse>(["config"]);
+      if (previous) {
+        queryClient.setQueryData<ConfigResponse>(["config"], {
+          ...previous,
+          backup_auto: backupAuto,
+        });
+      }
+      return { previous };
+    },
+    onSuccess: () => {
+      toast.success("Backup setting updated");
+    },
+    onError: (error: Error, _backupAuto, context) => {
+      if (context?.previous) {
+        queryClient.setQueryData(["config"], context.previous);
+      }
+      toast.error("Could not update the backup setting", {
+        description: error.message,
+      });
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ["config"] });
+    },
+  });
+
+  const deleteBackup = useMutation({
+    mutationFn: (name: string) => api.deleteBackup(name),
+    onSuccess: () => {
+      setBackupToDelete(null);
+      void queryClient.invalidateQueries({ queryKey: ["data-summary"] });
+      toast.success("Backup deleted");
+    },
+    onError: (error: Error) =>
+      toast.error("Could not delete the backup", {
         description: error.message,
       }),
   });
@@ -275,9 +321,27 @@ export function DataSettings() {
                 />
               </div>
             </div>
+            <label className="mt-3 flex items-start gap-2 rounded-md bg-surface-2/50 p-2.5 text-xs">
+              <input
+                type="checkbox"
+                checked={Boolean(config.data?.backup_auto)}
+                onChange={(event) => backupSettings.mutate(event.target.checked)}
+                disabled={config.isPending || backupSettings.isPending}
+                className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-accent"
+              />
+              <span>
+                <span className="block font-medium text-ink-1">
+                  Automatic safety backup
+                </span>
+                <span className="mt-0.5 block text-ink-3">
+                  Runs when Kivora starts, at most once a day. Keeps the newest{" "}
+                  {config.data?.backup_keep ?? 10} backups.
+                </span>
+              </span>
+            </label>
             {summary.data?.backups.length ? (
               <ul className="mt-3 divide-y divide-border">
-                {summary.data.backups.slice(0, 5).map((item) => (
+                {summary.data.backups.map((item) => (
                   <li key={item.name} className="flex flex-wrap items-center justify-between gap-2 py-2">
                     <div className="min-w-0">
                       <p className="truncate text-xs font-medium text-ink-1">
@@ -287,13 +351,24 @@ export function DataSettings() {
                         {formatBytes(item.size_bytes)} · {formatRelative(item.created_at)}
                       </p>
                     </div>
-                    <a
-                      href={item.download_url}
-                      className="inline-flex h-7 items-center gap-1 rounded-md border border-border px-2 text-[11px] font-medium text-ink-2 hover:bg-surface-2"
-                    >
-                      <Download className="h-3 w-3" />
-                      Download
-                    </a>
+                    <div className="flex gap-1.5">
+                      <a
+                        href={item.download_url}
+                        className="inline-flex h-7 items-center gap-1 rounded-md border border-border px-2 text-[11px] font-medium text-ink-2 hover:bg-surface-2"
+                      >
+                        <Download className="h-3 w-3" />
+                        Download
+                      </a>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        aria-label={`Delete backup ${item.name}`}
+                        onClick={() => setBackupToDelete(item.name)}
+                        disabled={deleteBackup.isPending}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -333,6 +408,18 @@ export function DataSettings() {
           setRestoreFile(null);
         }}
         onConfirm={() => restoreFile && restoreMutation.mutate(restoreFile)}
+      />
+      <ConfirmDialog
+        open={Boolean(backupToDelete)}
+        title="Delete this backup?"
+        description="The backup file will be removed from this device. Other backups and your current workspace are unaffected."
+        confirmText="DELETE"
+        confirmLabel="Delete backup"
+        busy={deleteBackup.isPending}
+        onCancel={() => setBackupToDelete(null)}
+        onConfirm={() => {
+          if (backupToDelete) deleteBackup.mutate(backupToDelete);
+        }}
       />
       <ConfirmDialog
         open={resetOpen}

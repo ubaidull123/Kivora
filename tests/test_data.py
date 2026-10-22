@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import zipfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -408,3 +409,58 @@ def test_json_export_with_files_round_trips_attachments_artifacts_and_summaries(
             assert summary.summary == "- Portable summary"
     finally:
         target.close()
+
+
+def test_backup_retention_and_delete(client: TestClient) -> None:
+    update = client.put("/api/config", json={"backup_keep": 2})
+    assert update.status_code == 200, update.text
+    names = []
+    for _ in range(3):
+        backup = client.post("/api/data/backup")
+        assert backup.status_code == 201, backup.text
+        names.append(backup.json()["name"])
+    listed = client.get("/api/data/backups").json()
+    assert len(listed) == 2
+    assert names[0] not in {item["name"] for item in listed}
+    assert {item["name"] for item in listed} == set(names[1:])
+
+    target = names[-1]
+    assert client.delete(f"/api/data/backups/{target}").status_code == 204
+    assert client.get(f"/api/data/backups/{target}").status_code == 404
+    assert client.delete(f"/api/data/backups/{target}").status_code == 404
+
+
+def test_automatic_backup_runs_at_most_once_per_day(
+    client: TestClient, app_context: AppContext
+) -> None:
+    response = client.put("/api/config", json={"backup_auto": True})
+    assert response.status_code == 200, response.text
+    first = data_service.maybe_auto_backup(app_context)
+    assert first is not None
+    assert data_service.maybe_auto_backup(app_context) is None
+
+    backups = sorted(
+        app_context.paths.backups.glob("kivora-backup-*.zip"),
+        key=lambda path: path.stat().st_mtime,
+        reverse=True,
+    )
+    old = backups[0].stat().st_mtime - (25 * 60 * 60)
+    os.utime(backups[0], (old, old))
+    second = data_service.maybe_auto_backup(app_context)
+    assert second is not None
+
+
+def test_startup_creates_only_one_automatic_backup(tmp_path: Path) -> None:
+    from kivora.api.app import create_app
+
+    context = AppContext.create(data_dir=tmp_path / "auto-start")
+    try:
+        context.config_store.update({"backup_auto": True})
+        create_app(context)
+        backups = list(context.paths.backups.glob("kivora-backup-*.zip"))
+        assert len(backups) == 1
+
+        create_app(context)
+        assert len(list(context.paths.backups.glob("kivora-backup-*.zip"))) == 1
+    finally:
+        context.close()

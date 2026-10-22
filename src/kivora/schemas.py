@@ -50,6 +50,8 @@ class ConfigOut(BaseModel):
     timezone: str
     theme: str
     locale: str
+    backup_auto: bool
+    backup_keep: int
     ai: AIConfigOut
     keyring_available: bool
     data_dir: str
@@ -74,6 +76,8 @@ class ConfigUpdate(BaseModel):
     timezone: str | None = None
     theme: str | None = None
     locale: str | None = None
+    backup_auto: bool | None = None
+    backup_keep: int | None = Field(default=None, ge=1, le=50)
     ai: AIConfigUpdate | None = None
 
 

@@ -321,6 +321,7 @@ admin rights. User data is kept in `%LOCALAPPDATA%\Kivora`.
 | 10 | Summary history/stale markers, Breakdown dedupe, streamed assistant cancellation | **Done** |
 | 11 | Note tags, paged search, substring fallback | **Done** |
 | 12 | Portable JSON files and summary history | **Done** |
+| 13 | Backup retention and automatic safety snapshots | **Done** |
 
 Every deferred item is tracked in [`BACKLOG.md`](BACKLOG.md). A phase is not
 closed until its limits are represented there.

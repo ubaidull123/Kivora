@@ -53,6 +53,8 @@ def config_out(context: AppContext) -> ConfigOut:
         timezone=config.timezone,
         theme=config.theme,
         locale=config.locale,
+        backup_auto=config.backup_auto,
+        backup_keep=config.backup_keep,
         ai=AIConfigOut(**ai_data),
         keyring_available=secrets.available(),
         data_dir=str(context.paths.root),
@@ -61,7 +63,7 @@ def config_out(context: AppContext) -> ConfigOut:
 
 def update_config(context: AppContext, update: ConfigUpdate) -> ConfigOut:
     patch: dict = {}
-    for field in ("profile_name", "timezone", "theme", "locale"):
+    for field in ("profile_name", "timezone", "theme", "locale", "backup_auto", "backup_keep"):
         value = getattr(update, field)
         if value is not None:
             patch[field] = value

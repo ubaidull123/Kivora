@@ -76,6 +76,8 @@ class AppConfig(BaseModel):
     timezone: str = "UTC"
     theme: str = "system"
     locale: str = "en-US"
+    backup_auto: bool = False
+    backup_keep: int = 10
     ai: AIConfig = Field(default_factory=AIConfig)
 
 

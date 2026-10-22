@@ -25,6 +25,8 @@ export interface ConfigResponse {
   timezone: string;
   theme: string;
   locale: string;
+  backup_auto: boolean;
+  backup_keep: number;
   ai: AIConfig;
   keyring_available: boolean;
   data_dir: string;
@@ -49,6 +51,8 @@ export interface ConfigUpdate {
   timezone?: string;
   theme?: string;
   locale?: string;
+  backup_auto?: boolean;
+  backup_keep?: number;
   ai?: AIConfigUpdate;
 }
 
@@ -710,6 +714,10 @@ export const api = {
   dataSummary: () => request<DataSummary>("/api/data/summary"),
   createBackup: () =>
     request<Backup>("/api/data/backup", { method: "POST" }),
+  deleteBackup: (name: string) =>
+    request<void>(`/api/data/backups/${encodeURIComponent(name)}`, {
+      method: "DELETE",
+    }),
   resetData: (confirmation: string) =>
     request<DataSummary>("/api/data/reset", {
       method: "POST",

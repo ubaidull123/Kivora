@@ -10,6 +10,7 @@ import os
 import shutil
 import sqlite3
 import tempfile
+import time
 import zipfile
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
@@ -49,6 +50,7 @@ BACKUP_VERSION = 1
 MAX_BACKUP_BYTES = 250 * 1024 * 1024
 MAX_BACKUP_FILES = 5_000
 MAX_IMPORT_BYTES = 20 * 1024 * 1024
+BACKUP_INTERVAL_SECONDS = 24 * 60 * 60
 MAX_JSON_EMBED_BYTES = 8 * 1024 * 1024
 RESET_PHRASE = "DELETE ALL DATA"
 DEFAULT_ASSIGNMENT_TIME = dt_time(23, 59)
@@ -483,6 +485,39 @@ def _backup_metadata(path: Path) -> dict[str, Any]:
     }
 
 
+def prune_backups(context: AppContext, keep: int | None = None) -> None:
+    keep = keep if keep is not None else context.config.backup_keep
+    keep = max(1, min(50, keep))
+    paths = sorted(
+        (
+            path
+            for path in context.paths.backups.glob("kivora-backup-*.zip")
+            if path.is_file()
+        ),
+        key=lambda path: path.stat().st_mtime,
+        reverse=True,
+    )
+    for path in paths[keep:]:
+        path.unlink(missing_ok=True)
+
+
+def maybe_auto_backup(context: AppContext) -> dict[str, Any] | None:
+    if not context.config.backup_auto:
+        return None
+    backups = sorted(
+        (
+            path
+            for path in context.paths.backups.glob("kivora-backup-*.zip")
+            if path.is_file()
+        ),
+        key=lambda path: path.stat().st_mtime,
+        reverse=True,
+    )
+    if backups and time.time() - backups[0].stat().st_mtime < BACKUP_INTERVAL_SECONDS:
+        return None
+    return create_backup(context, reason="automatic")
+
+
 def list_backups(context: AppContext) -> list[dict[str, Any]]:
     backups = sorted(
         (
@@ -516,7 +551,7 @@ def backup_path(context: AppContext, name: str) -> Path:
 def create_backup(context: AppContext, *, reason: str = "manual") -> dict[str, Any]:
     data = build_export(context)
     stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
-    name = f"kivora-backup-{stamp}-{new_id()[:6]}.zip"
+    name = f"kivora-backup-{stamp}-{new_id()[-6:]}.zip"
     target = context.paths.backups / name
     temp_dir = Path(tempfile.mkdtemp(dir=context.paths.root, prefix=".backup-"))
     db_copy = temp_dir / "kivora.db"
@@ -537,7 +572,12 @@ def create_backup(context: AppContext, *, reason: str = "manual") -> dict[str, A
         target.write_bytes(payload)
     finally:
         shutil.rmtree(temp_dir, ignore_errors=True)
+    prune_backups(context)
     return _backup_metadata(target)
+
+
+def delete_backup(context: AppContext, name: str) -> None:
+    backup_path(context, name).unlink(missing_ok=True)
 
 
 def _validate_zip_names(archive: zipfile.ZipFile) -> None:

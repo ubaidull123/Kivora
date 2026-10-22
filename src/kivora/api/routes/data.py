@@ -114,6 +114,18 @@ def create_backup(context: AppContext = Depends(get_context)) -> BackupOut:
     return BackupOut(**data_service.create_backup(context))
 
 
+@router.delete("/data/backups/{name}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_backup(name: str, context: AppContext = Depends(get_context)) -> Response:
+    try:
+        data_service.delete_backup(context, name)
+    except data_service.DataRestoreError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "backup_not_found", "message": str(exc)},
+        ) from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 @router.get("/data/backups/{name}")
 def download_backup(
     name: str, context: AppContext = Depends(get_context)

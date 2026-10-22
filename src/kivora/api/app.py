@@ -26,6 +26,7 @@ from kivora.api.routes import (
     search,
 )
 from kivora.core.context import AppContext
+from kivora.services import data as data_service
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +54,10 @@ def create_app(context: AppContext) -> FastAPI:
         openapi_url="/api/openapi.json",
     )
     app.state.context = context
+    try:
+        data_service.maybe_auto_backup(context)
+    except Exception:  # noqa: BLE001
+        logger.exception("Automatic backup failed")
 
     @app.exception_handler(Exception)
     async def unhandled_exception(request: Request, exc: Exception) -> JSONResponse:

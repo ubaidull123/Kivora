@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 
 import pytest
-from playwright.sync_api import Page
+from playwright.sync_api import Page, Route
 
 
 @pytest.fixture(autouse=True)
@@ -18,6 +18,8 @@ def deterministic_config(page: Page):
         "timezone": "UTC",
         "theme": "system",
         "locale": "en-US",
+        "backup_auto": False,
+        "backup_keep": 10,
         "ai": {
             "enabled": False,
             "provider": "openai",
@@ -36,12 +38,28 @@ def deterministic_config(page: Page):
         "keyring_available": True,
         "data_dir": "/tmp/kivora-test",
     }
-    page.route(
-        "**/api/config",
-        lambda route: route.fulfill(
+    def handle_config(route: Route) -> None:
+        if route.request.method == "PUT":
+            payload = route.request.post_data_json or {}
+            keys = (
+                "profile_name",
+                "timezone",
+                "theme",
+                "locale",
+                "backup_auto",
+                "backup_keep",
+            )
+            for key in keys:
+                if key in payload:
+                    config[key] = payload[key]
+        elif route.request.method != "GET":
+            route.continue_()
+            return
+        route.fulfill(
             status=200,
             content_type="application/json",
             body=json.dumps(config),
-        ),
-    )
+        )
+
+    page.route("**/api/config", handle_config)
     yield

@@ -42,6 +42,8 @@ Errors use a stable JSON shape:
   "timezone": "America/Toronto",
   "theme": "system",
   "locale": "en-US",
+  "backup_auto": false,
+  "backup_keep": 10,
   "ai": {
     "enabled": false,
     "provider": "openai",
@@ -57,8 +59,9 @@ Errors use a stable JSON shape:
 }
 ```
 
-`PUT /api/config` accepts a partial profile update and, optionally, a complete
-AI update:
+`PUT /api/config` accepts a partial profile update, backup retention settings,
+and, optionally, a complete AI update. `backup_auto` creates at most one backup
+per 24 hours when the API starts. `backup_keep` is clamped to 1–50 backups:
 
 ```json
 {
@@ -396,6 +399,7 @@ history array. Import restores embedded files and summary records.
 | GET | `/api/data/backups` | list backups |
 | POST | `/api/data/backup` | create a consistent local backup |
 | GET | `/api/data/backups/{name}` | download a backup |
+| DELETE | `/api/data/backups/{name}` | delete a backup; returns `204` |
 | POST | `/api/data/restore` | multipart `file`; validated backup ZIP |
 | POST | `/api/data/reset` | `{ "confirmation": "DELETE ALL DATA" }` |
 
