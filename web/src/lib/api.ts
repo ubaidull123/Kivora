@@ -286,6 +286,99 @@ export interface Attachment {
   download_url: string;
 }
 
+export type PlanStatus =
+  | "draft"
+  | "approved"
+  | "running"
+  | "completed"
+  | "failed"
+  | "cancelled";
+export type PlanStepStatus =
+  | "pending"
+  | "in_progress"
+  | "done"
+  | "failed"
+  | "skipped";
+export type RubricStatus = "unverified" | "met" | "unmet" | "needs_review";
+
+export interface PlanStep {
+  id: string;
+  position: number;
+  title: string;
+  detail: string;
+  depends_on: number[];
+  status: PlanStepStatus;
+  output: string | null;
+  verification: Record<string, unknown> | null;
+  acceptance: string;
+  attempts: number;
+}
+
+export interface RubricCriterion {
+  id: string;
+  position: number;
+  text: string;
+  step_position: number | null;
+  status: RubricStatus;
+  evidence: string;
+}
+
+export interface WorkPlan {
+  id: string;
+  assignment_id: string | null;
+  title: string;
+  goal: string;
+  status: PlanStatus;
+  constraints: string[];
+  assumptions: string[];
+  risks: string[];
+  deliverables: string[];
+  steps: PlanStep[];
+  rubric: RubricCriterion[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PlanStepIn {
+  title: string;
+  detail?: string;
+  depends_on?: number[];
+  acceptance?: string;
+}
+
+export interface PlanCreate {
+  assignment_id?: string | null;
+  title: string;
+  goal?: string;
+  constraints?: string[];
+  assumptions?: string[];
+  risks?: string[];
+  deliverables?: string[];
+  steps?: PlanStepIn[];
+  rubric?: Array<{ text: string; step_position: number }>;
+}
+
+export interface PlanPatch {
+  title?: string;
+  goal?: string;
+  constraints?: string[];
+  assumptions?: string[];
+  risks?: string[];
+  deliverables?: string[];
+}
+
+export interface PlanStepPatch {
+  title?: string;
+  detail?: string;
+  depends_on?: number[];
+  acceptance?: string;
+}
+
+export interface PlanListOut {
+  plans: WorkPlan[];
+  total: number;
+}
+
 export interface Note {
   id: string;
   title: string;
@@ -907,6 +1000,38 @@ export const api = {
       },
     ),
   agentCapabilities: () => request<ChatCapabilities>("/api/agent/capabilities"),
+  plans: (assignmentId?: string) =>
+    request<PlanListOut>(
+      `/api/plans${queryString({ assignment_id: assignmentId })}`,
+    ),
+  plan: (planId: string) => request<WorkPlan>(`/api/plans/${planId}`),
+  createPlan: (payload: PlanCreate) =>
+    request<WorkPlan>("/api/plans", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  patchPlan: (planId: string, payload: PlanPatch) =>
+    request<WorkPlan>(`/api/plans/${planId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  replacePlanSteps: (planId: string, steps: PlanStepIn[]) =>
+    request<WorkPlan>(`/api/plans/${planId}/steps`, {
+      method: "PUT",
+      body: JSON.stringify(steps),
+    }),
+  patchPlanStep: (planId: string, stepId: string, payload: PlanStepPatch) =>
+    request<WorkPlan>(`/api/plans/${planId}/steps/${stepId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  transitionPlan: (planId: string, status: PlanStatus) =>
+    request<WorkPlan>(`/api/plans/${planId}/transition`, {
+      method: "POST",
+      body: JSON.stringify({ status }),
+    }),
+  deletePlan: (planId: string) =>
+    request<void>(`/api/plans/${planId}`, { method: "DELETE" }),
   audit: (
     limit = 100,
     filters?: { agent_type?: string; status?: string; days?: number },

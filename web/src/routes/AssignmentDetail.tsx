@@ -16,6 +16,7 @@ import { AssignmentForm } from "../components/AssignmentForm";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { EmptyState } from "../components/EmptyState";
 import { NoteList } from "../components/NoteRow";
+import { PlanCard } from "../components/PlanCard";
 import { PriorityBadge, StatusBadge } from "../components/StatusBadge";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
@@ -62,6 +63,11 @@ export default function AssignmentDetail() {
     queryFn: () => api.notes({ assignment_id: id }),
     enabled: Boolean(id),
   });
+  const plans = useQuery({
+    queryKey: ["plans", id],
+    queryFn: () => api.plans(id ?? undefined),
+    enabled: Boolean(id),
+  });
 
   function invalidate() {
     void queryClient.invalidateQueries({ queryKey: ["assignment", id] });
@@ -69,7 +75,40 @@ export default function AssignmentDetail() {
     void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
     void queryClient.invalidateQueries({ queryKey: ["courses"] });
     void queryClient.invalidateQueries({ queryKey: ["notes"] });
+    void queryClient.invalidateQueries({ queryKey: ["plans", id] });
   }
+
+  const createPlan = useMutation({
+    mutationFn: () =>
+      api.createPlan({
+        assignment_id: id ?? null,
+        title: assignment.data?.title ?? "Work plan",
+        goal: "Produce and verify the deliverables for this assignment.",
+        steps: [
+          {
+            title: "Read the brief and files",
+            detail: "Check the assignment brief, rubric, and any dataset.",
+            acceptance: "The requirements are understood and listed.",
+          },
+          {
+            title: "Do the work",
+            detail: "Produce the analysis or writing the brief asks for.",
+            acceptance: "Draft content exists and covers the requirements.",
+          },
+          {
+            title: "Review and produce the deliverable",
+            detail: "Check the draft against every requirement, then export.",
+            acceptance: "The final file is validated and downloadable.",
+          },
+        ],
+      }),
+    onSuccess: () => {
+      invalidate();
+      toast.success("Work plan created — review the steps, then approve");
+    },
+    onError: (error: Error) =>
+      toast.error("Could not create the plan", { description: error.message }),
+  });
 
   const update = useMutation({
     mutationFn: (payload: AssignmentPayload) =>
@@ -428,6 +467,38 @@ export default function AssignmentDetail() {
           </CardContent>
         </Card>
       </div>
+
+      <section aria-labelledby="work-plan-heading" className="space-y-3">
+        <h2 id="work-plan-heading" className="sr-only">
+          Work plan
+        </h2>
+        {plans.isPending ? (
+          <div className="flex items-center gap-2 py-4 text-sm text-ink-3">
+            <Spinner /> Loading plan…
+          </div>
+        ) : plans.data && plans.data.plans.length > 0 ? (
+          plans.data.plans.map((plan) => (
+            <PlanCard key={plan.id} plan={plan} onChanged={invalidate} />
+          ))
+        ) : (
+          <Card>
+            <CardContent className="flex flex-wrap items-center justify-between gap-3 py-4">
+              <p className="text-sm text-ink-3">
+                No work plan yet. Create one, review its steps, and approve it
+                before the Agent starts work.
+              </p>
+              <Button
+                size="sm"
+                onClick={() => createPlan.mutate()}
+                disabled={createPlan.isPending}
+              >
+                {createPlan.isPending ? <Spinner /> : <ListChecks className="h-3.5 w-3.5" />}
+                Create work plan
+              </Button>
+            </CardContent>
+          </Card>
+        )}
+      </section>
 
       <Card>
         <CardHeader>
