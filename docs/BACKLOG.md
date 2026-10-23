@@ -47,7 +47,7 @@ implemented as an ad-hoc change with no phase and no backlog entry.
 | 11 | Done | B-032, B-033, B-034 | Note tags, search pagination, fuzzy fallback |
 | 12 | Done | B-055, B-063 | Portable JSON and summary history |
 | 13 | Done | B-052 | Backup retention and safety |
-| 14.5 | In progress | B-069–B-072 | Agent workspace refinement |
+| 14.5 | Done | B-069–B-072, B-079 | Agent workspace refinement |
 
 ### Debugging on a completed phase
 
@@ -192,10 +192,10 @@ A phase is complete only when:
 
 | ID | Area | Item | Why | Target | Priority | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| B-069 | Agent | Persistent conversations with streamed replies, stop, retry, and restart recovery | Core Agent workspace | Phase 14.5 | P0 | In progress |
-| B-070 | Agent | Ask/Work modes with built-in workspace tools and visible activity | Real tool use without a generic chatbot | Phase 14.5 | P0 | In progress |
-| B-071 | Agent | One to five pinned chat models in the existing provider connection | Simple model selection | Phase 14.5 | P0 | In progress |
-| B-072 | Agent | Conversation search, rename, archive, and delete | Usable local history | Phase 14.5 | P1 | In progress |
+| B-069 | Agent | Persistent conversations with streamed replies, stop, retry, and restart recovery | Core Agent workspace | Phase 14.5 | P0 | Done — `be746a1` |
+| B-070 | Agent | Ask/Work modes with built-in workspace tools and visible activity | Real tool use without a generic chatbot | Phase 14.5 | P0 | Done — `be746a1` |
+| B-071 | Agent | One to five pinned chat models in the existing provider connection | Simple model selection | Phase 14.5 | P0 | Done — `be746a1`; pin-resolution fix `9e659c7` |
+| B-072 | Agent | Conversation search, rename, archive, and delete | Usable local history | Phase 14.5 | P1 | Done — `be746a1` |
 | B-079 | Artifacts | Generated files carry no product branding: cleared metadata author/creator, neutral page footers, neutral fallback titles and body text, and no branding in the Home Creator defaults | Files for coursework should not advertise the app | Phase 14.5 | P1 | Done — `b70f351` |
 
 ### Phase 13 follow-ups

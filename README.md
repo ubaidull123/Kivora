@@ -9,7 +9,7 @@ one app-data folder, backed by SQLite.
 
 ## Status
 
-**Release candidate — Phase 14.5 Agent workspace refinement.** Courses, assignments, checklists, notes with
+**Release candidate — Phase 14.5 Agent workspace complete.** Courses, assignments, checklists, notes with
 autosave, FTS5 search, attachments, the home dashboard, Upcoming, and Calendar
 are working alongside the full artifact set: DOCX, PDF, PPTX, XLSX, CSV, JSON,
 Jupyter notebooks, Python/JS/TS/SQL, ZIP, Mermaid SVG, and static SVG.

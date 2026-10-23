@@ -104,10 +104,12 @@ migrates automatically on launch; keep the previous installer for rollback.
   the repository (B-041/B-042). The installer is unsigned for 0.1.0.
 - Auto-update is not included; upgrade by installing the new build (B-043).
 - CJK and Arabic PDF text still needs additional fonts (B-054).
-- Backups are manual; there is no retention schedule (B-052).
+- Scheduled backups run only at startup; there is no continuous in-app backup
+  scheduler (B-068).
 - JSON import restores text data; artifact/attachment binaries travel in the
   ZIP export and full backup (B-055).
-- The Activity viewer shows the latest 100 runs without filters (B-056).
+- The Activity viewer pages the latest 500 runs with agent, status, and date
+  filters.
 - Code and notebooks are generated and validated but never executed.
 - No cloud sync, hosted accounts, collaboration, mobile apps, LMS adapters,
   plugin marketplace, or public API.

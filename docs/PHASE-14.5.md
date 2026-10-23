@@ -75,13 +75,28 @@ phase.
 - Conversation delete is soft-delete; full backup preserves all chat rows.
 - Chat conversations are not yet in metadata-only JSON export (B-078).
 
-## Planned verification
+## Verification
 
-- Backend tests for model-pin validation, conversation CRUD, context retrieval,
-  streamed deltas, tool events, cancellation, and restart recovery.
-- Browser E2E for the real chat layout, composer, Ask/Work switch, model picker,
-  conversation history, and responsive/light/dark axe checks.
-- Packaged-app E2E and screenshots before the phase closes.
+```text
+Backend tests                  185 passed, 35 E2E skipped
+Browser E2E                    35 passed
+Packaged-app E2E               35 passed
+Axe WCAG 2.0/2.1 A + AA        0 violations, light and dark (agent workspace
+                               and the Settings chat-models panel)
+Main bundle                    209.4 kB gzipped / 250 kB budget
+```
+
+Screenshots (captured with the phase):
+
+- [`screenshots/agent-workspace-desktop.png`](screenshots/agent-workspace-desktop.png)
+- [`screenshots/agent-workspace-dark.png`](screenshots/agent-workspace-dark.png)
+- [`screenshots/agent-workspace-mobile.png`](screenshots/agent-workspace-mobile.png)
+- [`screenshots/agent-models-desktop.png`](screenshots/agent-models-desktop.png)
+- [`screenshots/agent-models-dark.png`](screenshots/agent-models-dark.png)
+
+GitHub Actions run
+[`39958029396`](https://github.com/ubaidull123/Kivora/actions/runs/39958029396)
+completed green across Python, Web, Browser, and Windows installer jobs.
 
 ## Fixes during the phase
 
@@ -94,7 +109,9 @@ phase.
   branch, including streamed tool-call deltas, matching real provider
   behavior (`9e659c7`).
 
-## Limits to copy to the backlog when complete
+## Limits
+
+The limits below are already recorded in the backlog; the phase is closed.
 
 - External MCP/plugin manager (B-073) is not implemented because the v1
   non-goal prohibits third-party plugin installation.
