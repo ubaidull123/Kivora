@@ -334,7 +334,9 @@ class NoteUpdate(BaseModel):
 
 class AttachmentOut(BaseModel):
     id: str
-    note_id: str
+    note_id: str | None
+    target_type: Literal["note", "course", "assignment"]
+    target_id: str
     file_name: str
     mime: str
     size_bytes: int

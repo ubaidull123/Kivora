@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, cast
+
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
@@ -20,6 +22,9 @@ from kivora.schemas import (
     NoteSummaryRecordOut,
     NoteUpdate,
 )
+
+if TYPE_CHECKING:
+    from kivora.services.attachments import AttachmentTarget
 
 MAX_NOTE_BYTES = 1_048_576
 
@@ -107,6 +112,9 @@ class NoteService:
         return AttachmentOut(
             id=attachment.id,
             note_id=attachment.note_id,
+            # The column is constrained to the valid targets at every write.
+            target_type=cast("AttachmentTarget", attachment.target_type),
+            target_id=attachment.target_id,
             file_name=attachment.file_name,
             mime=attachment.mime,
             size_bytes=attachment.size_bytes,

@@ -172,9 +172,11 @@ class Attachment(Base):
     __tablename__ = "attachments"
 
     id: Mapped[str] = mapped_column(String(26), primary_key=True, default=new_id)
-    note_id: Mapped[str] = mapped_column(
-        ForeignKey("notes.id", ondelete="CASCADE"), nullable=False
+    note_id: Mapped[str | None] = mapped_column(
+        ForeignKey("notes.id", ondelete="CASCADE"), nullable=True
     )
+    target_type: Mapped[str] = mapped_column(String(16), default="note")
+    target_id: Mapped[str] = mapped_column(String(26), default="")
     file_name: Mapped[str] = mapped_column(String(255))
     mime: Mapped[str] = mapped_column(String(120))
     size_bytes: Mapped[int] = mapped_column(Integer, default=0)
@@ -183,9 +185,12 @@ class Attachment(Base):
     preview_safe: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
-    note: Mapped[Note] = relationship(back_populates="attachments")
+    note: Mapped[Note | None] = relationship(back_populates="attachments")
 
-    __table_args__ = (Index("ix_attachments_sha256", "sha256"),)
+    __table_args__ = (
+        Index("ix_attachments_sha256", "sha256"),
+        Index("ix_attachments_target", "target_type", "target_id"),
+    )
 
 
 class Artifact(Base, TimestampMixin):

@@ -1,8 +1,12 @@
 from __future__ import annotations
 
 import hashlib
+import io
+import json
 import os
+import zipfile
 from pathlib import Path
+from typing import Literal, cast
 
 import filetype
 from fastapi import UploadFile
@@ -10,11 +14,14 @@ from sqlalchemy import func, select
 
 from kivora.core.context import AppContext
 from kivora.core.ids import new_id
-from kivora.models import Attachment, Note
+from kivora.models import Assignment, Attachment, Course, Note
 from kivora.schemas import AttachmentOut
 
 MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024
-MAX_ATTACHMENTS_PER_NOTE = 12
+MAX_ATTACHMENTS_PER_TARGET = 12
+
+AttachmentTarget = Literal["note", "course", "assignment"]
+VALID_TARGETS: tuple[str, ...] = ("note", "course", "assignment")
 
 ALLOWED_SNIFFED: dict[str, tuple[str, str]] = {
     "application/pdf": ("application/pdf", ".pdf"),
@@ -25,7 +32,27 @@ ALLOWED_SNIFFED: dict[str, tuple[str, str]] = {
 TEXT_EXTENSIONS: dict[str, tuple[str, str]] = {
     ".txt": ("text/plain", ".txt"),
     ".md": ("text/markdown", ".md"),
+    ".csv": ("text/csv", ".csv"),
+    ".py": ("text/x-python", ".py"),
+    ".js": ("text/javascript", ".js"),
+    ".ts": ("text/plain", ".ts"),
+    ".sql": ("text/plain", ".sql"),
 }
+
+DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+IPYNB_MIME = "application/x-ipynb+json"
+
+ATTACHMENT_TARGETS: dict[str, str] = {
+    "note": "note_id",
+    "course": "course",
+    "assignment": "assignment",
+}
+
+_UNSUPPORTED = (
+    "Only PDF, PNG, JPEG, TXT, Markdown, CSV, Python/JavaScript/TypeScript/SQL "
+    "source, DOCX, XLSX, and Jupyter notebook files are allowed"
+)
 
 
 class AttachmentNotFoundError(LookupError):
@@ -49,42 +76,93 @@ class AttachmentService:
         self.context = context
 
     @staticmethod
-    def _ensure_note(session, note_id: str) -> Note:  # noqa: ANN001
-        note = session.scalar(
-            select(Note).where(Note.id == note_id, Note.deleted_at.is_(None))
-        )
-        if note is None:
-            raise AttachmentNotFoundError("Note not found")
-        return note
+    def _ensure_target(session, target_type: str, target_id: str):  # noqa: ANN001
+        if target_type == "note":
+            target = session.scalar(
+                select(Note).where(Note.id == target_id, Note.deleted_at.is_(None))
+            )
+        elif target_type == "assignment":
+            target = session.scalar(
+                select(Assignment).where(
+                    Assignment.id == target_id, Assignment.deleted_at.is_(None)
+                )
+            )
+        else:
+            target = session.scalar(select(Course).where(Course.id == target_id))
+        if target is None:
+            raise AttachmentNotFoundError(f"{target_type.capitalize()} not found")
+        return target
+
+    @staticmethod
+    def _sniff_ooxml(data: bytes) -> str | None:
+        """Classify a ZIP-based Office file by its [Content_Types].xml parts."""
+        try:
+            with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                content_types = archive.read("[Content_Types].xml")
+        except (zipfile.BadZipFile, KeyError, OSError):
+            return None
+        if b"word/" in content_types:
+            return DOCX_MIME
+        if b"xl/" in content_types:
+            return XLSX_MIME
+        return None
+
+    @staticmethod
+    def _sniff_ipynb(data: bytes) -> str | None:
+        try:
+            payload = json.loads(data.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            return None
+        if not isinstance(payload, dict):
+            return None
+        cells = payload.get("cells")
+        nbformat = payload.get("nbformat")
+        if isinstance(cells, list) and isinstance(nbformat, int):
+            return IPYNB_MIME
+        return None
 
     @staticmethod
     def _sniff(filename: str, data: bytes) -> tuple[str, str]:
         guessed = filetype.guess(data)
-        if guessed is not None:
-            if guessed.mime not in ALLOWED_SNIFFED:
-                raise AttachmentValidationError(
-                    "Only PDF, PNG, JPEG, TXT, and Markdown files are allowed"
-                )
+        known = set(ALLOWED_SNIFFED) | {"application/zip", DOCX_MIME, XLSX_MIME}
+        if guessed is not None and guessed.mime not in known:
+            # ZIP-based Office files are classified below by extension and
+            # their [Content_Types].xml contents.
+            raise AttachmentValidationError(_UNSUPPORTED)
+        if guessed is not None and guessed.mime in ALLOWED_SNIFFED:
             return ALLOWED_SNIFFED[guessed.mime]
+
+        extension = Path(filename).suffix.lower()
+        if extension == ".ipynb":
+            notebook_mime = AttachmentService._sniff_ipynb(data)
+            if notebook_mime is not None:
+                return notebook_mime, ".ipynb"
+            raise AttachmentValidationError(_UNSUPPORTED)
+
+        if extension in {".docx", ".xlsx"}:
+            office_mime = AttachmentService._sniff_ooxml(data)
+            if office_mime == DOCX_MIME and extension == ".docx":
+                return office_mime, ".docx"
+            if office_mime == XLSX_MIME and extension == ".xlsx":
+                return office_mime, ".xlsx"
+            raise AttachmentValidationError(_UNSUPPORTED)
 
         try:
             data.decode("utf-8")
         except UnicodeDecodeError as exc:
-            raise AttachmentValidationError(
-                "Only PDF, PNG, JPEG, TXT, and Markdown files are allowed"
-            ) from exc
+            raise AttachmentValidationError(_UNSUPPORTED) from exc
 
-        extension = Path(filename).suffix.lower()
         if extension not in TEXT_EXTENSIONS:
-            raise AttachmentValidationError(
-                "Only PDF, PNG, JPEG, TXT, and Markdown files are allowed"
-            )
+            raise AttachmentValidationError(_UNSUPPORTED)
         return TEXT_EXTENSIONS[extension]
 
     def _to_out(self, attachment: Attachment) -> AttachmentOut:
         return AttachmentOut(
             id=attachment.id,
             note_id=attachment.note_id,
+            # The column is constrained to the valid targets at every write.
+            target_type=cast(AttachmentTarget, attachment.target_type),
+            target_id=attachment.target_id,
             file_name=attachment.file_name,
             mime=attachment.mime,
             size_bytes=attachment.size_bytes,
@@ -94,7 +172,13 @@ class AttachmentService:
             download_url=f"/api/attachments/{attachment.id}/blob",
         )
 
-    async def upload(self, note_id: str, upload: UploadFile) -> AttachmentOut:
+    async def upload(
+        self, target_type: str, target_id: str, upload: UploadFile
+    ) -> AttachmentOut:
+        if target_type not in VALID_TARGETS:
+            raise AttachmentValidationError(
+                f"Unknown attachment target type: {target_type}"
+            )
         data = await upload.read(MAX_ATTACHMENT_BYTES + 1)
         if len(data) > MAX_ATTACHMENT_BYTES:
             raise AttachmentTooLargeError("Attachments must be 10 MB or smaller")
@@ -107,15 +191,19 @@ class AttachmentService:
         storage_path = f"{attachment_id}{extension}"
 
         with self.context.db.session() as session:
-            self._ensure_note(session, note_id)
+            self._ensure_target(session, target_type, target_id)
             count = session.scalar(
                 select(func.count())
                 .select_from(Attachment)
-                .where(Attachment.note_id == note_id)
+                .where(
+                    Attachment.target_type == target_type,
+                    Attachment.target_id == target_id,
+                )
             )
-            if (count or 0) >= MAX_ATTACHMENTS_PER_NOTE:
+            if (count or 0) >= MAX_ATTACHMENTS_PER_TARGET:
                 raise AttachmentLimitError(
-                    f"A note can have at most {MAX_ATTACHMENTS_PER_NOTE} attachments"
+                    "A note, course, or assignment can have at most "
+                    f"{MAX_ATTACHMENTS_PER_TARGET} attachments"
                 )
 
             target = self.context.paths.attachments / storage_path
@@ -128,30 +216,49 @@ class AttachmentService:
 
             attachment = Attachment(
                 id=attachment_id,
-                note_id=note_id,
+                note_id=target_id if target_type == "note" else None,
+                target_type=target_type,
+                target_id=target_id,
                 file_name=filename[:255] or f"attachment{extension}",
                 mime=mime,
                 size_bytes=len(data),
                 storage_path=storage_path,
                 sha256=hashlib.sha256(data).hexdigest(),
-                preview_safe=True,
+                # Everything with an existing preview (PDF, images, text)
+                # previews; DOCX/XLSX/notebooks have no preview yet.
+                preview_safe=mime not in {DOCX_MIME, XLSX_MIME, IPYNB_MIME},
             )
             session.add(attachment)
             session.commit()
             session.refresh(attachment)
             return self._to_out(attachment)
 
-    def list_for_note(self, note_id: str) -> list[AttachmentOut]:
+    async def upload_to_note(self, note_id: str, upload: UploadFile) -> AttachmentOut:
+        return await self.upload("note", note_id, upload)
+
+    def list_for_target(
+        self, target_type: str, target_id: str
+    ) -> list[AttachmentOut]:
+        if target_type not in VALID_TARGETS:
+            raise AttachmentValidationError(
+                f"Unknown attachment target type: {target_type}"
+            )
         with self.context.db.session() as session:
-            self._ensure_note(session, note_id)
+            self._ensure_target(session, target_type, target_id)
             attachments = list(
                 session.scalars(
                     select(Attachment)
-                    .where(Attachment.note_id == note_id)
+                    .where(
+                        Attachment.target_type == target_type,
+                        Attachment.target_id == target_id,
+                    )
                     .order_by(Attachment.created_at, Attachment.id)
                 ).all()
             )
             return [self._to_out(attachment) for attachment in attachments]
+
+    def list_for_note(self, note_id: str) -> list[AttachmentOut]:
+        return self.list_for_target("note", note_id)
 
     def get_for_note(self, note_id: str) -> AttachmentOut:
         attachments = self.list_for_note(note_id)
@@ -193,7 +300,7 @@ class AttachmentService:
 
     def delete_for_note(self, note_id: str) -> None:
         with self.context.db.session() as session:
-            self._ensure_note(session, note_id)
+            self._ensure_target(session, "note", note_id)
             attachments = list(
                 session.scalars(
                     select(Attachment).where(Attachment.note_id == note_id)

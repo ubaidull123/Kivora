@@ -274,7 +274,9 @@ export interface CalendarRangeResponse {
 
 export interface Attachment {
   id: string;
-  note_id: string;
+  note_id: string | null;
+  target_type: "note" | "course" | "assignment";
+  target_id: string;
   file_name: string;
   mime: string;
   size_bytes: number;

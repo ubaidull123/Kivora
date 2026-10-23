@@ -1,6 +1,16 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Response,
+    UploadFile,
+    status,
+)
 from fastapi.responses import FileResponse
 
 from kivora.api.deps import get_context
@@ -39,7 +49,7 @@ async def upload_attachment(
     service: AttachmentService = Depends(_service),
 ) -> AttachmentOut:
     try:
-        return await service.upload(note_id, file)
+        return await service.upload_to_note(note_id, file)
     except AttachmentNotFoundError as exc:
         raise _not_found("Note not found") from exc
     except AttachmentLimitError as exc:
@@ -57,6 +67,53 @@ async def upload_attachment(
             status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
             detail={"code": "unsupported_attachment", "message": str(exc)},
         ) from exc
+
+
+@router.post(
+    "/attachments",
+    response_model=AttachmentOut,
+    status_code=status.HTTP_201_CREATED,
+)
+async def upload_target_attachment(
+    file: UploadFile = File(...),
+    target_type: str = Form(..., pattern="^(note|course|assignment)$"),
+    target_id: str = Form(...),
+    service: AttachmentService = Depends(_service),
+) -> AttachmentOut:
+    try:
+        return await service.upload(target_type, target_id, file)
+    except AttachmentNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "attachment_target_not_found", "message": str(exc)},
+        ) from exc
+    except AttachmentLimitError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": "attachment_limit", "message": str(exc)},
+        ) from exc
+    except AttachmentTooLargeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail={"code": "attachment_too_large", "message": str(exc)},
+        ) from exc
+    except AttachmentValidationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail={"code": "unsupported_attachment", "message": str(exc)},
+        ) from exc
+
+
+@router.get("/attachments", response_model=list[AttachmentOut])
+def list_target_attachments(
+    target_type: str = Query(...),
+    target_id: str = Query(...),
+    service: AttachmentService = Depends(_service),
+) -> list[AttachmentOut]:
+    try:
+        return service.list_for_target(target_type, target_id)
+    except AttachmentNotFoundError as exc:
+        raise _not_found(str(exc)) from exc
 
 
 @router.get("/notes/{note_id}/attachments", response_model=list[AttachmentOut])
