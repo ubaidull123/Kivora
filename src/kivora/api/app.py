@@ -22,6 +22,7 @@ from kivora.api.routes import (
     dashboard,
     data,
     diagnostics,
+    executions,
     health,
     notes,
     plans,
@@ -132,6 +133,7 @@ def create_app(context: AppContext) -> FastAPI:
     app.include_router(agents.router, prefix="/api", tags=["agents"])
     app.include_router(agent_chat.router, prefix="/api", tags=["agent"])
     app.include_router(plans.router, prefix="/api", tags=["plans"])
+    app.include_router(executions.router, prefix="/api", tags=["executions"])
     app.include_router(artifacts.router, prefix="/api", tags=["artifacts"])
     app.include_router(audit.router, prefix="/api", tags=["audit"])
     app.include_router(data.router, prefix="/api", tags=["data"])

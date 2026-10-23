@@ -48,6 +48,48 @@ class ArtifactService:
             assignment_id=request.source_assignment_id,
         )
 
+    def create_from_bytes(
+        self,
+        *,
+        format: str,  # noqa: A002
+        title: str,
+        data: bytes,
+        note_id: str | None = None,
+        assignment_id: str | None = None,
+    ) -> Artifact:
+        """Store externally produced bytes (e.g. an executed notebook).
+
+        The format's independent validator gates the write; no AI and no
+        plan generation involved.
+        """
+        if format not in self.registry.formats():
+            raise UnsupportedFormatError(format)
+        artifact_id = new_id()
+        result = self.orchestrator.store_bytes(format, artifact_id, title, data)
+
+        with self.context.db.session() as session:
+            artifact = Artifact(
+                id=artifact_id,
+                note_id=note_id,
+                assignment_id=assignment_id,
+                format=result.format,
+                title=result.title or "Untitled",
+                storage_path=result.storage_path,
+                size_bytes=result.size_bytes,
+                mime=result.mime,
+                checksum_sha256=result.checksum_sha256,
+                status="ready",
+                validation_json={
+                    "ok": result.validation.ok,
+                    "details": result.validation.details,
+                    "errors": result.validation.errors,
+                },
+            )
+            session.add(artifact)
+            session.commit()
+            session.refresh(artifact)
+            return artifact
+
     def create_from_plan(
         self,
         plan: Plan,

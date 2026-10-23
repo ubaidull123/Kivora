@@ -17,6 +17,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { DataSettings } from "../components/DataSettings";
 import { useTheme, type Theme } from "../lib/theme";
+import { probeSandbox } from "../lib/sandbox/runner";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import {
@@ -945,6 +946,7 @@ function SettingsForm({
                 External MCP servers and third-party plugins are not available
                 in this local-only release.
               </p>
+              <SandboxProbeRow />
             </CardContent>
           </Card>
 
@@ -1004,5 +1006,31 @@ export default function Settings() {
       providers={providers.data ?? []}
       diagnostics={diagnostics.data}
     />
+  );
+}
+
+function SandboxProbeRow() {
+  const probe = useQuery({
+    queryKey: ["sandbox-probe"],
+    queryFn: probeSandbox,
+    staleTime: Infinity,
+  });
+  const available = probe.data?.available === true;
+  return (
+    <div className="flex items-start justify-between gap-2 rounded-lg bg-surface-2/50 px-2.5 py-2">
+      <div className="min-w-0">
+        <p className="text-xs font-medium text-ink-1">Code sandbox</p>
+        <p className="mt-0.5 text-[11px] leading-5 text-ink-3">
+          {probe.isPending
+            ? "Checking this machine…"
+            : available
+              ? "Generated code runs in an isolated WASM Python sandbox on this machine."
+              : (probe.data?.reason ?? "Code execution is unavailable.")}
+        </p>
+      </div>
+      <Badge variant={available ? "success" : "warn"}>
+        {probe.isPending ? "checking" : available ? "available" : "unavailable"}
+      </Badge>
+    </div>
   );
 }

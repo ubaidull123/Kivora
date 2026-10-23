@@ -743,3 +743,21 @@ class PlanOut(BaseModel):
 class PlanListOut(BaseModel):
     plans: list[PlanOut]
     total: int
+
+
+# --- Sandbox execution records (Phase 15 Task 3, B-088) ---------------------
+
+class ExecutionRecordIn(BaseModel):
+    plan_id: str | None = Field(default=None, max_length=26)
+    step_id: str | None = Field(default=None, max_length=26)
+    assignment_id: str | None = Field(default=None, max_length=26)
+    title: str = Field(default="Executed notebook", max_length=200)
+    notebook: str = Field(min_length=2, max_length=2_000_000)
+    duration_ms: int = Field(default=0, ge=0, le=3_600_000)
+    runner: str = Field(default="wasm", max_length=32)
+
+
+class ExecutionOut(BaseModel):
+    artifact: ArtifactOut
+    evidence: dict[str, Any]
+    plan: PlanOut | None = None
