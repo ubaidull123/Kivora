@@ -220,7 +220,7 @@ in [`PHASE-15.md`](PHASE-15.md). The phase exits on the Task 4 vertical slice.
 | B-090 | 5 | Benchmark fixtures and explicit scoring criteria (task success, execution correctness, artifact validity, rubric coverage, security compliance) | EVAL-001, EVAL-002 | P0 | Open |
 | B-091 | 5 | `docs/agent/` deliverables: architecture, tool registry, evaluation, security evidence, requirements ledger | J | P0 | Open |
 | B-092 | 5 | Regression pass over existing safety controls: rate limits, cancellation, crash recovery, quotas, injection defenses | H | P0 | Open |
-| B-093 | — | User-adjustable limits in `settings.json` (chat rate, agent tool/wall/recursion budgets), clamped, malformed-safe, created with defaults | SAFE-011, UIA-004 | P0 | Open |
+| B-093 | — | User-adjustable limits in `settings.json` (chat rate, agent tool/wall/recursion budgets), clamped, malformed-safe, created with defaults | SAFE-011, UIA-004 | P0 | Done — `385724c` |
 
 ### Phase 13 follow-ups
 
