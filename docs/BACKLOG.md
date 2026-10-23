@@ -196,7 +196,7 @@ A phase is complete only when:
 | B-070 | Agent | Ask/Work modes with built-in workspace tools and visible activity | Real tool use without a generic chatbot | Phase 14.5 | P0 | Done — `be746a1` |
 | B-071 | Agent | One to five pinned chat models in the existing provider connection | Simple model selection | Phase 14.5 | P0 | Done — `be746a1`; pin-resolution fix `9e659c7` |
 | B-072 | Agent | Conversation search, rename, archive, and delete | Usable local history | Phase 14.5 | P1 | Done — `be746a1` |
-| B-079 | Artifacts | Generated files carry no product branding: cleared metadata author/creator, neutral page footers, neutral fallback titles and body text, and no branding in the Home Creator defaults | Files for coursework should not advertise the app | Phase 14.5 | P1 | Done — `b70f351` |
+| B-079 | Artifacts | Generated files carry no product or library branding: cleared metadata author/creator, neutral page footers, neutral fallback titles and body text, no branding in the Home Creator defaults, and no generator-library stamps (ReportLab comment, python-pptx template author, openpyxl app.xml) | Files for coursework should not advertise the app | Phase 14.5 | P1 | Done — `b70f351`, `b8d356d` |
 
 ### Phase 13 follow-ups
 
