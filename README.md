@@ -147,9 +147,15 @@ macOS:   ~/Library/Application Support/Kivora/
 Linux:   ~/.local/share/kivora/
 ```
 
-Contents: `config.json`, `kivora.db`, `artifacts/`, `attachments/`, `backups/`,
-`logs/`. API keys live in the OS credential store through `keyring`, never in
-the config or database.
+Contents: `config.json`, `settings.json`, `kivora.db`, `artifacts/`,
+`attachments/`, `backups/`, `logs/`. API keys live in the OS credential store
+through `keyring`, never in the config or database.
+
+`settings.json` holds Kivora's own limits and is safe to edit by hand:
+`chat_per_minute`, `agent_tool_call_limit`, `agent_wall_seconds`, and
+`agent_recursion_limit`. It is created with defaults on first run; restart
+Kivora to apply edits. Provider settings (base URL, model, key) stay in the
+Settings page and the provider's own console.
 
 Use `--data-dir <path>` for portable mode.
 

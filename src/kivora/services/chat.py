@@ -67,7 +67,6 @@ logger = logging.getLogger(__name__)
 MAX_HISTORY_MESSAGES = 20
 MAX_HISTORY_CHARS = 20_000
 MAX_CONTEXT_CHARS = 12_000
-CHAT_PER_MINUTE = 10
 MAX_EVENTS = 250
 
 FINAL_EVENTS = {"message_completed", "message_failed", "generation_cancelled"}
@@ -740,7 +739,7 @@ class ChatService:
                 )
                 or 0
             )
-        if recent >= CHAT_PER_MINUTE:
+        if recent >= self.context.settings.chat_per_minute:
             raise ChatQuotaError(
                 "Too many Agent messages. Wait a minute and try again.",
                 retry_after=60,

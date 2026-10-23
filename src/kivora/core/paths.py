@@ -34,6 +34,10 @@ class AppPaths:
         return self.root / "config.json"
 
     @property
+    def settings(self) -> Path:
+        return self.root / "settings.json"
+
+    @property
     def database(self) -> Path:
         return self.root / "kivora.db"
 

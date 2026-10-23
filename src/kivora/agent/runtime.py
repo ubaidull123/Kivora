@@ -16,9 +16,7 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.types import Command
 
 from kivora.agent.config import (
-    MAX_ACTION_TOOL_CALLS,
     MAX_NOTE_CHARS,
-    MAX_WALL_SECONDS,
     build_work_agent,
 )
 from kivora.agent.config import (
@@ -157,7 +155,8 @@ class WorkAgentRuntime:
         self._budget_stopped = False
         self._started = time.monotonic()
         self._plan: list[str] = []
-        self.guard = ToolLoopGuard()
+        self._tool_call_limit = context.settings.agent_tool_call_limit
+        self.guard = ToolLoopGuard(max_calls=self._tool_call_limit)
 
     # ------------------------------------------------------------------
     # Public runtime
@@ -178,7 +177,7 @@ class WorkAgentRuntime:
             "configurable": {
                 "thread_id": agent_thread_id(self.conversation_id)
             },
-            "recursion_limit": 36,
+            "recursion_limit": self.context.settings.agent_recursion_limit,
         }
         with SqliteSaver.from_conn_string(self.checkpoints_path) as saver:
             agent = build_work_agent(
@@ -218,8 +217,8 @@ class WorkAgentRuntime:
             ):
                 self._check_budget()
                 if (
-                    self._tool_count > MAX_ACTION_TOOL_CALLS + 4
-                    or self._total_tool_calls > MAX_ACTION_TOOL_CALLS * 3
+                    self._tool_count > self._tool_call_limit + 4
+                    or self._total_tool_calls > self._tool_call_limit * 3
                 ):
                     self._budget_stopped = True
                     break
@@ -330,7 +329,7 @@ class WorkAgentRuntime:
     def _check_budget(self) -> None:
         if self.cancel_event.is_set():
             raise WorkAgentCancelled("Generation cancelled.")
-        if time.monotonic() - self._started > MAX_WALL_SECONDS:
+        if time.monotonic() - self._started > self.context.settings.agent_wall_seconds:
             raise WorkBudgetExceeded(
                 "The Agent reached its time limit. Stop and narrow the task."
             )

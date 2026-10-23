@@ -76,13 +76,27 @@ Register-ArgumentCompleter -Native -CommandName kivora -ScriptBlock {
     raise ValueError(f"Unsupported shell: {shell}")
 
 
+def _port_answers(port: int) -> bool:
+    """True when something is already serving on this port.
+
+    A plain bind can succeed on macOS even while another socket is listening
+    (REUSEADDR semantics), which would let two Kivora instances share a port
+    and split traffic. A connect probe is the reliable check.
+    """
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.settimeout(0.25)
+        return probe.connect_ex(("127.0.0.1", port)) == 0
+
+
 def find_free_port(preferred: int) -> int:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as candidate:
         try:
             candidate.bind(("127.0.0.1", preferred))
-            return preferred
         except OSError:
             pass
+        else:
+            if not _port_answers(preferred):
+                return preferred
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as candidate:
         candidate.bind(("127.0.0.1", 0))
         return int(candidate.getsockname()[1])

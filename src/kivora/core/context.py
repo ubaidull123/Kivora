@@ -10,6 +10,7 @@ from kivora.core.config import AppConfig, ConfigStore
 from kivora.core.db import Database
 from kivora.core.logging import configure_logging
 from kivora.core.paths import AppPaths, resolve_root
+from kivora.core.settings import UserSettings, load_settings
 from kivora.models import Profile
 
 logger = logging.getLogger(__name__)
@@ -19,6 +20,7 @@ logger = logging.getLogger(__name__)
 class AppContext:
     paths: AppPaths
     config_store: ConfigStore
+    settings: UserSettings
     db: Database
 
     @classmethod
@@ -31,9 +33,10 @@ class AppContext:
         configure_logging(paths.log_file, debug=debug)
         config_store = ConfigStore(paths.config)
         config_store.load()
+        settings = load_settings(paths.settings)
         db = Database(paths.database)
         db.migrate()
-        context = cls(paths=paths, config_store=config_store, db=db)
+        context = cls(paths=paths, config_store=config_store, settings=settings, db=db)
         context.ensure_profile()
         logger.info("Kivora data root: %s", paths.root)
         return context

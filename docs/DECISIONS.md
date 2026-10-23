@@ -32,6 +32,7 @@ name in that pack was "Cogstone"; the product is now **Kivora**.
 | D-24 | Generated code execution | **Constrained execution in a real sandbox (WASM-primary); never in-process; execution disabled with an explanation where isolation cannot be guaranteed** | The Phase 15 vertical slice needs real executed outputs; in-process execution stays forbidden, and an ordinary subprocess, venv, or separate working directory is not treated as isolation. | D-15 "generate and validate; never execute" |
 | D-25 | Attachment targets | **Attachments gain a target field (`note` default, `course`, `assignment`)** so assignment PDFs and datasets can be imported as first-class files | The Phase 15 slice imports assignment PDFs and datasets; note-only attachments cannot express that. | Notes-only attachments |
 | D-26 | Structured plan extraction | **Rubric/plan extraction requires AI; manual plan creation and editing always available** | Extraction is model work with no honest deterministic equivalent; when AI is off, Kivora says so instead of faking a plan. | Deterministic fallback for plans |
+| D-27 | User limits file | **`settings.json` in the data folder holds Kivora's own limits (chat rate, agent budgets) with clamped safe ranges; provider settings are not duplicated** | One simple, documented file for the limits Kivora enforces itself; provider-side knobs already live in the provider console and the Settings page. | Hardcoded limits |
 
 ## Assumptions to validate
 

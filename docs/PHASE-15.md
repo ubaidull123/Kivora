@@ -32,6 +32,7 @@ surviving an app restart.
 | B-090 | EVAL-001, EVAL-002 | Task 5: benchmark fixtures and explicit scoring criteria | P0 |
 | B-091 | J | `docs/agent/` deliverables: architecture, tool registry, evaluation, security evidence, requirements ledger | P0 |
 | B-092 | H | Regression pass over existing safety controls: rate limits, cancellation, crash recovery, quotas, injection defenses | P0 |
+| B-093 | SAFE-011, UIA-004 | User-adjustable limits in `settings.json`: chat rate, agent tool/wall/recursion budgets; clamped, malformed-safe, defaults written on first run | P0 |
 
 Explicitly out of scope until the slice is delivered: public or third-party
 plugins (EXT-005/006/009), broad automation, multi-agent delegation
