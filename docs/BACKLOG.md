@@ -210,9 +210,9 @@ in [`PHASE-15.md`](PHASE-15.md). The phase exits on the Task 4 vertical slice.
 | B-080 | 1 | Safe file readers (PDF, DOCX, TXT, MD, CSV, XLSX, ipynb, code) wired into attachments, courses, and generated artifacts; provenance, page/cell references, bounded extraction, chunking | TOOL-002, TOOL-005 | P0 | Done — `30cf91f` |
 | B-081 | 1 | Attachment targets beyond notes (`course`, `assignment`) for assignment files and datasets | TOOL-002 | P0 | Done — `30cf91f` |
 | B-082 | 1 | Ingestion robustness and security tests: malformed, large, extraction failures, injection vectors (PDF text, notebook cells, filenames) | SAFE-005 | P0 | Done — `30cf91f` |
-| B-083 | 2 | Persistent validated schemas: plans, steps, dependencies, rubric criteria, expected outputs, acceptance criteria, verification results | AG-001, AG-004 | P0 | Open |
-| B-084 | 2 | Plan lifecycle: status transitions, resume, cancellation, bounded retries, targeted replanning after failures | AG-003, AG-004, AG-007 | P0 | Open |
-| B-085 | 2 | Plan review and edit before execution; plan state in the streaming UI | UIA-002, UIA-003 | P0 | Open |
+| B-083 | 2 | Persistent validated schemas: plans, steps, dependencies, rubric criteria, expected outputs, acceptance criteria, verification results | AG-001, AG-004 | P0 | Done — `e409477` |
+| B-084 | 2 | Plan lifecycle: status transitions, resume, cancellation, bounded retries, targeted replanning after failures | AG-003, AG-004, AG-007 | P0 | Done — `e409477` |
+| B-085 | 2 | Plan review and edit before execution; plan state in the streaming UI | UIA-002, UIA-003 | P0 | Done — `0756a86` (streaming wiring completes with the slice, B-089) |
 | B-086 | 3 | Sandbox platform assessment and decision (D-24); capability probe with an honest "execution unavailable" state | TOOL-003, SAFE-002 | P0 | Open |
 | B-087 | 3 | Constrained runner: filesystem, network, credential, CPU, memory, time, process-cleanup boundaries; no silent unrestricted fallback | TOOL-003, SAFE-002 | P0 | Open |
 | B-088 | 3 | Execution evidence: recorded outputs, exit codes, logs, validation results | ASSIST-005, EVAL-003 | P0 | Open |
