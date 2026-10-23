@@ -1320,6 +1320,7 @@ class ChatService:
                 id=run.id,
                 conversation_id=conversation_id,
                 assistant_message_id=assistant_id,
+                model_id=run.model_id,
                 model=run.model,
                 mode=mode,
             )

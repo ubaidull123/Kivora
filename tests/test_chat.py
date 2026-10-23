@@ -225,6 +225,57 @@ def test_work_uses_deep_agents_tool_loop(
     assert detail["messages"][-1]["content"] == "I read the algebra note."
 
 
+def test_work_resolves_pinned_chat_models(
+    client: TestClient, monkeypatch
+) -> None:
+    """Work mode resolves the run's pinned model without crashing (B-071)."""
+    _enable_ai(
+        client,
+        chat_models=[
+            {"id": "model-0", "label": "Model 0", "model": "m-0"},
+            {"id": "model-1", "label": "Model 1", "model": "m-1"},
+        ],
+        default_chat_model="model-0",
+    )
+    model = ToolModel(
+        responses=[
+            AIMessage(
+                content="",
+                tool_calls=[
+                    {
+                        "name": "search_workspace",
+                        "args": {"query": "algebra"},
+                        "id": "call_search",
+                    }
+                ],
+            ),
+            AIMessage(content="Found it via the pinned model."),
+        ]
+    )
+    _fake_chat_model(monkeypatch, model)
+    conversation = client.post("/api/agent/conversations", json={}).json()
+
+    started = client.post(
+        f"/api/agent/conversations/{conversation['id']}/messages",
+        json={
+            "content": "Find my algebra notes.",
+            "mode": "work",
+            "model_id": "model-1",
+        },
+    )
+    assert started.status_code == 202, started.text
+    run_id = started.json()["run"]["id"]
+    events = client.get(f"/api/agent/runs/{run_id}/events")
+    assert events.status_code == 200
+    assert "event: tool_started" in events.text
+    assert "search_workspace" in events.text
+    assert "event: message_completed" in events.text
+
+    detail = client.get(f"/api/agent/conversations/{conversation['id']}").json()
+    assert detail["messages"][-1]["status"] == "completed"
+    assert detail["messages"][-1]["model_id"] == "model-1"
+
+
 def test_work_reports_models_without_tool_calling(
     client: TestClient, monkeypatch
 ) -> None:

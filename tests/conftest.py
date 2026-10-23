@@ -137,6 +137,9 @@ def mock_openai_server() -> Iterator[str]:
         def _respond_tool_call(
             self, name: str, arguments: dict, payload: dict
         ) -> None:
+            if payload.get("stream"):
+                self._respond_tool_call_stream(name, arguments, payload)
+                return
             body = json.dumps(
                 {
                     "id": "chatcmpl-kivora-test",
@@ -177,6 +180,9 @@ def mock_openai_server() -> Iterator[str]:
             self.wfile.write(body)
 
         def _respond_json(self, content: str, payload: dict) -> None:
+            if payload.get("stream"):
+                self._respond_stream(content, payload)
+                return
             body = json.dumps(
                 {
                     "id": "chatcmpl-kivora-test",
@@ -202,6 +208,54 @@ def mock_openai_server() -> Iterator[str]:
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
+
+        def _respond_tool_call_stream(
+            self, name: str, arguments: dict, payload: dict
+        ) -> None:
+            model = payload.get("model", "mock-model")
+
+            def chunk(delta: dict, finish: str | None = None) -> dict:
+                return {
+                    "id": "chatcmpl-kivora-test",
+                    "object": "chat.completion.chunk",
+                    "created": 1_700_000_000,
+                    "model": model,
+                    "choices": [
+                        {"index": 0, "delta": delta, "finish_reason": finish}
+                    ],
+                }
+
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            first = chunk(
+                {
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": [
+                        {
+                            "index": 0,
+                            "id": "call-kivora-1",
+                            "type": "function",
+                            "function": {"name": name, "arguments": ""},
+                        }
+                    ],
+                }
+            )
+            rest = chunk(
+                {
+                    "tool_calls": [
+                        {"index": 0, "function": {"arguments": json.dumps(arguments)}}
+                    ]
+                }
+            )
+            final = chunk({}, "tool_calls")
+            for piece in (first, rest, final):
+                self.wfile.write(f"data: {json.dumps(piece)}\n\n".encode())
+                self.wfile.flush()
+            self.wfile.write(b"data: [DONE]\n\n")
+            self.wfile.flush()
 
         def _respond_stream(self, content: str, payload: dict) -> None:
             self.send_response(200)
