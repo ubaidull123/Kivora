@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import re
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -26,6 +27,12 @@ from kivora.artifacts.types import Plan, ValidationResult
 ASSET_DIR = Path(__file__).resolve().parents[2] / "assets"
 CODE_WRAP_COLUMNS = 92
 LINK_COLOR = "#4F46E5"
+GENERATOR_COMMENT = re.compile(rb"ReportLab generated PDF document[^\r\n]*", re.IGNORECASE)
+
+
+def strip_generator_comment(data: bytes) -> bytes:
+    """Blank ReportLab's header comment in place, keeping byte offsets stable."""
+    return GENERATOR_COMMENT.sub(lambda match: b" " * len(match.group(0)), data)
 
 
 def markup(text: str, code_font: str = "Courier") -> str:
@@ -107,6 +114,10 @@ class PdfAdapter:
             bottomMargin=18 * mm,
             title=plan.title or "Untitled",
             author="",
+            subject="",
+            creator="",
+            producer="",
+            keywords=[],
         )
 
         body_font, bold_font, italic_font = _register_fonts()
@@ -249,7 +260,7 @@ class PdfAdapter:
             canvas.restoreState()
 
         document.build(story, onFirstPage=footer, onLaterPages=footer)
-        return buffer.getvalue()
+        return strip_generator_comment(buffer.getvalue())
 
     @staticmethod
     def _build_table(rows, width: float, cell_style, header_style) -> Table:  # noqa: ANN001

@@ -19,8 +19,16 @@ class PptxAdapter:
         presentation = Presentation()
         presentation.slide_width = Inches(13.333)
         presentation.slide_height = Inches(7.5)
-        presentation.core_properties.title = plan.title or "Untitled"
-        presentation.core_properties.author = ""
+        properties = presentation.core_properties
+        properties.title = plan.title or "Untitled"
+        # Blank every descriptive field: python-pptx's template otherwise
+        # stamps "generated using python-pptx" and its author into core.xml.
+        properties.author = ""
+        properties.last_modified_by = ""
+        properties.comments = ""
+        properties.subject = ""
+        properties.keywords = ""
+        properties.category = ""
 
         slides = plan.slides or self._fallback_slides(plan)
         for slide_data in slides:

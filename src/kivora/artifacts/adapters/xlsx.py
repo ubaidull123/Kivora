@@ -2,12 +2,40 @@ from __future__ import annotations
 
 import io
 import re
+import zipfile
 
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 from kivora.artifacts.types import Plan, Sheet, ValidationResult
+
+# openpyxl hardcodes "Microsoft Excel Compatible / Openpyxl <version>" in
+# docProps/app.xml and offers no API to change it, so the saved archive is
+# rewritten with the library name and version dropped.
+APPLICATION = "Microsoft Excel Compatible"
+APPLICATION_ELEMENT = re.compile(rb"(<Application>)[^<]*(</Application>)")
+
+
+def _neutralize_application(data: bytes) -> bytes:
+    """Replace the generator stamp in docProps/app.xml, preserving the archive."""
+    buffer = io.BytesIO()
+    with (
+        zipfile.ZipFile(io.BytesIO(data)) as source,
+        zipfile.ZipFile(buffer, "w") as target,
+    ):
+        for info in source.infolist():
+            payload = source.read(info.filename)
+            if info.filename == "docProps/app.xml":
+                payload = APPLICATION_ELEMENT.sub(
+                    rb"\g<1>" + APPLICATION.encode() + rb"\g<2>", payload
+                )
+            copy = zipfile.ZipInfo(info.filename, date_time=info.date_time)
+            copy.compress_type = info.compress_type
+            copy.create_system = info.create_system
+            copy.external_attr = info.external_attr
+            target.writestr(copy, payload)
+    return buffer.getvalue()
 
 
 def _safe_cell(value: object) -> str:
@@ -38,7 +66,7 @@ class XlsxAdapter:
 
         buffer = io.BytesIO()
         workbook.save(buffer)
-        return buffer.getvalue()
+        return _neutralize_application(buffer.getvalue())
 
     @staticmethod
     def _fallback_sheets(plan: Plan) -> list[Sheet]:

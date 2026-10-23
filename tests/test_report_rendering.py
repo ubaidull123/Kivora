@@ -487,6 +487,30 @@ def test_generated_files_carry_no_kivora_watermark(client: TestClient) -> None:
         assert "kivora" not in _all_text(fmt, _render(fmt)).lower(), fmt
 
 
+GENERATOR_MARKS = ("python-pptx", "steve canny", "reportlab", "openpyxl")
+
+
+def test_generated_files_carry_no_generator_metadata(client: TestClient) -> None:
+    """Library names and template authors must not leak into file metadata."""
+    formats = [
+        spec["format"]
+        for spec in client.get("/api/artifacts/formats").json()
+        if spec["format"] != "mermaid"
+    ]
+    for fmt in formats:
+        response = client.post(
+            "/api/artifacts", json={"format": fmt, "title": "Quarterly Review", "prompt": "Review"}
+        )
+        assert response.status_code == 201, (fmt, response.text)
+        data = client.get(response.json()["download_url"]).content
+        haystack = _all_text(fmt, data).lower()
+        if fmt == "pdf":
+            # ReportLab also leaves a generator comment outside the info dict.
+            haystack += data.decode("latin-1").lower()
+        for mark in GENERATOR_MARKS:
+            assert mark not in haystack, (fmt, mark)
+
+
 def test_fallback_plans_carry_no_branding(client: TestClient) -> None:
     """Empty titles and prompts fall back to neutral defaults, not branding."""
     assert sample_plan("", "", "md").title == "Untitled"
