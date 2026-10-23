@@ -15,6 +15,7 @@ phase.
 | B-070 | Ask/Work modes with real built-in Kivora tools and visible activity | P0 |
 | B-071 | Simple 1–5 pinned chat-model configuration | P0 |
 | B-072 | Conversation search, rename, archive, and delete | P1 |
+| B-079 | Generated files carry no product branding (metadata, footers, fallback text, Creator defaults) | P1 |
 | B-073 | External MCP/plugin integration manager | Deferred — conflicts with the current v1 non-goal |
 | B-074 | Multiple provider connections with per-connection credentials | Deferred |
 | B-075 | Chat attachment picking beyond note/course/assignment context | Deferred |
@@ -81,6 +82,17 @@ phase.
 - Browser E2E for the real chat layout, composer, Ask/Work switch, model picker,
   conversation history, and responsive/light/dark axe checks.
 - Packaged-app E2E and screenshots before the phase closes.
+
+## Fixes during the phase
+
+- Work runs crashed with `AttributeError: 'types.SimpleNamespace' object has no
+  attribute 'model_id'` whenever chat models were pinned: the run snapshot in
+  `execute_run` omitted `model_id`, so the pin lookup failed on every Work
+  turn. The snapshot now carries `model_id`, and a pinned-model Work test
+  guards it (`9e659c7`).
+- The e2e mock OpenAI server answers streaming requests with SSE in every
+  branch, including streamed tool-call deltas, matching real provider
+  behavior (`9e659c7`).
 
 ## Limits to copy to the backlog when complete
 

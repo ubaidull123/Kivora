@@ -196,6 +196,7 @@ A phase is complete only when:
 | B-070 | Agent | Ask/Work modes with built-in workspace tools and visible activity | Real tool use without a generic chatbot | Phase 14.5 | P0 | In progress |
 | B-071 | Agent | One to five pinned chat models in the existing provider connection | Simple model selection | Phase 14.5 | P0 | In progress |
 | B-072 | Agent | Conversation search, rename, archive, and delete | Usable local history | Phase 14.5 | P1 | In progress |
+| B-079 | Artifacts | Generated files carry no product branding: cleared metadata author/creator, neutral page footers, neutral fallback titles and body text, and no branding in the Home Creator defaults | Files for coursework should not advertise the app | Phase 14.5 | P1 | Done — `b70f351` |
 
 ### Phase 13 follow-ups
 
