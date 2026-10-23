@@ -16,7 +16,6 @@ from kivora.artifacts.types import Plan
 PLACEHOLDER_PHRASES = (
     "add course-specific details",
     "review the generated content",
-    "generated locally by kivora on",
     "lorem ipsum",
     "[insert",
     "todo:",

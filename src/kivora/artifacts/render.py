@@ -74,7 +74,7 @@ def table_data(plan: Plan) -> tuple[list[str], list[list[str]]]:
         clean_rows = [[str(cell) for cell in row] for row in rows]
         return clean_headers, clean_rows
 
-    return ["Item", "Value"], [["Sample", "Generated locally by Kivora"]]
+    return ["Item", "Value"], [["Sample", ""]]
 
 
 def plan_to_json_payload(plan: Plan) -> dict[str, Any]:

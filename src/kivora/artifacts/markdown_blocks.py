@@ -411,5 +411,5 @@ def markdown_to_slides(text: str, title: str) -> list[Slide]:
             bullets.extend(" · ".join(row) for row in block.rows[1:6])
     flush()
     if slides and slides[0].title != title:
-        slides.insert(0, Slide(title=title, bullets=["Generated locally by Kivora."]))
+        slides.insert(0, Slide(title=title))
     return slides

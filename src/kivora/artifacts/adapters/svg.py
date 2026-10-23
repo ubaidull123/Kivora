@@ -55,7 +55,7 @@ class SvgAdapter:
 
     def generate(self, plan: Plan) -> bytes:
         lines: list[tuple[str, int, str, str]] = [
-            (plan.title or "Kivora", 28, "700", "#0F172A")
+            (plan.title or "Untitled", 28, "700", "#0F172A")
         ]
         for block in plan.blocks:
             if block.type == "heading":

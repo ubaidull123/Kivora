@@ -160,7 +160,7 @@ def test_home_uses_ai_creator_when_enabled(page: Page) -> None:
         expect(page.get_by_role("link", name="Download", exact=True)).to_be_visible()
         assert captured["payload"]["format"] == "docx"
         assert captured["payload"]["request"]
-        assert captured["payload"]["title"] == "Kivora sample"
+        assert captured["payload"]["title"] == "Untitled"
         assert captured["payload"]["note_id"] == note["id"]
     finally:
         page.request.delete(f"{BASE_URL}/api/notes/{note['id']}")

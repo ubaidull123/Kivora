@@ -401,6 +401,33 @@ def test_creator_respects_the_client_title(client: TestClient, monkeypatch) -> N
     assert response.json()["artifact"]["title"] == "My chosen title"
 
 
+def test_creator_titles_without_branding_fallback(client: TestClient, monkeypatch) -> None:
+    """A plan with no usable title is called 'Untitled', not 'Kivora artifact'."""
+    _enable_ai(client)
+    _fake_model(monkeypatch)
+    _fake_structured(
+        monkeypatch,
+        CreatorOutput(
+            title="",
+            blocks=[
+                {"type": "paragraph", "text": "word " * 40},
+                {"type": "paragraph", "text": "more " * 40},
+                {"type": "paragraph", "text": "text " * 40},
+            ],
+        ),
+    )
+
+    response = client.post(
+        "/api/agents/create",
+        json={"request": "   ", "format": "md"},
+    )
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["artifact"]["title"] == "Untitled"
+    data = client.get(body["artifact"]["download_url"]).content
+    assert "kivora" not in data.decode("utf-8", "ignore").lower()
+
+
 def test_creator_falls_back_when_the_provider_fails(
     client: TestClient, app_context: AppContext, monkeypatch
 ) -> None:

@@ -10,7 +10,7 @@ from pptx import Presentation
 from pypdf import PdfReader
 from sqlalchemy import select
 
-from kivora.artifacts import Block, Plan, default_registry
+from kivora.artifacts import Block, Plan, default_registry, sample_plan
 from kivora.artifacts.adapters.pdf import markup, wrap_code
 from kivora.artifacts.markdown_blocks import (
     document_from_markdown,
@@ -443,3 +443,62 @@ def test_create_from_content_supports_pptx_and_rejects_bad_input(
         service.create_from_content(content="   ", format="docx")
     with pytest.raises(AgentValidationError):
         service.create_from_content(content="# x\ntext", format="xlsx")
+
+
+# --- no branding in generated files --------------------------------------
+
+
+def _all_text(fmt: str, data: bytes) -> str:
+    """Visible text plus metadata/XML parts of a generated file."""
+    if fmt == "pdf":
+        reader = PdfReader(io.BytesIO(data))
+        meta = " ".join(str(value) for value in (reader.metadata or {}).values())
+        return meta + "\n".join(page.extract_text() or "" for page in reader.pages)
+    if fmt in {"docx", "pptx", "xlsx"}:
+        archive = zipfile.ZipFile(io.BytesIO(data))
+        return "\n".join(
+            archive.read(name).decode("utf-8", "ignore")
+            for name in archive.namelist()
+            if name.endswith((".xml", ".rels"))
+        )
+    if fmt == "zip":
+        archive = zipfile.ZipFile(io.BytesIO(data))
+        return "\n".join(archive.read(n).decode("utf-8", "ignore") for n in archive.namelist())
+    return data.decode("utf-8", "ignore")
+
+
+def test_generated_files_carry_no_kivora_watermark(client: TestClient) -> None:
+    formats = [
+        spec["format"]
+        for spec in client.get("/api/artifacts/formats").json()
+        if spec["format"] != "mermaid"
+    ]
+    assert {"docx", "pdf", "pptx", "xlsx", "md", "html"} <= set(formats)
+    for fmt in formats:
+        # Local fallback plan: the path that used to add "Generated locally by Kivora".
+        response = client.post(
+            "/api/artifacts", json={"format": fmt, "title": "Quarterly Review", "prompt": "Review"}
+        )
+        assert response.status_code == 201, (fmt, response.text)
+        data = client.get(response.json()["download_url"]).content
+        assert "kivora" not in _all_text(fmt, data).lower(), fmt
+
+    for fmt in ("docx", "pdf", "pptx", "md", "html"):
+        assert "kivora" not in _all_text(fmt, _render(fmt)).lower(), fmt
+
+
+def test_fallback_plans_carry_no_branding(client: TestClient) -> None:
+    """Empty titles and prompts fall back to neutral defaults, not branding."""
+    assert sample_plan("", "", "md").title == "Untitled"
+
+    formats = [
+        spec["format"]
+        for spec in client.get("/api/artifacts/formats").json()
+        if spec["format"] != "mermaid"
+    ]
+    for fmt in formats:
+        # Empty prompt: the fallback body text once read "created from your Kivora workspace".
+        response = client.post("/api/artifacts", json={"format": fmt, "prompt": ""})
+        assert response.status_code == 201, (fmt, response.text)
+        data = client.get(response.json()["download_url"]).content
+        assert "kivora" not in _all_text(fmt, data).lower(), fmt

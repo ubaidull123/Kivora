@@ -34,7 +34,7 @@ class XlsxAdapter:
             worksheet.title = self._unique_title(workbook, sheet_data, index)
             self._write_sheet(worksheet, sheet_data)
         workbook.properties.title = plan.title or "Untitled"
-        workbook.properties.creator = "Kivora"
+        workbook.properties.creator = ""
 
         buffer = io.BytesIO()
         workbook.save(buffer)

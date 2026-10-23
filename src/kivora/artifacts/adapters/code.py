@@ -31,8 +31,8 @@ class CodeAdapter:
         if not isinstance(code, str) or not code.strip():
             code = code_sample(
                 self.format,
-                plan.title or "Kivora sample",
-                str(plan.meta.get("prompt") or "Generated locally by Kivora."),
+                plan.title or "Untitled",
+                str(plan.meta.get("prompt") or plan.title or ""),
             )
         return code.encode("utf-8")
 

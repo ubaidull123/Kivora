@@ -103,7 +103,7 @@ function ResultCard({ artifact }: { artifact: Artifact }) {
 
 export default function Home() {
   const queryClient = useQueryClient();
-  const [title, setTitle] = useState("Kivora sample");
+  const [title, setTitle] = useState("Untitled");
   const [prompt, setPrompt] = useState(DEFAULT_REQUEST);
   const [format, setFormat] = useState("docx");
   const [mermaidSource, setMermaidSource] = useState(
@@ -148,7 +148,7 @@ export default function Home() {
       }
 
       const payload = {
-        title: title.trim() || "Kivora sample",
+        title: title.trim() || "Untitled",
         format: activeFormat,
         prompt: prompt.trim(),
         options,
@@ -412,7 +412,7 @@ export default function Home() {
                 value={title}
                 onChange={(event) => setTitle(event.target.value)}
                 maxLength={200}
-                placeholder="Kivora sample"
+                placeholder="Untitled"
               />
             </Field>
             <Field

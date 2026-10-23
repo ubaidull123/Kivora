@@ -243,8 +243,8 @@ def code_sample(format_name: str, title: str, prompt: str) -> str:
 
 def sample_plan(title: str, prompt: str, format_name: str) -> Plan:
     """A deterministic first artifact used to prove the pipeline."""
-    cleaned_title = title.strip() or "Kivora sample"
-    request = prompt.strip() or "A short report created from your Kivora workspace."
+    cleaned_title = title.strip() or "Untitled"
+    request = prompt.strip() or "A short report created from your workspace."
     now = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
 
     if format_name == "csv":
@@ -296,7 +296,6 @@ def sample_plan(title: str, prompt: str, format_name: str) -> Plan:
                 Slide(
                     title=cleaned_title,
                     bullets=[request],
-                    notes="Generated locally by Kivora.",
                 ),
                 Slide(
                     title="What this deck covers",
@@ -389,8 +388,7 @@ def sample_plan(title: str, prompt: str, format_name: str) -> Plan:
 
     if format_name == "zip":
         readme = (
-            f"# {cleaned_title}\n\n{request}\n\n"
-            f"Generated locally by Kivora on {now}.\n"
+            f"# {cleaned_title}\n\n{request}\n"
         )
         return Plan(
             format="zip",
@@ -452,7 +450,6 @@ def sample_plan(title: str, prompt: str, format_name: str) -> Plan:
                     ["Submit", "Later"],
                 ],
             ),
-            Block(type="callout", text=f"Generated locally by Kivora on {now}.", tone="info"),
         ],
         meta={"generated_at": now, "request": request},
     )

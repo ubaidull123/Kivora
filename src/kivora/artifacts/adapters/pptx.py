@@ -20,7 +20,7 @@ class PptxAdapter:
         presentation.slide_width = Inches(13.333)
         presentation.slide_height = Inches(7.5)
         presentation.core_properties.title = plan.title or "Untitled"
-        presentation.core_properties.author = "Kivora"
+        presentation.core_properties.author = ""
 
         slides = plan.slides or self._fallback_slides(plan)
         for slide_data in slides:
@@ -71,7 +71,7 @@ class PptxAdapter:
         return [
             Slide(
                 title=plan.title,
-                bullets=bullets or ["Generated locally by Kivora."],
+                bullets=bullets,
             )
         ]
 

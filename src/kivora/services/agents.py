@@ -1055,7 +1055,7 @@ class AgentService:
             proposed_title = lines[0][:80] if lines else ""
         plan = Plan(
             format=request.format,
-            title=plain_text(proposed_title)[:200] or "Kivora artifact",
+            title=plain_text(proposed_title)[:200] or "Untitled",
             blocks=parsed.blocks,
             slides=parsed.slides,
             sheets=parsed.sheets,
@@ -1153,7 +1153,7 @@ class AgentService:
         plan = sample_plan(
             (request.title or "").strip()
             or request.request[:80]
-            or "Kivora artifact",
+            or "Untitled",
             request.request,
             request.format,
         )
