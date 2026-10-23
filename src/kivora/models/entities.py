@@ -372,3 +372,88 @@ class AppSetting(Base):
     updated_at: Mapped[datetime] = mapped_column(
         UTCDateTime, default=utcnow, onupdate=utcnow
     )
+
+
+class WorkPlan(Base, TimestampMixin):
+    """A structured, user-reviewable assignment work plan (B-083).
+
+    A plan is data, not a prompt: the model may propose it, but the user
+    approves it and the service enforces its lifecycle.
+    """
+
+    __tablename__ = "work_plans"
+
+    id: Mapped[str] = mapped_column(String(26), primary_key=True, default=new_id)
+    assignment_id: Mapped[str | None] = mapped_column(
+        ForeignKey("assignments.id", ondelete="CASCADE"), nullable=True
+    )
+    title: Mapped[str] = mapped_column(String(200))
+    goal: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(16), default="draft")
+    constraints: Mapped[list[Any]] = mapped_column(JSON, default=list)
+    assumptions: Mapped[list[Any]] = mapped_column(JSON, default=list)
+    risks: Mapped[list[Any]] = mapped_column(JSON, default=list)
+    deliverables: Mapped[list[Any]] = mapped_column(JSON, default=list)
+
+    steps: Mapped[list[PlanStep]] = relationship(
+        back_populates="plan",
+        cascade="all, delete-orphan",
+        order_by="PlanStep.position",
+    )
+    rubric: Mapped[list[RubricCriterion]] = relationship(
+        back_populates="plan",
+        cascade="all, delete-orphan",
+        order_by="RubricCriterion.position",
+    )
+
+    __table_args__ = (
+        Index("ix_work_plans_assignment_id", "assignment_id"),
+        Index("ix_work_plans_status", "status"),
+    )
+
+
+class PlanStep(Base):
+    """One dependency-aware step with its own status and evidence (AG-004)."""
+
+    __tablename__ = "plan_steps"
+
+    id: Mapped[str] = mapped_column(String(26), primary_key=True, default=new_id)
+    plan_id: Mapped[str] = mapped_column(
+        ForeignKey("work_plans.id", ondelete="CASCADE"), nullable=False
+    )
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    title: Mapped[str] = mapped_column(String(200))
+    detail: Mapped[str] = mapped_column(Text, default="")
+    depends_on: Mapped[list[Any]] = mapped_column(JSON, default=list)
+    status: Mapped[str] = mapped_column(String(16), default="pending")
+    output: Mapped[str | None] = mapped_column(Text, nullable=True)
+    verification: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    acceptance: Mapped[str] = mapped_column(Text, default="")
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+
+    plan: Mapped[WorkPlan] = relationship(back_populates="steps")
+
+    __table_args__ = (
+        Index("ix_plan_steps_plan_id", "plan_id"),
+        Index("ix_plan_steps_status", "status"),
+    )
+
+
+class RubricCriterion(Base):
+    """One checkable grading criterion mapped to the step that satisfies it."""
+
+    __tablename__ = "rubric_criteria"
+
+    id: Mapped[str] = mapped_column(String(26), primary_key=True, default=new_id)
+    plan_id: Mapped[str] = mapped_column(
+        ForeignKey("work_plans.id", ondelete="CASCADE"), nullable=False
+    )
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    text: Mapped[str] = mapped_column(Text)
+    step_position: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    status: Mapped[str] = mapped_column(String(16), default="unverified")
+    evidence: Mapped[str] = mapped_column(Text, default="")
+
+    plan: Mapped[WorkPlan] = relationship(back_populates="rubric")
+
+    __table_args__ = (Index("ix_rubric_criteria_plan_id", "plan_id"),)

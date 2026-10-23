@@ -15,7 +15,10 @@ from kivora.models.entities import (
     Course,
     Note,
     NoteSummaryRecord,
+    PlanStep,
     Profile,
+    RubricCriterion,
+    WorkPlan,
 )
 
 __all__ = [
@@ -33,8 +36,11 @@ __all__ = [
     "Course",
     "Note",
     "NoteSummaryRecord",
+    "PlanStep",
     "Profile",
+    "RubricCriterion",
     "TimestampMixin",
     "UTCDateTime",
     "utcnow",
+    "WorkPlan",
 ]

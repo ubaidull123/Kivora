@@ -1,0 +1,364 @@
+"""Task 2 tests: plan schemas, lifecycle transitions, and replanning (B-083, B-084)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from kivora.core.context import AppContext
+
+
+def _steps(*titles: str) -> list[dict]:
+    return [
+        {"title": title, "detail": f"Do: {title}", "depends_on": [], "acceptance": ""}
+        for title in titles
+    ]
+
+
+def _plan_payload(**overrides) -> dict:
+    payload = {
+        "title": "Ship the regression report",
+        "goal": "Produce a verified regression report from the dataset.",
+        "constraints": ["At most 1200 words"],
+        "assumptions": ["The dataset is complete"],
+        "risks": ["Missing values in the training split"],
+        "deliverables": ["report.docx", "analysis.ipynb"],
+        "steps": _steps(
+            "Read the assignment brief",
+            "Profile the dataset",
+            "Draft the report",
+        ),
+        "rubric": [
+            {"text": "Report states the model metric", "step_position": 2},
+            {"text": "Notebook runs top to bottom", "step_position": 1},
+        ],
+    }
+    payload.update(overrides)
+    return payload
+
+
+def _create(client: TestClient, **overrides) -> dict:
+    response = client.post("/api/plans", json=_plan_payload(**overrides))
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+# --------------------------------------------------------------------------
+# Creation and validation (B-083)
+# --------------------------------------------------------------------------
+
+
+def test_create_and_read_a_plan(client: TestClient, assignment_factory) -> None:
+    course = client.post(
+        "/api/courses",
+        json={"name": "ML 401", "code": "ML 401", "term": "Fall 2026"},
+    )
+    assignment = assignment_factory(course.json()["id"])
+    plan = _create(client, assignment_id=assignment["id"])
+    assert plan["status"] == "draft"
+    assert [step["position"] for step in plan["steps"]] == [0, 1, 2]
+    assert plan["rubric"][0]["step_position"] == 2
+
+    detail = client.get(f"/api/plans/{plan['id']}")
+    assert detail.status_code == 200
+    assert detail.json()["goal"].startswith("Produce")
+
+    listed = client.get(f"/api/plans?assignment_id={assignment['id']}")
+    assert listed.status_code == 200
+    assert listed.json()["total"] == 1
+
+
+def test_create_requires_a_real_assignment(client: TestClient) -> None:
+    response = client.post(
+        "/api/plans", json=_plan_payload(assignment_id="no-such-assignment")
+    )
+    assert response.status_code == 404, response.text
+
+
+def test_create_rejects_bad_dependencies(client: TestClient) -> None:
+    steps = _steps("One", "Two")
+    steps[1]["depends_on"] = [5]
+    response = client.post("/api/plans", json=_plan_payload(steps=steps))
+    assert response.status_code == 422, response.text
+
+    self_ref = _steps("One", "Two")
+    self_ref[1]["depends_on"] = [1]
+    response = client.post("/api/plans", json=_plan_payload(steps=self_ref))
+    assert response.status_code == 422, response.text
+
+
+def test_create_rejects_dependency_cycles(client: TestClient) -> None:
+    steps = _steps("One", "Two", "Three")
+    steps[0]["depends_on"] = [2]
+    steps[2]["depends_on"] = [0]
+    response = client.post("/api/plans", json=_plan_payload(steps=steps))
+    assert response.status_code == 422, response.text
+    assert "cycle" in response.json()["detail"]["message"].lower()
+
+
+def test_create_requires_rubric_mapping(client: TestClient) -> None:
+    response = client.post(
+        "/api/plans",
+        json=_plan_payload(rubric=[{"text": "Metric stated", "step_position": None}]),
+    )
+    assert response.status_code == 422, response.text
+
+    response = client.post(
+        "/api/plans",
+        json=_plan_payload(rubric=[{"text": "Metric stated", "step_position": 9}]),
+    )
+    assert response.status_code == 422, response.text
+
+
+# --------------------------------------------------------------------------
+# Editing rules (B-085's contract, enforced server-side)
+# --------------------------------------------------------------------------
+
+
+def test_editing_is_locked_after_approval(client: TestClient) -> None:
+    plan = _create(client)
+    approve = client.post(f"/api/plans/{plan['id']}/transition", json={"status": "approved"})
+    assert approve.status_code == 200, approve.text
+
+    locked = client.patch(
+        f"/api/plans/{plan['id']}", json={"title": "Renamed after approval"}
+    )
+    assert locked.status_code == 409, locked.text
+
+    back = client.post(f"/api/plans/{plan['id']}/transition", json={"status": "draft"})
+    assert back.status_code == 200, back.text
+    unlocked = client.patch(
+        f"/api/plans/{plan['id']}", json={"title": "Renamed in draft"}
+    )
+    assert unlocked.status_code == 200, unlocked.text
+    assert unlocked.json()["title"] == "Renamed in draft"
+
+
+# --------------------------------------------------------------------------
+# Lifecycle transitions (B-084)
+# --------------------------------------------------------------------------
+
+
+def test_full_lifecycle_to_completed(client: TestClient) -> None:
+    plan = _create(client)
+    plan_id = plan["id"]
+
+    running = client.post(f"/api/plans/{plan_id}/transition", json={"status": "running"})
+    assert running.status_code == 409  # draft cannot start directly
+
+    client.post(f"/api/plans/{plan_id}/transition", json={"status": "approved"})
+    client.post(f"/api/plans/{plan_id}/transition", json={"status": "running"})
+
+    step_id = plan["steps"][0]["id"]
+    done = client.post(
+        f"/api/plans/{plan_id}/steps/{step_id}/status",
+        json={"status": "done", "output": "brief read", "verification": {"ok": True}},
+    )
+    assert done.status_code == 409  # steps only move pending → in_progress
+
+    started = client.post(
+        f"/api/plans/{plan_id}/steps/{step_id}/status",
+        json={"status": "in_progress"},
+    )
+    assert started.status_code == 200, started.text
+
+    finished = client.post(
+        f"/api/plans/{plan_id}/steps/{step_id}/status",
+        json={"status": "done", "output": "brief read", "verification": {"ok": True}},
+    )
+    assert finished.status_code == 200, finished.text
+    assert finished.json()["steps"][0]["status"] == "done"
+
+    completed = client.post(
+        f"/api/plans/{plan_id}/transition", json={"status": "completed"}
+    )
+    assert completed.status_code == 200, completed.text
+    terminal = client.post(
+        f"/api/plans/{plan_id}/transition", json={"status": "running"}
+    )
+    assert terminal.status_code == 409
+
+
+def test_done_requires_verification_evidence(client: TestClient) -> None:
+    plan = _create(client)
+    plan_id = plan["id"]
+    client.post(f"/api/plans/{plan_id}/transition", json={"status": "approved"})
+    client.post(f"/api/plans/{plan_id}/transition", json={"status": "running"})
+    step_id = plan["steps"][0]["id"]
+    client.post(
+        f"/api/plans/{plan_id}/steps/{step_id}/status",
+        json={"status": "in_progress"},
+    )
+    no_evidence = client.post(
+        f"/api/plans/{plan_id}/steps/{step_id}/status",
+        json={"status": "done", "output": "looks good"},
+    )
+    assert no_evidence.status_code == 422, no_evidence.text
+    assert "verification" in no_evidence.json()["detail"]["message"].lower()
+
+
+def test_failed_plan_can_be_started_again(client: TestClient) -> None:
+    plan = _create(client)
+    plan_id = plan["id"]
+    client.post(f"/api/plans/{plan_id}/transition", json={"status": "approved"})
+    client.post(f"/api/plans/{plan_id}/transition", json={"status": "running"})
+    failed = client.post(f"/api/plans/{plan_id}/transition", json={"status": "failed"})
+    assert failed.status_code == 200, failed.text
+
+    restart = client.post(f"/api/plans/{plan_id}/transition", json={"status": "running"})
+    assert restart.status_code == 200, restart.text
+    assert restart.json()["status"] == "running"
+
+
+def test_cancelled_plan_can_be_re_drafted(client: TestClient) -> None:
+    plan = _create(client)
+    plan_id = plan["id"]
+    client.post(f"/api/plans/{plan_id}/transition", json={"status": "cancelled"})
+    redraft = client.post(f"/api/plans/{plan_id}/transition", json={"status": "draft"})
+    assert redraft.status_code == 200, redraft.text
+
+
+def test_starting_blocks_when_failed_steps_exist(client: TestClient) -> None:
+    plan = _create(client)
+    plan_id = plan["id"]
+    client.post(f"/api/plans/{plan_id}/transition", json={"status": "approved"})
+    client.post(f"/api/plans/{plan_id}/transition", json={"status": "running"})
+    step_id = plan["steps"][0]["id"]
+    client.post(
+        f"/api/plans/{plan_id}/steps/{step_id}/status", json={"status": "in_progress"}
+    )
+    client.post(
+        f"/api/plans/{plan_id}/steps/{step_id}/status",
+        json={"status": "failed", "output": "kernel died"},
+    )
+    client.post(f"/api/plans/{plan_id}/transition", json={"status": "failed"})
+
+    blocked = client.post(f"/api/plans/{plan_id}/transition", json={"status": "running"})
+    assert blocked.status_code == 409, blocked.text
+    assert "failed" in blocked.json()["detail"]["message"].lower()
+
+
+# --------------------------------------------------------------------------
+# Step retries are bounded (B-084)
+# --------------------------------------------------------------------------
+
+
+def test_step_retries_are_bounded(client: TestClient) -> None:
+    plan = _create(client)
+    plan_id = plan["id"]
+    client.post(f"/api/plans/{plan_id}/transition", json={"status": "approved"})
+    client.post(f"/api/plans/{plan_id}/transition", json={"status": "running"})
+    step_id = plan["steps"][0]["id"]
+
+    for attempt in range(3):
+        client.post(
+            f"/api/plans/{plan_id}/steps/{step_id}/status",
+            json={"status": "in_progress"},
+        )
+        failure = client.post(
+            f"/api/plans/{plan_id}/steps/{step_id}/status",
+            json={"status": "failed", "output": f"attempt {attempt} failed"},
+        )
+        assert failure.status_code == 200, failure.text
+
+    exhausted = client.post(
+        f"/api/plans/{plan_id}/steps/{step_id}/status",
+        json={"status": "in_progress"},
+    )
+    assert exhausted.status_code == 409, exhausted.text
+    assert "retries" in exhausted.json()["detail"]["message"].lower()
+
+
+def test_step_status_only_changes_while_running(client: TestClient) -> None:
+    plan = _create(client)
+    step_id = plan["steps"][0]["id"]
+    response = client.post(
+        f"/api/plans/{plan['id']}/steps/{step_id}/status",
+        json={"status": "in_progress"},
+    )
+    assert response.status_code == 409, response.text
+
+
+# --------------------------------------------------------------------------
+# Rubric results (B-084, ASSIST-001's evidence loop)
+# --------------------------------------------------------------------------
+
+
+def test_rubric_results_only_while_running(client: TestClient) -> None:
+    plan = _create(client)
+    criterion_id = plan["rubric"][0]["id"]
+    response = client.post(
+        f"/api/plans/{plan['id']}/rubric/{criterion_id}",
+        json={"status": "met", "evidence": "section 3 states 0.91"},
+    )
+    assert response.status_code == 409, response.text
+
+    client.post(f"/api/plans/{plan['id']}/transition", json={"status": "approved"})
+    client.post(f"/api/plans/{plan['id']}/transition", json={"status": "running"})
+    ok = client.post(
+        f"/api/plans/{plan['id']}/rubric/{criterion_id}",
+        json={"status": "met", "evidence": "report section 3 states 0.91"},
+    )
+    assert ok.status_code == 200, ok.text
+    assert ok.json()["rubric"][0]["status"] == "met"
+    assert ok.json()["rubric"][0]["evidence"].endswith("0.91")
+
+
+# --------------------------------------------------------------------------
+# Targeted replanning (B-084, AG-010's primitive)
+# --------------------------------------------------------------------------
+
+
+def test_failed_plan_can_be_replanned(client: TestClient) -> None:
+    plan = _create(client)
+    plan_id = plan["id"]
+    client.post(f"/api/plans/{plan_id}/transition", json={"status": "approved"})
+    client.post(f"/api/plans/{plan_id}/transition", json={"status": "running"})
+    client.post(f"/api/plans/{plan_id}/transition", json={"status": "failed"})
+
+    replanned = client.put(
+        f"/api/plans/{plan_id}/steps",
+        json=_steps("Re-read the brief", "Rebuild the dataset profile"),
+    )
+    assert replanned.status_code == 200, replanned.text
+    assert replanned.json()["status"] == "draft"
+    assert [step["title"] for step in replanned.json()["steps"]] == [
+        "Re-read the brief",
+        "Rebuild the dataset profile",
+    ]
+
+    running_plan = client.get(f"/api/plans/{plan_id}").json()
+    assert running_plan["rubric"][0]["status"] == "unverified"
+
+
+# --------------------------------------------------------------------------
+# Deletion and persistence across restart (B-084, K-7's primitive)
+# --------------------------------------------------------------------------
+
+
+def test_delete_plan(client: TestClient) -> None:
+    plan = _create(client)
+    deleted = client.delete(f"/api/plans/{plan['id']}")
+    assert deleted.status_code == 204
+    assert client.get(f"/api/plans/{plan['id']}").status_code == 404
+
+
+def test_plan_state_survives_a_restart(tmp_path: Path) -> None:
+    first = AppContext.create(data_dir=tmp_path, debug=False)
+    from kivora.api.app import create_app
+
+    app = create_app(first)
+    with TestClient(app, raise_server_exceptions=False) as client:
+        plan = _create(client)
+        client.post(f"/api/plans/{plan['id']}/transition", json={"status": "approved"})
+    first.close()
+
+    second = AppContext.create(data_dir=tmp_path, debug=False)
+    app = create_app(second)
+    with TestClient(app, raise_server_exceptions=False) as client:
+        detail = client.get(f"/api/plans/{plan['id']}")
+        assert detail.status_code == 200
+        assert detail.json()["status"] == "approved"
+        assert len(detail.json()["steps"]) == 3
+    second.close()

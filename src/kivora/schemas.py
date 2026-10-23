@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import UTC, date, datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 
@@ -642,3 +642,104 @@ class AuditArtifactOut(BaseModel):
 class AuditOut(BaseModel):
     runs: list[AuditRunOut]
     artifacts: list[AuditArtifactOut]
+
+
+# --- Structured work plans (Phase 15 Task 2, B-083) ------------------------
+
+PlanStatus = Literal["draft", "approved", "running", "completed", "failed", "cancelled"]
+PlanStepStatus = Literal["pending", "in_progress", "done", "failed", "skipped"]
+RubricStatus = Literal["unverified", "met", "unmet", "needs_review"]
+
+PlanListItem = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=500),
+]
+
+
+class PlanStepIn(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    detail: str = Field(default="", max_length=5_000)
+    depends_on: list[int] = Field(default_factory=list, max_length=12)
+    acceptance: str = Field(default="", max_length=2_000)
+
+
+class RubricCriterionIn(BaseModel):
+    text: str = Field(min_length=1, max_length=2_000)
+    step_position: int | None = Field(default=None, ge=0)
+
+
+class PlanCreate(BaseModel):
+    assignment_id: str | None = Field(default=None, max_length=26)
+    title: str = Field(min_length=1, max_length=200)
+    goal: str = Field(default="", max_length=20_000)
+    constraints: list[PlanListItem] = Field(default_factory=list, max_length=20)
+    assumptions: list[PlanListItem] = Field(default_factory=list, max_length=20)
+    risks: list[PlanListItem] = Field(default_factory=list, max_length=20)
+    deliverables: list[PlanListItem] = Field(default_factory=list, max_length=20)
+    steps: list[PlanStepIn] = Field(default_factory=list, max_length=24)
+    rubric: list[RubricCriterionIn] = Field(default_factory=list, max_length=40)
+
+
+class PlanStepPatch(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    detail: str | None = Field(default=None, max_length=5_000)
+    depends_on: list[int] | None = Field(default=None, max_length=12)
+    acceptance: str | None = Field(default=None, max_length=2_000)
+
+
+class PlanPatch(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    goal: str | None = Field(default=None, max_length=20_000)
+    constraints: list[PlanListItem] | None = Field(default=None, max_length=20)
+    assumptions: list[PlanListItem] | None = Field(default=None, max_length=20)
+    risks: list[PlanListItem] | None = Field(default=None, max_length=20)
+    deliverables: list[PlanListItem] | None = Field(default=None, max_length=20)
+
+
+class StepStatusUpdate(BaseModel):
+    status: PlanStepStatus
+    output: str | None = Field(default=None, max_length=20_000)
+    verification: dict[str, Any] | None = None
+
+
+class PlanStepOut(BaseModel):
+    id: str
+    position: int
+    title: str
+    detail: str
+    depends_on: list[int]
+    status: PlanStepStatus
+    output: str | None
+    verification: dict[str, Any] | None
+    acceptance: str
+    attempts: int
+
+
+class RubricCriterionOut(BaseModel):
+    id: str
+    position: int
+    text: str
+    step_position: int | None
+    status: RubricStatus
+    evidence: str
+
+
+class PlanOut(BaseModel):
+    id: str
+    assignment_id: str | None
+    title: str
+    goal: str
+    status: PlanStatus
+    constraints: list[str]
+    assumptions: list[str]
+    risks: list[str]
+    deliverables: list[str]
+    steps: list[PlanStepOut]
+    rubric: list[RubricCriterionOut]
+    created_at: datetime
+    updated_at: datetime
+
+
+class PlanListOut(BaseModel):
+    plans: list[PlanOut]
+    total: int
