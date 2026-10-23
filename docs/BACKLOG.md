@@ -23,6 +23,7 @@ with an ID. When an item is resolved, mark it **Done** and add the commit hash.
 | 12 | Portable JSON with attachment/artifact binaries and summary history (commit `5d405eb`) | [`PHASE-12.md`](PHASE-12.md) §Limits |
 | 13 | Backup retention, automatic startup safety snapshots, and delete (commit `2a9d94c`) | [`PHASE-13.md`](PHASE-13.md) §Limits |
 | 14.5 | Persistent streaming Agent workspace, Ask/Work modes, and pinned chat models | [`PHASE-14.5.md`](PHASE-14.5.md) §Limits |
+| 15 | Assignment agent capability: ingestion, structured plans, sandboxed execution, vertical slice | [`PHASE-15.md`](PHASE-15.md) §Planned verification |
 
 ## Phase-based work rule
 
@@ -48,6 +49,7 @@ implemented as an ad-hoc change with no phase and no backlog entry.
 | 12 | Done | B-055, B-063 | Portable JSON and summary history |
 | 13 | Done | B-052 | Backup retention and safety |
 | 14.5 | Done | B-069–B-072, B-079 | Agent workspace refinement |
+| 15 | In progress | B-080–B-092 | Assignment agent capability |
 
 ### Debugging on a completed phase
 
@@ -197,6 +199,27 @@ A phase is complete only when:
 | B-071 | Agent | One to five pinned chat models in the existing provider connection | Simple model selection | Phase 14.5 | P0 | Done — `be746a1`; pin-resolution fix `9e659c7` |
 | B-072 | Agent | Conversation search, rename, archive, and delete | Usable local history | Phase 14.5 | P1 | Done — `be746a1` |
 | B-079 | Artifacts | Generated files carry no product or library branding: cleared metadata author/creator, neutral page footers, neutral fallback titles and body text, no branding in the Home Creator defaults, and no generator-library stamps (ReportLab comment, python-pptx template author, openpyxl app.xml) | Files for coursework should not advertise the app | Phase 14.5 | P1 | Done — `b70f351`, `b8d356d` |
+
+### Phase 15 — Assignment agent capability
+
+Source: `cogstone-planning-pack/KIVORA_AGENT_REQUIREMENTS_CHECKLIST.md`; scope
+in [`PHASE-15.md`](PHASE-15.md). The phase exits on the Task 4 vertical slice.
+
+| ID | Task | Item | Checklist IDs | Priority | Status |
+| --- | --- | --- | --- | --- | --- |
+| B-080 | 1 | Safe file readers (PDF, DOCX, TXT, MD, CSV, XLSX, ipynb, code) wired into attachments, courses, and generated artifacts; provenance, page/cell references, bounded extraction, chunking | TOOL-002, TOOL-005 | P0 | Open |
+| B-081 | 1 | Attachment targets beyond notes (`course`, `assignment`) for assignment files and datasets | TOOL-002 | P0 | Open |
+| B-082 | 1 | Ingestion robustness and security tests: malformed, large, extraction failures, injection vectors (PDF text, notebook cells, filenames) | SAFE-005 | P0 | Open |
+| B-083 | 2 | Persistent validated schemas: plans, steps, dependencies, rubric criteria, expected outputs, acceptance criteria, verification results | AG-001, AG-004 | P0 | Open |
+| B-084 | 2 | Plan lifecycle: status transitions, resume, cancellation, bounded retries, targeted replanning after failures | AG-003, AG-004, AG-007 | P0 | Open |
+| B-085 | 2 | Plan review and edit before execution; plan state in the streaming UI | UIA-002, UIA-003 | P0 | Open |
+| B-086 | 3 | Sandbox platform assessment and decision (D-24); capability probe with an honest "execution unavailable" state | TOOL-003, SAFE-002 | P0 | Open |
+| B-087 | 3 | Constrained runner: filesystem, network, credential, CPU, memory, time, process-cleanup boundaries; no silent unrestricted fallback | TOOL-003, SAFE-002 | P0 | Open |
+| B-088 | 3 | Execution evidence: recorded outputs, exit codes, logs, validation results | ASSIST-005, EVAL-003 | P0 | Open |
+| B-089 | 4 | Vertical slice: automated e2e of the 9-step workflow on a synthetic ML assignment and dataset, with restart persistence | AG-006, K | P0 | Open |
+| B-090 | 5 | Benchmark fixtures and explicit scoring criteria (task success, execution correctness, artifact validity, rubric coverage, security compliance) | EVAL-001, EVAL-002 | P0 | Open |
+| B-091 | 5 | `docs/agent/` deliverables: architecture, tool registry, evaluation, security evidence, requirements ledger | J | P0 | Open |
+| B-092 | 5 | Regression pass over existing safety controls: rate limits, cancellation, crash recovery, quotas, injection defenses | H | P0 | Open |
 
 ### Phase 13 follow-ups
 

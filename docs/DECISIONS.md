@@ -29,6 +29,9 @@ name in that pack was "Cogstone"; the product is now **Kivora**.
 | D-21 | Backups | **Manual local ZIP snapshots; whole-workspace restore** | Simple, inspectable, and portable; no background scheduler in v1. | Scheduled cloud backup |
 | D-22 | Import semantics | **All-or-nothing validation** | A bad row must never leave a half-imported workspace. | Best-effort row import |
 | D-23 | App security headers | **Strict CSP with a Swagger-only inline exception** | Keeps the local app strict without breaking API docs. | No CSP |
+| D-24 | Generated code execution | **Constrained execution in a real sandbox (WASM-primary); never in-process; execution disabled with an explanation where isolation cannot be guaranteed** | The Phase 15 vertical slice needs real executed outputs; in-process execution stays forbidden, and an ordinary subprocess, venv, or separate working directory is not treated as isolation. | D-15 "generate and validate; never execute" |
+| D-25 | Attachment targets | **Attachments gain a target field (`note` default, `course`, `assignment`)** so assignment PDFs and datasets can be imported as first-class files | The Phase 15 slice imports assignment PDFs and datasets; note-only attachments cannot express that. | Notes-only attachments |
+| D-26 | Structured plan extraction | **Rubric/plan extraction requires AI; manual plan creation and editing always available** | Extraction is model work with no honest deterministic equivalent; when AI is off, Kivora says so instead of faking a plan. | Deterministic fallback for plans |
 
 ## Assumptions to validate
 

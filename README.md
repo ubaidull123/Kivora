@@ -9,7 +9,7 @@ one app-data folder, backed by SQLite.
 
 ## Status
 
-**Release candidate — Phase 14.5 Agent workspace complete.** Courses, assignments, checklists, notes with
+**Release candidate — Phase 15 (assignment agent capability) in progress.** Courses, assignments, checklists, notes with
 autosave, FTS5 search, attachments, the home dashboard, Upcoming, and Calendar
 are working alongside the full artifact set: DOCX, PDF, PPTX, XLSX, CSV, JSON,
 Jupyter notebooks, Python/JS/TS/SQL, ZIP, Mermaid SVG, and static SVG.
@@ -59,6 +59,8 @@ See:
 - [`docs/PHASE-12.md`](docs/PHASE-12.md) — portable JSON with files and summary history
 - [`docs/PHASE-13.md`](docs/PHASE-13.md) — backup retention and automatic safety snapshots
 - [`docs/PHASE-14.5.md`](docs/PHASE-14.5.md) — persistent streaming Agent workspace, Ask/Work modes, pinned models
+- [`docs/PHASE-15.md`](docs/PHASE-15.md) — assignment agent capability: file ingestion, structured plans, sandboxed execution, vertical slice
+- [`docs/agent/execution-sandbox.md`](docs/agent/execution-sandbox.md) — the execution sandbox assessment and decision (D-24)
 - [`RELEASE_NOTES.md`](RELEASE_NOTES.md) — what is in 0.1.0 and what is known
 - [`docs/RELEASE.md`](docs/RELEASE.md) — the release, Windows QA, signing, and rollback runbook
 - [`docs/BACKLOG.md`](docs/BACKLOG.md) — every deferred item, the phase-based work rule, and debugging/upgrade ownership
