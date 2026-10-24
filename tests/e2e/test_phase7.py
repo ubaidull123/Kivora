@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import uuid
 
 import pytest
@@ -75,5 +76,10 @@ def test_mobile_navigation_drawer(page: Page) -> None:
 
 def test_keyboard_skip_link_is_first(page: Page) -> None:
     page.goto(BASE_URL)
+    # The app must be interactive before the first Tab, or focus can land
+    # nowhere while hydration is still settling.
+    expect(
+        page.get_by_role("heading", name=re.compile("Good to see you"))
+    ).to_be_visible(timeout=10_000)
     page.keyboard.press("Tab")
     expect(page.get_by_role("link", name="Skip to content")).to_be_focused()
