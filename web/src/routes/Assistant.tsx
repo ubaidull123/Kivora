@@ -35,6 +35,7 @@ import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { ChatMarkdown } from "../components/ChatMarkdown";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { PageHeader } from "../components/PageHeader";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { Input, Select, Textarea } from "../components/ui/Input";
@@ -232,7 +233,7 @@ function RunActivity({
     <div className="mt-3 space-y-2">
       <details
         open={streaming ? true : undefined}
-        className="rounded-lg border border-border bg-surface-2/35 px-3 py-2"
+        className="mt-3 border-t border-border pt-2"
       >
         <summary className="cursor-pointer select-none text-xs font-medium text-ink-2">
           Activity
@@ -300,7 +301,7 @@ function ApprovalCard({
   const actions = pendingApprovalActions(run);
   if (!actions.length) return null;
   return (
-    <div className="mt-3 rounded-lg border border-warn/30 bg-warn-soft/50 p-3">
+    <div className="mt-3 rounded-xl bg-warn-soft p-3">
       <div className="flex items-start gap-2">
         <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-warn" />
         <div className="min-w-0">
@@ -393,10 +394,7 @@ function MessageBubble({
     >
       <div
         className={cn(
-          "rounded-xl px-3.5 py-3",
-          isAssistant
-            ? "border border-border bg-surface-1"
-            : "bg-accent-soft/55 text-ink-1",
+          isAssistant ? "py-1" : "rounded-2xl bg-accent-soft/55 px-3.5 py-3 text-ink-1",
         )}
       >
         {!isAssistant ? (
@@ -550,7 +548,7 @@ function ContextPicker({
                 }}
                 aria-label="Search context"
                 placeholder="Search courses, assignments, notes"
-                className="h-8 w-full rounded-lg border border-border bg-surface-1 pl-8 pr-2 text-[12px] text-ink-1 placeholder:text-ink-3 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15"
+                className="h-8 w-full rounded-lg bg-surface-2 pl-8 pr-2 text-[12px] text-ink-1 placeholder:text-ink-3 focus:outline-none focus:ring-2 focus:ring-accent/20"
               />
             </div>
           </div>
@@ -1222,7 +1220,7 @@ export default function AssistantPage() {
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Search conversations"
             aria-label="Search conversations"
-            className="h-8 w-full rounded-lg border border-border bg-surface-1 pl-8 pr-2 text-[12px] text-ink-1 placeholder:text-ink-3 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15"
+            className="h-8 w-full rounded-lg bg-surface-2 pl-8 pr-2 text-[12px] text-ink-1 placeholder:text-ink-3 focus:outline-none focus:ring-2 focus:ring-accent/20"
           />
         </div>
         <Button
@@ -1268,7 +1266,7 @@ export default function AssistantPage() {
               className={cn(
                 "w-full rounded-lg px-2.5 py-2 text-left transition-colors disabled:opacity-50",
                 item.id === selectedId
-                  ? "bg-accent-soft/70 text-ink-1"
+                  ? "bg-surface-2 text-ink-1"
                   : "text-ink-2 hover:bg-surface-2",
               )}
             >
@@ -1289,7 +1287,7 @@ export default function AssistantPage() {
           ))}
         </div>
       ) : (
-        <p className="rounded-lg border border-dashed border-border px-3 py-5 text-center text-xs text-ink-3">
+        <p className="px-1 py-5 text-center text-xs text-ink-3">
           {search
             ? "No conversations match that search."
             : archived
@@ -1302,33 +1300,26 @@ export default function AssistantPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-3">
-            Library · Agent
-          </p>
-          <h1 className="mt-1 text-[26px] font-semibold leading-tight tracking-[-0.025em] text-ink-1">
-            Agent
-          </h1>
-          <p className="mt-1 max-w-2xl text-[13px] leading-6 text-ink-2">
-            Ask a question, or switch to Work to let the Agent use your workspace
-            and create a real file.
-          </p>
-        </div>
-        <div className="flex gap-2 lg:hidden">
-          <Button variant="secondary" onClick={() => setShowHistory((v) => !v)}>
-            <History className="h-4 w-4" />
-            Conversations
-          </Button>
-          <Button onClick={newConversation} disabled={streaming}>
-            <Plus className="h-4 w-4" />
-            New
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        eyebrow="Library · Agent"
+        title="Agent"
+        description="Ask a question, or switch to Work to let the Agent use your workspace and create a real file."
+        actions={
+          <div className="flex gap-2 lg:hidden">
+            <Button variant="secondary" onClick={() => setShowHistory((v) => !v)}>
+              <History className="h-4 w-4" />
+              Conversations
+            </Button>
+            <Button onClick={newConversation} disabled={streaming}>
+              <Plus className="h-4 w-4" />
+              New
+            </Button>
+          </div>
+        }
+      />
 
       {!aiEnabled ? (
-        <div className="rounded-xl border border-warn/25 bg-warn-soft/60 px-4 py-3 text-sm text-warn">
+        <div className="rounded-xl bg-warn-soft px-4 py-3 text-sm text-warn">
           AI is off. Enable a provider and pin a model in{" "}
           <Link to="/settings" className="font-medium underline">
             Settings
@@ -1338,13 +1329,13 @@ export default function AssistantPage() {
       ) : null}
 
       {showHistory ? (
-        <div className="rounded-xl border border-border bg-surface-1 p-3 lg:hidden">
+        <div className="rounded-2xl bg-surface-1 p-3 shadow-[var(--k-shadow-soft)] lg:hidden">
           {conversationPanel}
         </div>
       ) : null}
 
-      <div className="grid gap-4 lg:grid-cols-[250px_minmax(0,1fr)]">
-        <aside className="hidden self-start rounded-xl border border-border bg-surface-1 p-3 lg:sticky lg:top-20 lg:block">
+      <div className="grid gap-6 lg:grid-cols-[236px_minmax(0,1fr)] lg:gap-8">
+        <aside className="hidden self-start lg:sticky lg:top-20 lg:block">
           {conversationPanel}
           <div className="mt-4 border-t border-border pt-3 text-[10px] leading-5 text-ink-3">
             {capabilities.data?.tools.length ?? 4} built-in tools ·{" "}
@@ -1354,7 +1345,7 @@ export default function AssistantPage() {
           </div>
         </aside>
 
-        <section className="flex min-h-[560px] min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-surface-1">
+        <section className="flex min-h-[560px] min-w-0 flex-col overflow-hidden rounded-2xl bg-surface-1 shadow-[var(--k-shadow-soft)]">
           <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
             <div className="min-w-0">
               {renaming && selectedId ? (
@@ -1547,7 +1538,7 @@ export default function AssistantPage() {
                 event.preventDefault();
                 void sendMessage();
               }}
-              className="rounded-xl border border-border bg-surface-1 p-1.5 focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/15"
+              className="rounded-2xl bg-surface-2/60 p-2 transition-shadow focus-within:ring-2 focus-within:ring-accent/20"
             >
               <Textarea
                 aria-label="Message the Agent"

@@ -20,6 +20,7 @@ export interface AIConfig {
   max_tokens: number;
   summary_per_minute: number;
   breakdown_per_minute: number;
+  plan_per_minute?: number;
   create_per_minute: number;
   create_per_day: number;
   daily_token_cap: number;
@@ -50,6 +51,7 @@ export interface AIConfigUpdate {
   max_tokens: number;
   summary_per_minute: number;
   breakdown_per_minute: number;
+  plan_per_minute?: number;
   create_per_minute: number;
   create_per_day: number;
   daily_token_cap: number;

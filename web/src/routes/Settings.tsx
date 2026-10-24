@@ -16,17 +16,12 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 import { DataSettings } from "../components/DataSettings";
+import { PageHeader } from "../components/PageHeader";
+import { SectionHeader } from "../components/ui/Card";
 import { useTheme, type Theme } from "../lib/theme";
 import { probeSandbox } from "../lib/sandbox/runner";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "../components/ui/Card";
 import { Field, Input, Select } from "../components/ui/Input";
 import { Spinner, Switch } from "../components/ui/Spinner";
 import {
@@ -41,23 +36,23 @@ import { formatBytes } from "../lib/utils";
 
 function LoadingCard({ message }: { message: string }) {
   return (
-    <Card>
-      <CardContent className="flex items-center gap-2 pt-6 text-sm text-ink-3">
+    <section className="space-y-4">
+      <div className="flex items-center gap-2 pt-6 text-sm text-ink-3">
         <Spinner /> {message}
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }
 
 function ErrorCard({ message }: { message: string }) {
   return (
-    <Card>
-      <CardContent className="pt-6">
+    <section className="space-y-4">
+      <div className="pt-6">
         <p className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
           {message}
         </p>
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }
 
@@ -114,6 +109,9 @@ function SettingsForm({
   );
   const [breakdownPerMinute, setBreakdownPerMinute] = useState(
     config.ai.breakdown_per_minute,
+  );
+  const [planPerMinute, setPlanPerMinute] = useState(
+    config.ai.plan_per_minute ?? 5,
   );
   const [createPerMinute, setCreatePerMinute] = useState(
     config.ai.create_per_minute,
@@ -225,6 +223,7 @@ function SettingsForm({
           breakdown_per_minute: Math.round(
             clampNumber(breakdownPerMinute, 1, 100, 3),
           ),
+          plan_per_minute: Math.round(clampNumber(planPerMinute, 1, 100, 5)),
           create_per_minute: Math.round(
             clampNumber(createPerMinute, 1, 50, 2),
           ),
@@ -340,29 +339,20 @@ function SettingsForm({
 
   return (
     <div className="space-y-8">
-      <section className="border-b border-border pb-5">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-3">
-          Settings
-        </p>
-        <h1 className="mt-1 text-[26px] font-semibold leading-tight tracking-[-0.025em] text-ink-1">
-          Everything stays on this device.
-        </h1>
-        <p className="mt-1.5 max-w-2xl text-[13px] leading-6 text-ink-2">
-          Your profile, database, artifacts, and keys live in one local folder.
-          AI is optional and off by default.
-        </p>
-      </section>
+      <PageHeader
+        eyebrow="Settings"
+        title="Everything stays on this device."
+        description="Your profile, database, artifacts, and keys live in one local folder. AI is optional and off by default."
+      />
 
-      <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
-        <div className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>Profile</CardTitle>
-              <CardDescription>
+      <div className="grid gap-x-12 gap-y-12 lg:grid-cols-[1.35fr_1fr]">
+        <div className="space-y-10">
+          <section className="space-y-4">
+                          <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink-1">Profile</h2>
+              <p className="mt-1 max-w-[72ch] text-[12.5px] leading-5 text-ink-3">
                 Used for greetings and deadlines. No account or email required.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
+              </p>
+                        <div className="space-y-4">
               <Field label="Name" htmlFor="profile-name">
                 <Input
                   id="profile-name"
@@ -408,29 +398,22 @@ function SettingsForm({
                 )}
                 Save profile
               </Button>
-            </CardContent>
-          </Card>
+            </div>
+          </section>
 
-          <Card>
-            <CardHeader>
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <CardTitle>AI provider</CardTitle>
-                  <CardDescription>
-                    Use any OpenAI-compatible endpoint. The key is stored in the
-                    OS credential manager, never in the database.
-                  </CardDescription>
-                </div>
+          <section className="space-y-4">
+                          <SectionHeader
+                title="AI provider"
+                description="Use any OpenAI-compatible endpoint. The key is stored in the OS credential manager, never in the database."
+              />
+                        <div className="space-y-4">
+              <div className="flex flex-wrap items-center gap-3">
                 <Switch
                   checked={aiEnabled}
                   onChange={setAiEnabled}
                   label="Enable AI"
                 />
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge variant={aiEnabled ? "success" : "neutral"}>
+                <Badge variant={aiEnabled ? "success" : "neutral"} dot>
                   {aiEnabled ? "AI enabled" : "AI off"}
                 </Badge>
                 <Badge variant={hasKey ? "accent" : "neutral"}>
@@ -502,7 +485,7 @@ function SettingsForm({
                 />
               </Field>
 
-              <div className="rounded-lg border border-border p-3">
+              <div className="border-t border-border pt-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <p className="text-sm font-medium text-ink-1">Chat models</p>
@@ -584,7 +567,7 @@ function SettingsForm({
                 ) : null}
               </div>
 
-              <details className="rounded-lg border border-border bg-surface-2/50 p-3">
+              <details className="rounded-xl bg-surface-2/50 p-3.5">
                 <summary className="cursor-pointer select-none text-xs font-medium text-ink-2">
                   Advanced model limits
                 </summary>
@@ -654,6 +637,18 @@ function SettingsForm({
                             setBreakdownPerMinute(
                               Number(event.target.value) || 1,
                             )
+                          }
+                        />
+                      </Field>
+                      <Field label="Plans / minute" htmlFor="ai-plan-limit">
+                        <Input
+                          id="ai-plan-limit"
+                          type="number"
+                          min={1}
+                          max={100}
+                          value={planPerMinute}
+                          onChange={(event) =>
+                            setPlanPerMinute(Number(event.target.value) || 1)
                           }
                         />
                       </Field>
@@ -827,19 +822,17 @@ function SettingsForm({
                   ) : null}
                 </div>
               ) : null}
-            </CardContent>
-          </Card>
+            </div>
+          </section>
         </div>
 
-        <div className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>Appearance</CardTitle>
-              <CardDescription>
+        <div className="space-y-10">
+          <section className="space-y-4">
+                          <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink-1">Appearance</h2>
+              <p className="mt-1 max-w-[72ch] text-[12.5px] leading-5 text-ink-3">
                 Choose a theme. System follows this device.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
+              </p>
+                        <div>
               <div className="grid grid-cols-3 gap-1 rounded-lg bg-surface-2 p-1">
                 {[
                   { value: "system" as Theme, label: "System", icon: Monitor },
@@ -866,17 +859,15 @@ function SettingsForm({
                   );
                 })}
               </div>
-            </CardContent>
-          </Card>
+            </div>
+          </section>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>Local data</CardTitle>
-              <CardDescription>
+          <section className="space-y-4">
+                          <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink-1">Local data</h2>
+              <p className="mt-1 max-w-[72ch] text-[12.5px] leading-5 text-ink-3">
                 One folder holds the database, artifacts, backups, and logs.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
+              </p>
+                        <div className="space-y-4">
               <code className="block break-all rounded-lg bg-surface-2 px-3 py-2 text-xs text-ink-2">
                 {config.data_dir}
               </code>
@@ -912,24 +903,22 @@ function SettingsForm({
                   </span>
                 </div>
               </div>
-            </CardContent>
-          </Card>
+            </div>
+          </section>
 
-          <Card>
-            <CardHeader>
-              <div className="flex items-center gap-2">
+          <section className="space-y-4">
+                          <div className="flex items-center gap-2">
                 <Wrench className="h-4 w-4 text-accent" />
-                <CardTitle>Agent capabilities</CardTitle>
+                <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink-1">Agent capabilities</h2>
               </div>
-              <CardDescription>
+              <p className="mt-1 max-w-[72ch] text-[12.5px] leading-5 text-ink-3">
                 Built-in local tools available to Work mode.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-2">
+              </p>
+                        <div className="space-y-2">
               {capabilities.data?.tools.map((tool) => (
                 <div
                   key={tool.id}
-                  className="flex items-start justify-between gap-2 rounded-lg bg-surface-2/50 px-2.5 py-2"
+                  className="flex items-start justify-between gap-3 border-b border-border py-2.5 last:border-0"
                 >
                   <div className="min-w-0">
                     <p className="text-xs font-medium text-ink-1">{tool.label}</p>
@@ -947,15 +936,13 @@ function SettingsForm({
                 in this local-only release.
               </p>
               <SandboxProbeRow />
-            </CardContent>
-          </Card>
+            </div>
+          </section>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>Privacy</CardTitle>
-              <CardDescription>What this app does and does not do.</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3 text-sm text-ink-2">
+          <section className="space-y-4">
+                          <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink-1">Privacy</h2>
+              <p className="mt-1 max-w-[72ch] text-[12.5px] leading-5 text-ink-3">What this app does and does not do.</p>
+                        <div className="space-y-3 text-sm leading-6 text-ink-2">
               <div className="flex items-start gap-2">
                 <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-success" />
                 <span>No cloud account and no telemetry.</span>
@@ -971,8 +958,8 @@ function SettingsForm({
               <p className="pt-2 text-xs text-ink-3">
                 Kivora v{diagnostics?.version ?? "0.1.0"} · local release candidate
               </p>
-            </CardContent>
-          </Card>
+            </div>
+          </section>
         </div>
       </div>
 
@@ -1017,7 +1004,7 @@ function SandboxProbeRow() {
   });
   const available = probe.data?.available === true;
   return (
-    <div className="flex items-start justify-between gap-2 rounded-lg bg-surface-2/50 px-2.5 py-2">
+    <div className="flex items-start justify-between gap-3 border-b border-border py-2.5 last:border-0">
       <div className="min-w-0">
         <p className="text-xs font-medium text-ink-1">Code sandbox</p>
         <p className="mt-0.5 text-[11px] leading-5 text-ink-3">

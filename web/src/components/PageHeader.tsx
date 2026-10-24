@@ -6,38 +6,45 @@ export function PageHeader({
   title,
   description,
   actions,
+  meta,
   className,
 }: {
   eyebrow?: string;
   title: string;
   description?: string;
   actions?: ReactNode;
+  meta?: ReactNode;
   className?: string;
 }) {
   return (
     <header
       className={cn(
-        "flex flex-wrap items-end justify-between gap-x-6 gap-y-4 border-b border-border pb-5",
+        "flex flex-wrap items-end justify-between gap-x-8 gap-y-4",
         className,
       )}
     >
       <div className="min-w-0">
         {eyebrow ? (
-          <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-3">
+          <p className="label-caps mb-2 flex items-center gap-2">
+            <span
+              aria-hidden
+              className="inline-block h-px w-5 bg-border-strong"
+            />
             {eyebrow}
           </p>
         ) : null}
-        <h1 className="text-[26px] font-semibold leading-tight tracking-[-0.025em] text-ink-1">
+        <h1 className="font-display text-[30px] font-semibold leading-[1.08] text-ink-1 md:text-[32px]">
           {title}
         </h1>
         {description ? (
-          <p className="mt-1.5 max-w-2xl text-[13px] leading-6 text-ink-2">
+          <p className="mt-2 max-w-[64ch] text-[13px] leading-6 text-ink-2">
             {description}
           </p>
         ) : null}
+        {meta ? <div className="mt-3">{meta}</div> : null}
       </div>
       {actions ? (
-        <div className="flex flex-wrap items-center gap-2">{actions}</div>
+        <div className="flex flex-wrap items-center gap-2 pb-0.5">{actions}</div>
       ) : null}
     </header>
   );

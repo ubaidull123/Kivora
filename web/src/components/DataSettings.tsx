@@ -12,13 +12,7 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { Button } from "./ui/Button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "./ui/Card";
+import { SectionHeader } from "./ui/Card";
 import { Spinner } from "./ui/Spinner";
 import {
   ApiError,
@@ -173,45 +167,43 @@ export function DataSettings() {
 
   return (
     <>
-      <Card>
-        <CardHeader>
-          <div className="flex items-center gap-2">
-            <Database className="h-4 w-4 text-accent" />
-            <CardTitle>Data &amp; backups</CardTitle>
-          </div>
-          <CardDescription>
-            Export everything, import a previous workspace, or make a local
-            backup before big changes. API keys are never included.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="rounded-lg border border-border bg-surface-2/50 p-3">
+      <section className="space-y-6">
+        <SectionHeader
+          title={
+            <span className="flex items-center gap-2">
+              <Database className="h-4 w-4 text-accent" />
+              Data &amp; backups
+            </span>
+          }
+          description="Export everything, import a previous workspace, or make a local backup before big changes. API keys are never included."
+        />
+          <div className="grid gap-x-10 gap-y-6 sm:grid-cols-2">
+            <div className="border-t border-border pt-3">
               <p className="text-sm font-medium text-ink-1">Export</p>
               <p className="mt-1 text-xs text-ink-3">
                 {countText}
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
-                <a href="/api/data/export/json" className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface-1 px-3 text-xs font-medium text-ink-2 hover:bg-surface-2">
+                <a href="/api/data/export/json" className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-surface-2 px-3 text-xs font-medium text-ink-1 transition-colors hover:bg-border">
                   <FileJson className="h-3.5 w-3.5" />
                   JSON
                 </a>
-                <a href="/api/data/export/json?include_files=1" className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface-1 px-3 text-xs font-medium text-ink-2 hover:bg-surface-2">
+                <a href="/api/data/export/json?include_files=1" className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-surface-2 px-3 text-xs font-medium text-ink-1 transition-colors hover:bg-border">
                   <FileJson className="h-3.5 w-3.5" />
                   JSON with files
                 </a>
-                <a href="/api/data/export/csv" className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface-1 px-3 text-xs font-medium text-ink-2 hover:bg-surface-2">
+                <a href="/api/data/export/csv" className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-surface-2 px-3 text-xs font-medium text-ink-1 transition-colors hover:bg-border">
                   <FileSpreadsheet className="h-3.5 w-3.5" />
                   Assignments CSV
                 </a>
-                <a href="/api/data/export/zip" className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface-1 px-3 text-xs font-medium text-ink-2 hover:bg-surface-2">
+                <a href="/api/data/export/zip" className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-surface-2 px-3 text-xs font-medium text-ink-1 transition-colors hover:bg-border">
                   <Download className="h-3.5 w-3.5" />
                   ZIP with files
                 </a>
               </div>
             </div>
 
-            <div className="rounded-lg border border-border bg-surface-2/50 p-3">
+            <div className="border-t border-border pt-3">
               <p className="text-sm font-medium text-ink-1">Import</p>
               <p className="mt-1 text-xs text-ink-3">
                 JSON exports or an assignments CSV. Nothing is written until
@@ -279,7 +271,7 @@ export function DataSettings() {
             </div>
           </div>
 
-          <div className="rounded-lg border border-border p-3">
+          <div className="border-t border-border pt-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <p className="text-sm font-medium text-ink-1">Local backups</p>
@@ -393,8 +385,7 @@ export function DataSettings() {
               Reset workspace
             </Button>
           </div>
-        </CardContent>
-      </Card>
+      </section>
 
       <ConfirmDialog
         open={restoreOpen}

@@ -21,76 +21,82 @@
   --color-warn-soft: var(--k-warn-soft);
   --font-sans: var(--k-font-sans);
   --font-mono: var(--k-font-mono);
+  --font-display: var(--k-font-display);
 }
 
 :root {
   color-scheme: light;
-  --k-paper: #f8f7f4;
-  --k-surface-1: #ffffff;
-  --k-surface-2: #f0efea;
-  --k-ink-1: #242824;
-  --k-ink-2: #4f554e;
-  --k-ink-3: #666c64;
-  --k-border: #e4e2da;
-  --k-border-strong: #d4d1c7;
-  --k-accent: #5a7062;
-  --k-accent-soft: #e8eee9;
-  --k-danger: #a64242;
-  --k-danger-soft: #f8e9e7;
-  --k-success: #3f6b53;
-  --k-success-soft: #e8f1ea;
-  --k-warn: #8a6428;
-  --k-warn-soft: #f7eedc;
-  --k-overlay: rgb(36 40 36 / 32%);
-  --k-shadow: 0 1px 2px rgb(36 40 36 / 5%), 0 8px 24px rgb(36 40 36 / 4%);
+  --k-paper: #f7f5f0;
+  --k-surface-1: #fffefa;
+  --k-surface-2: #efede5;
+  --k-ink-1: #1f241f;
+  --k-ink-2: #494f48;
+  --k-ink-3: #5b625a;
+  --k-border: #e5e2d8;
+  --k-border-strong: #d3d0c4;
+  --k-accent: #3f5a4b;
+  --k-accent-soft: #e4ebe5;
+  --k-danger: #9e3a3a;
+  --k-danger-soft: #f8e8e5;
+  --k-success: #356347;
+  --k-success-soft: #e6f0e9;
+  --k-warn: #7e5a20;
+  --k-warn-soft: #f6edd9;
+  --k-overlay: rgb(31 36 31 / 32%);
+  --k-shadow-soft: 0 1px 1px rgb(31 36 31 / 3%), 0 2px 8px rgb(31 36 31 / 3%);
+  --k-shadow: 0 1px 2px rgb(31 36 31 / 5%), 0 10px 30px rgb(31 36 31 / 6%);
   --k-font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI",
     Roboto, "Helvetica Neue", Arial, sans-serif;
   --k-font-mono: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
+  --k-font-display: "Iowan Old Style", "Palatino Linotype", "Book Antiqua",
+    Palatino, Charter, Georgia, serif;
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --k-paper: #191c1b;
-  --k-surface-1: #232725;
-  --k-surface-2: #2c312e;
-  --k-ink-1: #ecede8;
-  --k-ink-2: #c5cbc4;
-  --k-ink-3: #a0a9a1;
-  --k-border: #363c38;
-  --k-border-strong: #454d47;
-  --k-accent: #a8c0ad;
-  --k-accent-soft: #2d3832;
-  --k-danger: #e4a3a1;
-  --k-danger-soft: #3a2928;
-  --k-success: #9cc7a9;
-  --k-success-soft: #24352b;
-  --k-warn: #d8b77c;
-  --k-warn-soft: #3a3020;
+  --k-paper: #151817;
+  --k-surface-1: #1e2220;
+  --k-surface-2: #292e2b;
+  --k-ink-1: #eceee7;
+  --k-ink-2: #c2c9c1;
+  --k-ink-3: #a3aca4;
+  --k-border: #323835;
+  --k-border-strong: #434a45;
+  --k-accent: #b2cbb8;
+  --k-accent-soft: #26332c;
+  --k-danger: #e8a9a5;
+  --k-danger-soft: #3a2827;
+  --k-success: #9dccad;
+  --k-success-soft: #21332a;
+  --k-warn: #ddbc82;
+  --k-warn-soft: #382e1e;
   --k-overlay: rgb(0 0 0 / 56%);
-  --k-shadow: 0 1px 2px rgb(0 0 0 / 20%), 0 8px 24px rgb(0 0 0 / 18%);
+  --k-shadow-soft: 0 1px 1px rgb(0 0 0 / 20%), 0 2px 10px rgb(0 0 0 / 14%);
+  --k-shadow: 0 1px 2px rgb(0 0 0 / 24%), 0 12px 32px rgb(0 0 0 / 22%);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]):not([data-theme="dark"]) {
     color-scheme: dark;
-    --k-paper: #191c1b;
-    --k-surface-1: #232725;
-    --k-surface-2: #2c312e;
-    --k-ink-1: #ecede8;
-    --k-ink-2: #c5cbc4;
-    --k-ink-3: #a0a9a1;
-    --k-border: #363c38;
-    --k-border-strong: #454d47;
-    --k-accent: #a8c0ad;
-    --k-accent-soft: #2d3832;
-    --k-danger: #e4a3a1;
-    --k-danger-soft: #3a2928;
-    --k-success: #9cc7a9;
-    --k-success-soft: #24352b;
-    --k-warn: #d8b77c;
-    --k-warn-soft: #3a3020;
+    --k-paper: #151817;
+    --k-surface-1: #1e2220;
+    --k-surface-2: #292e2b;
+    --k-ink-1: #eceee7;
+    --k-ink-2: #c2c9c1;
+    --k-ink-3: #a3aca4;
+    --k-border: #323835;
+    --k-border-strong: #434a45;
+    --k-accent: #b2cbb8;
+    --k-accent-soft: #26332c;
+    --k-danger: #e8a9a5;
+    --k-danger-soft: #3a2827;
+    --k-success: #9dccad;
+    --k-success-soft: #21332a;
+    --k-warn: #ddbc82;
+    --k-warn-soft: #382e1e;
     --k-overlay: rgb(0 0 0 / 56%);
-    --k-shadow: 0 1px 2px rgb(0 0 0 / 20%), 0 8px 24px rgb(0 0 0 / 18%);
+    --k-shadow-soft: 0 1px 1px rgb(0 0 0 / 20%), 0 2px 10px rgb(0 0 0 / 14%);
+    --k-shadow: 0 1px 2px rgb(0 0 0 / 24%), 0 12px 32px rgb(0 0 0 / 22%);
   }
 }
 
@@ -125,6 +131,27 @@ body {
   h3,
   h4 {
     letter-spacing: -0.018em;
+  }
+
+  .font-display {
+    font-family: var(--k-font-display);
+    letter-spacing: -0.012em;
+  }
+}
+
+@layer components {
+  /* The small uppercase label used above titles and for section eyebrows. */
+  .label-caps {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--k-ink-3);
+  }
+
+  /* A quiet hairline used to divide groups without boxing them. */
+  .rule-quiet {
+    border-color: var(--k-border);
   }
 }
 

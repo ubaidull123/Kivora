@@ -48,6 +48,20 @@ const groups = [
   },
 ];
 
+function BrandMark() {
+  return (
+    <span className="relative flex h-8 w-8 items-center justify-center rounded-[10px] bg-ink-1">
+      <span className="font-display text-[17px] font-semibold leading-none text-paper">
+        K
+      </span>
+      <span
+        aria-hidden
+        className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-accent"
+      />
+    </span>
+  );
+}
+
 function HealthStatus({ compact = false }: { compact?: boolean }) {
   const { data, isError, isPending } = useQuery({
     queryKey: ["health"],
@@ -93,12 +107,10 @@ function HealthStatus({ compact = false }: { compact?: boolean }) {
 
 function Navigation({ onNavigate }: { onNavigate?: () => void }) {
   return (
-    <nav className="flex-1 space-y-5 overflow-y-auto px-2.5 py-4" aria-label="Main navigation">
+    <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4" aria-label="Main navigation">
       {groups.map((group) => (
         <div key={group.label}>
-          <p className="px-2 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-3">
-            {group.label}
-          </p>
+          <p className="label-caps px-2 pb-1.5">{group.label}</p>
           <div className="space-y-0.5">
             {group.items.map((item) => {
               const Icon = item.icon;
@@ -110,15 +122,30 @@ function Navigation({ onNavigate }: { onNavigate?: () => void }) {
                   onClick={onNavigate}
                   className={({ isActive }) =>
                     cn(
-                      "flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[13px] font-medium transition-colors",
+                      "relative flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-[13px] font-medium transition-colors duration-150",
                       isActive
-                        ? "bg-accent-soft text-accent"
-                        : "text-ink-2 hover:bg-surface-2 hover:text-ink-1",
+                        ? "bg-surface-2 text-ink-1"
+                        : "text-ink-2 hover:bg-surface-2/60 hover:text-ink-1",
                     )
                   }
                 >
-                  <Icon className="h-4 w-4 shrink-0" />
-                  {item.label}
+                  {({ isActive }) => (
+                    <>
+                      {isActive ? (
+                        <span
+                          aria-hidden
+                          className="absolute -left-3 top-1/2 h-4 w-[3px] -translate-y-1/2 rounded-r-full bg-accent"
+                        />
+                      ) : null}
+                      <Icon
+                        className={cn(
+                          "h-4 w-4 shrink-0",
+                          isActive ? "text-accent" : "text-ink-3",
+                        )}
+                      />
+                      {item.label}
+                    </>
+                  )}
                 </NavLink>
               );
             })}
@@ -161,24 +188,27 @@ export function AppShell() {
 
   const sidebar = (
     <>
-      <div className="flex h-14 items-center justify-between border-b border-border px-4">
+      <div className="flex h-16 items-center justify-between px-4">
         <Link
           to="/"
           onClick={() => setDrawerOpen(false)}
-          className="flex items-center gap-2.5 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          className="flex items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
-          <span className="flex h-7 w-7 items-center justify-center rounded-md bg-ink-1 text-[12px] font-bold text-paper">
-            K
-          </span>
-          <span className="text-sm font-semibold tracking-tight text-ink-1">
-            Kivora
+          <BrandMark />
+          <span className="leading-none">
+            <span className="font-display block text-[17px] font-semibold text-ink-1">
+              Kivora
+            </span>
+            <span className="label-caps mt-1 block text-[8px] tracking-[0.22em]">
+              study workspace
+            </span>
           </span>
         </Link>
         <button
           type="button"
           onClick={() => setDrawerOpen(false)}
           aria-label="Close navigation"
-          className="rounded-md p-1.5 text-ink-3 hover:bg-surface-2 hover:text-ink-1 md:hidden"
+          className="rounded-lg p-1.5 text-ink-3 hover:bg-surface-2 hover:text-ink-1 md:hidden"
         >
           <X className="h-4 w-4" />
         </button>
@@ -189,13 +219,24 @@ export function AppShell() {
           to="/settings"
           onClick={() => setDrawerOpen(false)}
           className={cn(
-            "flex h-8 items-center gap-2.5 rounded-md px-2 text-[13px] font-medium",
+            "relative flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-[13px] font-medium transition-colors duration-150",
             location.pathname === "/settings"
-              ? "bg-accent-soft text-accent"
-              : "text-ink-2 hover:bg-surface-2 hover:text-ink-1",
+              ? "bg-surface-2 text-ink-1"
+              : "text-ink-2 hover:bg-surface-2/60 hover:text-ink-1",
           )}
         >
-          <Settings className="h-4 w-4" />
+          {location.pathname === "/settings" ? (
+            <span
+              aria-hidden
+              className="absolute -left-3 top-1/2 h-4 w-[3px] -translate-y-1/2 rounded-r-full bg-accent"
+            />
+          ) : null}
+          <Settings
+            className={cn(
+              "h-4 w-4",
+              location.pathname === "/settings" ? "text-accent" : "text-ink-3",
+            )}
+          />
           Settings
         </Link>
         <div className="flex items-center justify-between px-2 pt-1">
@@ -212,12 +253,12 @@ export function AppShell() {
     <div className="min-h-screen bg-paper text-ink-1">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-md focus:bg-surface-1 focus:px-3 focus:py-2 focus:text-sm focus:text-ink-1"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-surface-1 focus:px-3 focus:py-2 focus:text-sm focus:text-ink-1 focus:shadow-[var(--k-shadow)]"
       >
         Skip to content
       </a>
 
-      <aside className="fixed inset-y-0 left-0 z-20 hidden w-[228px] flex-col border-r border-border bg-surface-1 md:flex">
+      <aside className="fixed inset-y-0 left-0 z-20 hidden w-[232px] flex-col border-r border-border bg-paper md:flex">
         {sidebar}
       </aside>
 
@@ -229,26 +270,23 @@ export function AppShell() {
             className="absolute inset-0 bg-ink-1/30 backdrop-blur-[2px]"
             onClick={() => setDrawerOpen(false)}
           />
-          <aside className="relative flex h-full w-72 max-w-[85vw] flex-col border-r border-border bg-surface-1 shadow-xl">
+          <aside className="relative flex h-full w-72 max-w-[85vw] flex-col border-r border-border bg-paper shadow-xl">
             {sidebar}
           </aside>
         </div>
       ) : null}
 
-      <div className="md:pl-[228px]">
-        <header className="sticky top-0 z-10 flex h-14 items-center justify-between gap-4 border-b border-border bg-paper/90 px-4 backdrop-blur md:px-7">
+      <div className="md:pl-[232px]">
+        <header className="sticky top-0 z-10 flex h-14 items-center justify-between gap-4 bg-paper/90 px-4 backdrop-blur md:px-8">
           <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
               aria-label="Open navigation"
-              className="rounded-md p-1.5 text-ink-3 hover:bg-surface-2 hover:text-ink-1 md:hidden"
+              className="rounded-lg p-1.5 text-ink-3 hover:bg-surface-2 hover:text-ink-1 md:hidden"
             >
               <Menu className="h-5 w-5" />
             </button>
-            <span className="hidden whitespace-nowrap text-[12px] font-medium text-ink-3 lg:inline">
-              Local workspace
-            </span>
           </div>
 
           <form
@@ -256,13 +294,13 @@ export function AppShell() {
             className="relative hidden w-full max-w-sm md:block"
             role="search"
           >
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-3" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-3" />
             <input
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Search notes, assignments, courses"
               aria-label="Search"
-              className="h-8 w-full rounded-lg border border-border bg-surface-1 pl-8 pr-3 text-[12px] text-ink-1 transition-colors placeholder:text-ink-3 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15"
+              className="h-9 w-full rounded-lg bg-surface-2 pl-9 pr-3 text-[12.5px] text-ink-1 transition-colors placeholder:text-ink-3 focus:outline-none focus:ring-2 focus:ring-accent/20"
             />
           </form>
 
@@ -270,13 +308,13 @@ export function AppShell() {
             <Link
               to="/search"
               aria-label="Search"
-              className="rounded-md p-1.5 text-ink-3 hover:bg-surface-2 hover:text-ink-1 md:hidden"
+              className="rounded-lg p-1.5 text-ink-3 hover:bg-surface-2 hover:text-ink-1 md:hidden"
             >
               <Search className="h-4 w-4" />
             </Link>
             <Link
               to="/assistant"
-              className="hidden h-8 items-center gap-1.5 rounded-lg border border-border bg-surface-1 px-2.5 text-[12px] font-medium text-ink-2 hover:bg-surface-2 sm:flex"
+              className="hidden h-8 items-center gap-1.5 rounded-lg bg-surface-2 px-2.5 text-[12px] font-medium text-ink-2 transition-colors hover:text-ink-1 sm:flex"
             >
               <Sparkles className="h-3.5 w-3.5 text-accent" />
               Agent
@@ -291,7 +329,7 @@ export function AppShell() {
         <main
           id="main-content"
           tabIndex={-1}
-          className="mx-auto w-full max-w-[1120px] px-4 py-6 md:px-7 md:py-8"
+          className="mx-auto w-full max-w-[1080px] px-4 py-7 md:px-8 md:py-10"
         >
           <Outlet />
         </main>
