@@ -291,7 +291,20 @@ select {
 .markdown hr { border: 0; border-top: 1px solid var(--k-border); margin: 1.5rem 0; }
 .markdown img { max-width: 100%; border-radius: 8px; }
 
-/* Keep Sonner's rich-color toasts on Kivora's semantic palette. */
+/* Keep Sonner's toasts on Kivora's semantic palette: solid AA text on the
+   app surface, including descriptions (which default to reduced opacity). */
+html [data-sonner-toaster] [data-sonner-toast] {
+  --normal-bg: var(--k-surface-1);
+  --normal-text: var(--k-ink-1);
+  --normal-border: var(--k-border);
+  /* A toast caught mid-fade reads as low-contrast text. Keep it opaque;
+     the slide/transform still signals arrival. */
+  opacity: 1 !important;
+}
+html [data-sonner-toaster] [data-description] {
+  color: var(--k-ink-2) !important;
+  opacity: 1 !important;
+}
 html [data-sonner-toaster][data-sonner-theme="light"],
 html [data-sonner-toaster][data-sonner-theme="dark"] {
   --success-text: var(--k-success);
