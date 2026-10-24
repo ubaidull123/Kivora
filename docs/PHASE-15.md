@@ -100,6 +100,10 @@ assert that the report's MAE equals the executed notebook's output, complete
 the reviewer step with evidence, and confirm the plan survives a page restart.
 Scoring criteria: [`docs/agent/benchmark-suite.md`](agent/benchmark-suite.md).
 
+GitHub Actions run
+[`40094409678`](https://github.com/ubaidull123/Kivora/actions/runs/40094409678)
+completed green across Python, Web, Browser, and Windows installer jobs.
+
 ## Fixes during the phase
 
 - Structured extraction could receive a streaming context (the Work agent's

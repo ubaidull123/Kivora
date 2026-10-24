@@ -61,6 +61,7 @@ See:
 - [`docs/PHASE-14.5.md`](docs/PHASE-14.5.md) — persistent streaming Agent workspace, Ask/Work modes, pinned models
 - [`docs/PHASE-15.md`](docs/PHASE-15.md) — assignment agent capability: file ingestion, structured plans, sandboxed execution, vertical slice
 - [`docs/agent/execution-sandbox.md`](docs/agent/execution-sandbox.md) — the execution sandbox assessment and decision (D-24)
+- [`docs/agent/architecture.md`](docs/agent/architecture.md), [`tool-registry.md`](docs/agent/tool-registry.md), [`benchmark-suite.md`](docs/agent/benchmark-suite.md), [`security-evidence.md`](docs/agent/security-evidence.md), [`requirements-evidence.md`](docs/agent/requirements-evidence.md) — the Phase 15 evidence pack
 - [`RELEASE_NOTES.md`](RELEASE_NOTES.md) — what is in 0.1.0 and what is known
 - [`docs/RELEASE.md`](docs/RELEASE.md) — the release, Windows QA, signing, and rollback runbook
 - [`docs/BACKLOG.md`](docs/BACKLOG.md) — every deferred item, the phase-based work rule, and debugging/upgrade ownership

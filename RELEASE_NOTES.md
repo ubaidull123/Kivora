@@ -29,6 +29,15 @@ for Windows, with a matching macOS/Linux source install.
   connection, with a clear default and advanced limits collapsed by default.
   External MCP/plugin installation and per-connection credentials remain
   deferred.
+- Assignments can hold uploaded files (PDF, DOCX, XLSX, CSV, notebooks, and
+  source code). The Agent extracts a structured, editable work plan with
+  dependency-aware steps and rubric checks, reads the files as untrusted data,
+  produces an analysis notebook, executes it in a built-in WASM Python sandbox
+  (no network, no host files, killed at its time limit), and records
+  verification evidence against the plan steps. Reports can be built from the
+  captured results.
+- A single `settings.json` in the data folder adjusts Kivora's own limits
+  (chat rate, agent tool/wall/recursion budgets) with safe clamped ranges.
 - Automatic safety backups can run once a day at startup; old snapshots are
   pruned and backups can be deleted from Settings.
 - Portable JSON export can embed attachments and artifacts, and import restores
@@ -106,6 +115,11 @@ migrates automatically on launch; keep the previous installer for rollback.
 - CJK and Arabic PDF text still needs additional fonts (B-054).
 - Scheduled backups run only at startup; there is no continuous in-app backup
   scheduler (B-068).
+- Generated code runs only inside the WASM sandbox, where only the Python
+  standard library is available; numpy/pandas/matplotlib/scikit-learn are not
+  bundled yet.
+- Multi-model benchmark comparisons and a runtime numerical cross-check for
+  arbitrary reports remain deferred (B-094, B-095).
 - JSON import restores text data; artifact/attachment binaries travel in the
   ZIP export and full backup (B-055).
 - The Activity viewer pages the latest 500 runs with agent, status, and date
