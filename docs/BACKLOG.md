@@ -23,7 +23,7 @@ with an ID. When an item is resolved, mark it **Done** and add the commit hash.
 | 12 | Portable JSON with attachment/artifact binaries and summary history (commit `5d405eb`) | [`PHASE-12.md`](PHASE-12.md) §Limits |
 | 13 | Backup retention, automatic startup safety snapshots, and delete (commit `2a9d94c`) | [`PHASE-13.md`](PHASE-13.md) §Limits |
 | 14.5 | Persistent streaming Agent workspace, Ask/Work modes, and pinned chat models | [`PHASE-14.5.md`](PHASE-14.5.md) §Limits |
-| 15 | Assignment agent capability: ingestion, structured plans, sandboxed execution, vertical slice | [`PHASE-15.md`](PHASE-15.md) §Planned verification |
+| 15 | Assignment agent capability: ingestion, structured plans, sandboxed execution, vertical slice | [`PHASE-15.md`](PHASE-15.md) §Limits |
 
 ## Phase-based work rule
 
@@ -49,7 +49,7 @@ implemented as an ad-hoc change with no phase and no backlog entry.
 | 12 | Done | B-055, B-063 | Portable JSON and summary history |
 | 13 | Done | B-052 | Backup retention and safety |
 | 14.5 | Done | B-069–B-072, B-079 | Agent workspace refinement |
-| 15 | In progress | B-080–B-092 | Assignment agent capability |
+| 15 | Done | B-080–B-092, B-094–B-097 | Assignment agent capability |
 
 ### Debugging on a completed phase
 
@@ -216,10 +216,10 @@ in [`PHASE-15.md`](PHASE-15.md). The phase exits on the Task 4 vertical slice.
 | B-086 | 3 | Sandbox platform assessment and decision (D-24); capability probe with an honest "execution unavailable" state | TOOL-003, SAFE-002 | P0 | Done — `ff6dc49` |
 | B-087 | 3 | Constrained runner: filesystem, network, credential, CPU, memory, time, process-cleanup boundaries; no silent unrestricted fallback | TOOL-003, SAFE-002 | P0 | Done — `ff6dc49` |
 | B-088 | 3 | Execution evidence: recorded outputs, exit codes, logs, validation results | ASSIST-005, EVAL-003 | P0 | Done — `ff6dc49` |
-| B-089 | 4 | Vertical slice: automated e2e of the 9-step workflow on a synthetic ML assignment and dataset, with restart persistence | AG-006, K | P0 | Done |
-| B-090 | 5 | Benchmark fixtures and explicit scoring criteria (task success, execution correctness, artifact validity, rubric coverage, security compliance) | EVAL-001, EVAL-002 | P0 | Done |
-| B-091 | 5 | `docs/agent/` deliverables: architecture, tool registry, evaluation, security evidence, requirements ledger | J | P0 | Done |
-| B-092 | 5 | Regression pass over existing safety controls: rate limits, cancellation, crash recovery, quotas, injection defenses | H | P0 | Done |
+| B-089 | 4 | Vertical slice: automated e2e of the 9-step workflow on a synthetic ML assignment and dataset, with restart persistence | AG-006, K | P0 | Done — `4a79779` |
+| B-090 | 5 | Benchmark fixtures and explicit scoring criteria (task success, execution correctness, artifact validity, rubric coverage, security compliance) | EVAL-001, EVAL-002 | P0 | Done — `4a79779` |
+| B-091 | 5 | `docs/agent/` deliverables: architecture, tool registry, evaluation, security evidence, requirements ledger | J | P0 | Done — `4a79779` |
+| B-092 | 5 | Regression pass over existing safety controls: rate limits, cancellation, crash recovery, quotas, injection defenses | H | P0 | Done — `4a79779` |
 | B-094 | — | Multi-model benchmark comparisons and versioned regression baselines | EVAL-008 | P2 | Open |
 | B-095 | — | Runtime numerical cross-check for arbitrary reports (beyond the slice assertion) | ASSIST-006 | P1 | Open |
 | B-096 | — | Dedicated review screen summarizing created/failed/unverified output | ASSIST-008, UIA-002 | P1 | Open |
