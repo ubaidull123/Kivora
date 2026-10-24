@@ -9,7 +9,7 @@ one app-data folder, backed by SQLite.
 
 ## Status
 
-**Release candidate — Phase 15 complete.** Courses, assignments, checklists, notes with
+**Release candidate — Phase 16 complete.** Courses, assignments, checklists, notes with
 autosave, FTS5 search, attachments, the home dashboard, Upcoming, and Calendar
 are working alongside the full artifact set: DOCX, PDF, PPTX, XLSX, CSV, JSON,
 Jupyter notebooks, Python/JS/TS/SQL, ZIP, Mermaid SVG, and static SVG.
@@ -60,6 +60,7 @@ See:
 - [`docs/PHASE-13.md`](docs/PHASE-13.md) — backup retention and automatic safety snapshots
 - [`docs/PHASE-14.5.md`](docs/PHASE-14.5.md) — persistent streaming Agent workspace, Ask/Work modes, pinned models
 - [`docs/PHASE-15.md`](docs/PHASE-15.md) — assignment agent capability: file ingestion, structured plans, sandboxed execution, vertical slice
+- [`docs/PHASE-16.md`](docs/PHASE-16.md) — premium UX and visual redesign: tokens, hierarchy, Activity/Settings/Assistant
 - [`docs/agent/execution-sandbox.md`](docs/agent/execution-sandbox.md) — the execution sandbox assessment and decision (D-24)
 - [`docs/agent/architecture.md`](docs/agent/architecture.md), [`tool-registry.md`](docs/agent/tool-registry.md), [`benchmark-suite.md`](docs/agent/benchmark-suite.md), [`security-evidence.md`](docs/agent/security-evidence.md), [`requirements-evidence.md`](docs/agent/requirements-evidence.md) — the Phase 15 evidence pack
 - [`RELEASE_NOTES.md`](RELEASE_NOTES.md) — what is in 0.1.0 and what is known

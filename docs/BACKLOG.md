@@ -24,6 +24,7 @@ with an ID. When an item is resolved, mark it **Done** and add the commit hash.
 | 13 | Backup retention, automatic startup safety snapshots, and delete (commit `2a9d94c`) | [`PHASE-13.md`](PHASE-13.md) §Limits |
 | 14.5 | Persistent streaming Agent workspace, Ask/Work modes, and pinned chat models | [`PHASE-14.5.md`](PHASE-14.5.md) §Limits |
 | 15 | Assignment agent capability: ingestion, structured plans, sandboxed execution, vertical slice | [`PHASE-15.md`](PHASE-15.md) §Limits |
+| 16 | Premium UX and visual redesign: tokens, flat hierarchy, Activity/Settings/Assistant, QA screenshots (commit `dac44da`) | [`PHASE-16.md`](PHASE-16.md) §Limits |
 
 ## Phase-based work rule
 
@@ -50,6 +51,7 @@ implemented as an ad-hoc change with no phase and no backlog entry.
 | 13 | Done | B-052 | Backup retention and safety |
 | 14.5 | Done | B-069–B-072, B-079 | Agent workspace refinement |
 | 15 | Done | B-080–B-092, B-094–B-097 | Assignment agent capability |
+| 16 | Done | B-098 | Premium UX and visual redesign |
 
 ### Debugging on a completed phase
 
@@ -225,6 +227,12 @@ in [`PHASE-15.md`](PHASE-15.md). The phase exits on the Task 4 vertical slice.
 | B-096 | — | Dedicated review screen summarizing created/failed/unverified output | ASSIST-008, UIA-002 | P1 | Open |
 | B-097 | — | Artifact version lineage between successive versions | DOC-006 | P2 | Open |
 | B-093 | — | User-adjustable limits in `settings.json` (chat rate, agent tool/wall/recursion budgets), clamped, malformed-safe, created with defaults | SAFE-011, UIA-004 | P0 | Done — `385724c` |
+
+### Phase 16 — Premium UX and visual redesign
+
+| ID | Area | Item | Why | Target | Priority | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| B-098 | UX | Design tokens and typography refresh, flat borderless hierarchy, Activity/Settings/Assistant redraw, shared components, light/dark QA screenshots | The interface was clean but generic: nested containers, flat hierarchy, weak identity | Phase 16 | P1 | Done — `dac44da` |
 
 ### Phase 13 follow-ups
 
