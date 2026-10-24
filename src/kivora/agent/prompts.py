@@ -8,6 +8,7 @@ def work_system_prompt(
     context_label: str | None,
     context_text: str,
     history_text: str,
+    tool_limit: int = 8,
 ) -> str:
     context = context_text.strip() or "No workspace context is selected."
     selected: list[str] = []
@@ -21,7 +22,7 @@ def work_system_prompt(
     return (
         "You are Kivora's local study agent in Work mode. Complete the "
         "student's task with the available tools. Work efficiently: inspect "
-        "only the sources you need, use at most six action-tool calls, and do "
+        f"only the sources you need, use at most {tool_limit} tool calls, and do "
         "not call the same tool with the same arguments twice. When the "
         "evidence is sufficient, stop calling tools and write the final "
         "answer. Never claim an action succeeded unless a tool returned a "

@@ -1,13 +1,26 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import tempfile
 import time
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
+
+logger = logging.getLogger(__name__)
+
+LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
+def base_url_host(base_url: str) -> str:
+    try:
+        return (urlparse(base_url.strip()).hostname or "").lower()
+    except ValueError:
+        return ""
 
 
 class ChatModelConfig(BaseModel):
@@ -38,6 +51,26 @@ class AIConfig(BaseModel):
     default_chat_model: str | None = None
     key_saved: bool = False
     key_hint: str | None = None
+
+    @field_validator("base_url")
+    @classmethod
+    def _base_url(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            return value
+        try:
+            parsed = urlparse(value)
+        except ValueError as exc:
+            raise ValueError("base_url is not a valid URL") from exc
+        if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+            raise ValueError("base_url must start with http:// or https://")
+        if parsed.username or parsed.password:
+            raise ValueError("base_url must not contain credentials")
+        if parsed.scheme == "http" and parsed.hostname.lower() not in LOOPBACK_HOSTS:
+            raise ValueError(
+                "base_url must use https unless it points at this computer"
+            )
+        return value
 
     @field_validator("chat_models")
     @classmethod
@@ -151,13 +184,25 @@ class ConfigStore:
                 payload = json.loads(self.path.read_text(encoding="utf-8"))
                 self._config = AppConfig.model_validate(payload)
             except (OSError, ValueError, json.JSONDecodeError):
-                # A corrupt config is recoverable; keep the defaults.
+                # A corrupt config is recoverable, but never silently
+                # destroy it: keep a copy before writing the defaults.
+                self._preserve_corrupt_copy()
                 self._config = AppConfig()
                 self.save(self._config)
         else:
             self._config = AppConfig()
             self.save(self._config)
         return self._config
+
+    def _preserve_corrupt_copy(self) -> None:
+        backup = self.path.with_name(
+            f"{self.path.name}.corrupt-{time.strftime('%Y%m%d-%H%M%S')}"
+        )
+        try:
+            os.replace(self.path, backup)
+            logger.warning("config.json was unreadable; kept a copy at %s", backup)
+        except OSError:
+            logger.warning("config.json was unreadable and could not be copied")
 
     def save(self, config: AppConfig) -> AppConfig:
         self.path.parent.mkdir(parents=True, exist_ok=True)

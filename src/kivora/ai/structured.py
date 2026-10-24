@@ -17,11 +17,26 @@ def invoke_structured[T: BaseModel](
     messages: list[Any],
 ) -> tuple[T, Any]:
     """Use LangChain structured output, with a JSON fallback for providers
-    that do not implement function calling or JSON schemas."""
+    that do not implement function calling or JSON schemas.
+
+    Structured extraction must never stream: a caller's streaming context
+    (e.g. the Work agent's token stream, whose callbacks propagate through
+    context vars into nested calls) makes ``with_structured_output`` return
+    unparsed streamed content. Disable streaming for the structured call
+    and for the JSON fallback.
+    """
+    call_model = model
+
+    if hasattr(model, "model_copy"):
+        try:
+            call_model = model.model_copy(update={"disable_streaming": True})
+        except Exception:  # noqa: BLE001 - non-pydantic models keep as-is
+            call_model = model
+
 
     try:
-        runnable = model.with_structured_output(schema, include_raw=True)
-        result = runnable.invoke(messages)
+        runnable = call_model.with_structured_output(schema, include_raw=True)
+        result = runnable.invoke(messages, config={"callbacks": []})
         if isinstance(result, dict):
             parsed = result.get("parsed")
             raw = result.get("raw")
@@ -44,7 +59,7 @@ def invoke_structured[T: BaseModel](
             "commentary.",
         )
     ]
-    raw = model.invoke(fallback_messages)
+    raw = call_model.invoke(fallback_messages, config={"callbacks": []})
     content = _content_to_text(getattr(raw, "content", raw))
     payload = _extract_json(content)
     try:

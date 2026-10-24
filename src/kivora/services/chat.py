@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -13,6 +14,7 @@ from typing import Any
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 from sqlalchemy import func, or_, select
 
+from kivora.agent.config import delete_thread
 from kivora.agent.runtime import (
     WorkAgentCancelled,
     WorkAgentRuntime,
@@ -277,9 +279,43 @@ def _run_out(run: ChatRun) -> ChatRunOut:
 
 
 
+_START_LOCK = threading.Lock()
+
+
 class ChatService:
     def __init__(self, context: AppContext) -> None:
         self.context = context
+
+    def _daily_tokens_remaining(self) -> int:
+        """Tokens left today across chat runs and one-shot agent runs."""
+        config = self.context.config.ai
+        timezone = timezone_or_utc(self.context.config.timezone)
+        day_start = day_start_utc(local_today(timezone), timezone)
+        with self.context.db.session() as session:
+            chat_tokens = int(
+                session.scalar(
+                    select(
+                        func.coalesce(
+                            func.sum(ChatRun.input_tokens + ChatRun.output_tokens), 0
+                        )
+                    ).where(ChatRun.started_at >= day_start)
+                )
+                or 0
+            )
+            agent_tokens = int(
+                session.scalar(
+                    select(
+                        func.coalesce(
+                            func.sum(AgentRun.input_tokens + AgentRun.output_tokens), 0
+                        )
+                    ).where(
+                        AgentRun.started_at >= day_start,
+                        AgentRun.status != "rate_limited",
+                    )
+                )
+                or 0
+            )
+        return max(0, config.daily_token_cap - chat_tokens - agent_tokens)
 
     # ------------------------------------------------------------------
     # Model and context resolution
@@ -334,7 +370,7 @@ class ChatService:
             base_url=config.base_url,
         )
 
-    def _model_for(self, run: Any):  # noqa: ANN201
+    def _model_for(self, run: Any, *, min_output_tokens: int | None = None):  # noqa: ANN201
         config = self.context.config.ai
         if not config.enabled:
             raise ChatAIDisabledError("Enable AI in Settings first.")
@@ -342,7 +378,12 @@ class ChatService:
         if not key and provider_requires_key(config.provider):
             raise ChatProviderError("Add an API key in Settings first.")
         try:
-            return build_model(config, key, model_name=run.model or config.model)
+            return build_model(
+                config,
+                key,
+                model_name=run.model or config.model,
+                min_output_tokens=min_output_tokens,
+            )
         except AIUnavailableError as exc:
             raise ChatProviderError(str(exc)) from exc
 
@@ -775,8 +816,28 @@ class ChatService:
             raise ChatValidationError("Write a message first.")
         resolved = self.resolve_model(payload.model_id)
         bundle = self.resolve_context(payload.context_type, payload.context_id)
-        self._check_limits()
+        # Limits and the one-active-run rule are check-then-insert; serialise
+        # them so a double click cannot start two runs.
+        with _START_LOCK:
+            self._check_limits()
+            return self._insert_run(
+                conversation_id,
+                payload,
+                resolved,
+                bundle,
+                content,
+                retry_assistant_message_id,
+            )
 
+    def _insert_run(
+        self,
+        conversation_id: str,
+        payload: ChatMessageCreate,
+        resolved: ResolvedChatModel,
+        bundle: ContextBundle,
+        content: str,
+        retry_assistant_message_id: str | None,
+    ) -> ChatMessageStarted:
         with self.context.db.session() as session:
             conversation = self._get_conversation(session, conversation_id)
             self._assert_no_active_run(session, conversation_id)
@@ -915,6 +976,25 @@ class ChatService:
             payload,
             retry_assistant_message_id=assistant_message_id,
         )
+
+    def mark_run_failed(self, run_id: str, message: str) -> None:
+        """Last resort: a worker died, so the run must not stay active forever."""
+        with self.context.db.session() as session:
+            run = session.get(ChatRun, run_id)
+            if run is None or run.status not in INTERRUPTIBLE_STATUSES:
+                return
+            run.status = "failed"
+            run.error_code = "internal_error"
+            run.error_message = message
+            run.finished_at = utcnow()
+            if run.assistant_message_id:
+                assistant = session.get(ChatMessage, run.assistant_message_id)
+                if assistant is not None and assistant.status == "streaming":
+                    assistant.status = "failed"
+                    assistant.error_code = "internal_error"
+                    assistant.error_message = message
+                    assistant.updated_at = utcnow()
+            session.commit()
 
     def recover_interrupted_runs(self) -> int:
         with self.context.db.session() as session:
@@ -1294,7 +1374,11 @@ class ChatService:
                     message.error_message = "Generation cancelled."
                     message.updated_at = utcnow()
             session.commit()
-            return True
+            conversation_id = run.conversation_id
+        delete_thread(
+            str(self.context.paths.agent_checkpoints), conversation_id, run_id
+        )
+        return True
 
     # ------------------------------------------------------------------
     # Run execution
@@ -1338,7 +1422,17 @@ class ChatService:
             )
             if user is None or assistant is None:
                 return "missing"
-            bundle = self.resolve_context(user.context_type, user.context_id)
+            context_error: ChatError | None = None
+            try:
+                bundle = self.resolve_context(user.context_type, user.context_id)
+            except ChatError as exc:
+                context_error = exc
+                bundle = ContextBundle(None, None, None, "")
+            prior_tool_calls = (
+                int((run.result_json or {}).get("guard_calls", 0) or 0)
+                if resuming
+                else 0
+            )
             assistant_id = assistant.id
             mode = run.mode
             conversation_id = run.conversation_id
@@ -1360,6 +1454,18 @@ class ChatService:
                 },
             )
 
+        if context_error is not None:
+            # Never leave the run "running": that would block the whole
+            # conversation until Kivora restarts.
+            self._finish_failed(
+                run_id,
+                assistant_id,
+                "invalid_chat_request",
+                str(context_error),
+                started,
+                emit,
+            )
+            return "failed"
         if resuming:
             emit(
                 "status_changed",
@@ -1397,7 +1503,7 @@ class ChatService:
                         "This model has not passed the Work tool-calling probe. "
                         "Test it in Settings or choose another model."
                     )
-                model = self._model_for(run_snapshot)
+                model = self._model_for(run_snapshot, min_output_tokens=4096)
                 runtime = WorkAgentRuntime(
                     self.context,
                     model=model,
@@ -1413,6 +1519,8 @@ class ChatService:
                     checkpoints_path=str(self.context.paths.agent_checkpoints),
                     emit=emit,
                     cancel_event=cancel_event,
+                    prior_tool_calls=prior_tool_calls,
+                    token_allowance=self._daily_tokens_remaining(),
                 )
                 outcome = runtime.execute(
                     input_text=None if resuming else user_content,

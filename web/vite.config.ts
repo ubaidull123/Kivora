@@ -39,8 +39,31 @@ function copyPyodide(): Plugin {
   };
 }
 
+/**
+ * The production server attaches a locked-down Content-Security-Policy to the
+ * sandbox worker (see sandbox_worker_csp in src/kivora/api/app.py). Mirror it
+ * in the dev server so the boundary is exercised during development too.
+ */
+function sandboxWorkerCsp(): Plugin {
+  return {
+    name: "sandbox-worker-csp",
+    configureServer(server) {
+      server.middlewares.use("/sandbox/worker.js", (request, response, next) => {
+        const host = request.headers.host ?? "127.0.0.1:5173";
+        const origin = `http://${host}`;
+        response.setHeader(
+          "Content-Security-Policy",
+          `default-src 'none'; script-src ${origin}/pyodide/ ${origin}/sandbox/ 'wasm-unsafe-eval'; ` +
+            "connect-src 'none'; img-src 'none'; form-action 'none'; base-uri 'none'",
+        );
+        next();
+      });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), copyPyodide()],
+  plugins: [react(), tailwindcss(), copyPyodide(), sandboxWorkerCsp()],
   server: {
     host: "127.0.0.1",
     port: 5173,

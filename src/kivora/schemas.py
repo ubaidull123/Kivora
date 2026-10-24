@@ -133,6 +133,7 @@ class ArtifactOut(BaseModel):
     created_at: datetime
     download_url: str
     validation: dict
+    assignment_id: str | None = None
 
 
 class FormatOut(BaseModel):
@@ -751,6 +752,7 @@ class ExecutionRecordIn(BaseModel):
     plan_id: str | None = Field(default=None, max_length=26)
     step_id: str | None = Field(default=None, max_length=26)
     assignment_id: str | None = Field(default=None, max_length=26)
+    source_artifact_id: str | None = Field(default=None, max_length=26)
     title: str = Field(default="Executed notebook", max_length=200)
     notebook: str = Field(min_length=2, max_length=2_000_000)
     duration_ms: int = Field(default=0, ge=0, le=3_600_000)

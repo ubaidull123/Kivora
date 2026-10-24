@@ -116,6 +116,7 @@ export interface Artifact {
   created_at: string;
   download_url: string;
   validation: ArtifactValidation;
+  assignment_id?: string | null;
 }
 
 export interface CreateArtifactPayload {
@@ -1031,6 +1032,7 @@ export const api = {
     plan_id?: string;
     step_id?: string;
     assignment_id?: string;
+    source_artifact_id?: string;
     title?: string;
     notebook: string;
     duration_ms?: number;

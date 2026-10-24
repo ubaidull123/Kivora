@@ -17,6 +17,7 @@ from kivora.desktop import run_window, wait_for_url
 logger = logging.getLogger("kivora")
 
 COMPLETION_SHELLS = ("bash", "zsh", "fish", "powershell")
+LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
 
 def completion_script(shell: str) -> str:
@@ -25,7 +26,7 @@ def completion_script(shell: str) -> str:
         return """# Kivora bash completion
 _kivora() {
   local cur="${COMP_WORDS[COMP_CWORD]}"
-  COMPREPLY=( $(compgen -W "--data-dir --port --host --web --desktop --headless --no-browser --debug --version --completions" -- "$cur") )
+  COMPREPLY=( $(compgen -W "--data-dir --port --host --web --desktop --headless --no-browser --allow-remote --debug --version --completions" -- "$cur") )
 }
 complete -F _kivora kivora
 """
@@ -110,6 +111,14 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--data-dir", help="Use a custom data folder (portable mode).")
     parser.add_argument("--port", type=int, default=4317, help="Local API port.")
     parser.add_argument("--host", default="127.0.0.1", help="Bind address (local only by default).")
+    parser.add_argument(
+        "--allow-remote",
+        action="store_true",
+        help=(
+            "Allow a non-loopback --host. Kivora has no accounts: anyone who can "
+            "reach the port can read and change your workspace."
+        ),
+    )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
         "--web",
@@ -180,10 +189,18 @@ def main(argv: list[str] | None = None) -> int:
     if args.completions:
         print(completion_script(args.completions), end="")
         return 0
+    if args.host.lower() not in LOOPBACK_HOSTS and not args.allow_remote:
+        print(
+            f"Refusing to listen on {args.host}: Kivora has no sign-in, so anyone "
+            "on the network could read your workspace. Use --allow-remote to "
+            "override.",
+            file=sys.stderr,
+        )
+        return 2
     mode = choose_mode(args)
     port = find_free_port(args.port)
     context = AppContext.create(data_dir=args.data_dir, debug=args.debug)
-    app = create_app(context)
+    app = create_app(context, allowed_hosts={args.host})
     base_url = f"http://{args.host}:{port}"
     health_url = f"{base_url}/api/health"
 

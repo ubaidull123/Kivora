@@ -11,6 +11,7 @@ into the plan step.
 from __future__ import annotations
 
 import json
+import uuid
 from dataclasses import dataclass
 
 from kivora.artifacts import UnsupportedFormatError
@@ -24,6 +25,29 @@ from kivora.schemas import (
 )
 from kivora.services.artifacts import ArtifactService
 from kivora.services.plans import PlanService
+
+
+def _code_sources(notebook: dict) -> list[str]:
+    return [
+        _cell_source(cell)
+        for cell in notebook.get("cells", [])
+        if isinstance(cell, dict) and cell.get("cell_type") == "code"
+    ]
+
+
+def _ensure_cell_ids(notebook: dict) -> None:
+    """nbformat 4.5+ requires every cell to carry a unique id."""
+    seen: set[str] = set()
+    for cell in notebook.get("cells", []):
+        if not isinstance(cell, dict):
+            continue
+        cell_id = cell.get("id")
+        if not isinstance(cell_id, str) or not cell_id or cell_id in seen:
+            cell_id = uuid.uuid4().hex[:8]
+            cell["id"] = cell_id
+        seen.add(cell_id)
+    if notebook.get("nbformat") == 4 and (notebook.get("nbformat_minor") or 0) < 5:
+        notebook["nbformat_minor"] = 5
 
 MAX_NOTEBOOK_JSON_CHARS = 2_000_000
 MAX_RECORDED_OUTPUT_CHARS = 40_000
@@ -142,6 +166,10 @@ class ExecutionService:
                 "The notebook must be an object with a cells list"
             )
 
+        if payload.source_artifact_id:
+            self._verify_source(payload.source_artifact_id, notebook)
+        _ensure_cell_ids(notebook)
+
         evidence = derive_evidence(notebook)
         service = ArtifactService(self.context)
         try:
@@ -156,7 +184,13 @@ class ExecutionService:
 
         plan = None
         if payload.step_id is not None:
-            plan = self._record_step(payload, evidence)
+            try:
+                plan = self._record_step(payload, evidence)
+            except Exception:
+                # Do not leave an "executed" artifact behind for a step that
+                # refused the evidence.
+                service.delete(artifact.id)
+                raise
 
         return ExecutionOut(
             artifact=ArtifactOut(
@@ -169,6 +203,7 @@ class ExecutionService:
                 created_at=artifact.created_at,
                 download_url=f"/api/artifacts/{artifact.id}/download",
                 validation=artifact.validation_json,
+                assignment_id=artifact.assignment_id,
             ),
             evidence={
                 "cells": evidence.cells,
@@ -184,6 +219,25 @@ class ExecutionService:
             },
             plan=plan,
         )
+
+    def _verify_source(self, source_artifact_id: str, executed: dict) -> None:
+        """The executed notebook must carry the stored notebook's exact code."""
+        service = ArtifactService(self.context)
+        source = service.get(source_artifact_id)
+        if source is None or source.deleted_at is not None or source.format != "ipynb":
+            raise ExecutionValidationError("The source notebook was not found")
+        try:
+            original = json.loads(service.path_for(source).read_text(encoding="utf-8"))
+        except (OSError, ValueError, PermissionError) as exc:
+            raise ExecutionValidationError(
+                "The source notebook could not be read"
+            ) from exc
+        if not isinstance(original, dict) or _code_sources(original) != _code_sources(
+            executed
+        ):
+            raise ExecutionValidationError(
+                "The executed notebook does not match the stored notebook's code"
+            )
 
     def _record_step(self, payload: ExecutionRecordIn, evidence: NotebookEvidence):
         if payload.step_id is None:

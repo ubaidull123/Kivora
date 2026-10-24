@@ -389,6 +389,16 @@ class AgentService:
             self._finish_run(session, run.id, "rate_limited", error_code=code)
             return run.id
 
+    def _fail_unusable(self, run_id: str, started: float) -> None:
+        with self.context.db.session() as session:
+            self._finish_run(
+                session,
+                run_id,
+                "error",
+                error_code="invalid_structured_response",
+                duration_ms=int((time.perf_counter() - started) * 1000),
+            )
+
     @staticmethod
     def _stage(on_stage: Callable[[str], None] | None, stage: str) -> None:
         if on_stage is not None:
@@ -413,6 +423,7 @@ class AgentService:
         self,
         note_id: str,
         *,
+        allow_fallback: bool = True,
         cancel_event: Event | None = None,
         on_stage: Callable[[str], None] | None = None,
     ) -> SummarizeResponse:
@@ -426,6 +437,7 @@ class AgentService:
             )
             if note is None:
                 raise AgentTargetNotFoundError("Note not found")
+            source_version = note.version
 
         config, model = self._model()
         timezone = timezone_or_utc(self.context.config.timezone)
@@ -481,11 +493,15 @@ class AgentService:
             self._check_cancel(cancel_event)
             bullets = [item.strip() for item in parsed.bullets if item.strip()]
             if len(bullets) != 3:
-                bullets = self._fallback_summary(note.body)
-                status = "fallback"
-            else:
-                status = "ok"
+                raise StructuredInvocationError("The summary did not have 3 bullets")
+            status = "ok"
         except StructuredInvocationError:
+            if not allow_fallback:
+                self._fail_unusable(run_id, started)
+                raise AIProviderError(
+                    "The model did not return a usable summary. "
+                    "The note was not changed."
+                ) from None
             bullets = self._fallback_summary(note.body)
             status = "fallback"
         except AgentCancelledError:
@@ -522,13 +538,15 @@ class AgentService:
             stored = session.get(Note, note_id)
             if stored is None:
                 raise AgentTargetNotFoundError("Note not found")
+            # The summary describes the body that was read, not whatever
+            # autosave wrote while the model was thinking.
             stored.summary = summary
-            stored.summary_version = stored.version
+            stored.summary_version = source_version
             record = NoteSummaryRecord(
                 id=new_id(),
                 note_id=note_id,
                 summary=summary,
-                source_version=stored.version,
+                source_version=source_version,
                 agent_run_id=run_id,
             )
             session.add(record)
@@ -571,6 +589,7 @@ class AgentService:
         self,
         assignment_id: str,
         *,
+        allow_fallback: bool = True,
         cancel_event: Event | None = None,
         on_stage: Callable[[str], None] | None = None,
     ) -> BreakdownResponse:
@@ -647,11 +666,15 @@ class AgentService:
             self._check_cancel(cancel_event)
             steps = [step.strip() for step in parsed.steps if step.strip()]
             if not 3 <= len(steps) <= 7:
-                steps = self._fallback_steps()
-                status = "fallback"
-            else:
-                status = "ok"
+                raise StructuredInvocationError("The checklist was not 3-7 steps")
+            status = "ok"
         except StructuredInvocationError:
+            if not allow_fallback:
+                self._fail_unusable(run_id, started)
+                raise AIProviderError(
+                    "The model did not return a usable checklist. "
+                    "The assignment was not changed."
+                ) from None
             steps = self._fallback_steps()
             status = "fallback"
         except AgentCancelledError:

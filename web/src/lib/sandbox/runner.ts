@@ -1,10 +1,13 @@
 // Main-thread API for the WASM Python sandbox (B-086, B-087).
 //
-// Isolation model: generated code runs in a Web Worker hosting a real WASM
-// VM (Pyodide) — no host filesystem, no sockets, no secrets, and nothing in
-// the app bridges data in or out. The wall clock is enforced here: when the
-// budget expires the worker is terminated outright, so no unbounded loop can
-// outlive the run. Output volume is capped inside the worker as well.
+// Isolation model: generated code runs in a Web Worker hosting a real WASM VM
+// (Pyodide). The worker is a standalone script (public/sandbox/worker.js)
+// whose own response carries a Content-Security-Policy with
+// `connect-src 'none'`, enforced by the browser: the code cannot reach /api,
+// the network, or any secret, not even through Python's `js` module. The
+// runtime files are fetched here and handed in, so the worker needs no
+// network to boot. The wall clock is enforced here: when the budget expires
+// the worker is terminated outright. Output volume is capped in the worker.
 
 export interface SandboxCellResult {
   index: number;
@@ -25,6 +28,30 @@ export interface SandboxProbe {
 }
 
 const DEFAULT_TIMEOUT_MS = 120_000;
+const WORKER_URL = "/sandbox/worker.js";
+const RUNTIME_FILES: ReadonlyArray<{ name: string; type: string }> = [
+  { name: "pyodide.asm.wasm", type: "application/wasm" },
+  { name: "python_stdlib.zip", type: "application/zip" },
+  { name: "pyodide-lock.json", type: "application/json" },
+  { name: "pyodide.mjs", type: "text/javascript" },
+  { name: "pyodide.asm.mjs", type: "text/javascript" },
+];
+
+type RuntimeFiles = Record<string, { bytes: ArrayBuffer; type: string }>;
+
+async function loadRuntimeFiles(): Promise<RuntimeFiles> {
+  const files: RuntimeFiles = {};
+  await Promise.all(
+    RUNTIME_FILES.map(async ({ name, type }) => {
+      const response = await fetch(`/pyodide/${name}`, { cache: "force-cache" });
+      if (!response.ok) {
+        throw new Error(`The sandbox runtime file ${name} is missing.`);
+      }
+      files[name] = { bytes: await response.arrayBuffer(), type };
+    }),
+  );
+  return files;
+}
 const MAX_OUTPUT_CHARS = 40_000;
 
 let probePromise: Promise<SandboxProbe> | null = null;
@@ -32,8 +59,10 @@ let probePromise: Promise<SandboxProbe> | null = null;
 export function probeSandbox(): Promise<SandboxProbe> {
   probePromise ??= (async () => {
     try {
-      const response = await fetch("/pyodide/pyodide.asm.wasm", {
-        method: "HEAD",
+      // A small GET is the reliable existence check: the static file server
+      // answers HEAD with 405, and the WASM payload itself is megabytes.
+      const response = await fetch("/pyodide/pyodide-lock.json", {
+        cache: "no-store",
       });
       if (response.ok) {
         return { available: true, reason: null };
@@ -66,12 +95,11 @@ export async function runNotebookInSandbox(
     Math.min(options?.timeoutMs ?? DEFAULT_TIMEOUT_MS, 3_600_000),
   );
   const started = performance.now();
+  const files = await loadRuntimeFiles();
 
   return await new Promise<SandboxRunResult>((resolve) => {
-    const worker = new Worker(
-      new URL("./worker.ts", import.meta.url),
-      { type: "module" },
-    );
+    // Classic worker: its CSP comes from the response headers of this URL.
+    const worker = new Worker(WORKER_URL);
     const cells: SandboxCellResult[] = [];
     const timer = setTimeout(() => {
       worker.terminate();
@@ -131,6 +159,7 @@ export async function runNotebookInSandbox(
       type: "run",
       sources,
       maxOutputChars: MAX_OUTPUT_CHARS,
+      files,
     });
   });
 }

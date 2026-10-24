@@ -11,7 +11,8 @@ from kivora.core.config import AIConfig
 
 EMAIL_RE = re.compile(r"\b[\w.+-]+@[\w-]+\.[\w.-]+\b")
 KEY_RE = re.compile(
-    r"\b(?:sk-[A-Za-z0-9_-]{12,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\b"
+    r"\b(?:sk-[A-Za-z0-9_-]{12,}|gsk_[A-Za-z0-9]{20,}|xai-[A-Za-z0-9]{20,}"
+    r"|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\b"
 )
 LONG_DIGITS_RE = re.compile(r"\b\d{13,}\b")
 
@@ -78,8 +79,15 @@ def provider_requires_key(provider: str) -> bool:
     return bool(preset["requires_key"])
 
 
+REQUEST_TIMEOUT_SECONDS = 60
+
+
 def build_model(
-    config: AIConfig, api_key: str | None, *, model_name: str | None = None
+    config: AIConfig,
+    api_key: str | None,
+    *,
+    model_name: str | None = None,
+    min_output_tokens: int | None = None,
 ) -> ChatOpenAI:
     if not config.base_url.strip():
         raise AIUnavailableError("Add a base URL for the AI provider.")
@@ -93,8 +101,8 @@ def build_model(
         base_url=config.base_url,
         api_key=key,  # type: ignore[arg-type]
         temperature=config.temperature,
-        max_completion_tokens=config.max_tokens,
-        timeout=20,
+        max_completion_tokens=max(config.max_tokens, min_output_tokens or 0),
+        timeout=REQUEST_TIMEOUT_SECONDS,
         max_retries=1,
     )
 

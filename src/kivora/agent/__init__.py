@@ -2,6 +2,7 @@ from kivora.agent.config import (
     MAX_ACTION_TOOL_CALLS,
     MAX_WALL_SECONDS,
     build_work_agent,
+    delete_thread,
     thread_id,
 )
 from kivora.agent.guard import ToolLoopGuard
@@ -24,6 +25,7 @@ __all__ = [
     "WorkOutcome",
     "WorkToolCallingUnsupported",
     "build_work_agent",
+    "delete_thread",
     "thread_id",
     "work_system_prompt",
 ]

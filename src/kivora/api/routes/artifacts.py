@@ -25,6 +25,7 @@ def _artifact_out(artifact: Artifact) -> ArtifactOut:
         created_at=artifact.created_at,
         download_url=f"/api/artifacts/{artifact.id}/download",
         validation=artifact.validation_json or {},
+        assignment_id=artifact.assignment_id,
     )
 
 

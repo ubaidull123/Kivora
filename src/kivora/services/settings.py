@@ -15,6 +15,7 @@ from kivora.core import secrets
 from kivora.core.config import (
     AIConfig,
     ConfigValidationError,
+    base_url_host,
     format_validation_errors,
 )
 from kivora.core.context import AppContext
@@ -132,13 +133,27 @@ def update_config(context: AppContext, update: ConfigUpdate) -> ConfigOut:
                 [{"field": "timezone", "message": str(exc)}]
             ) from exc
 
+    key_cleared = False
     if update.ai is not None:
+        new_host = base_url_host(update.ai.base_url or "")
+        old_host = base_url_host(context.config.ai.base_url)
+        if (
+            update.ai.base_url is not None
+            and new_host != old_host
+            and context.config.ai.key_saved
+        ):
+            # A saved key must never follow the app to a different server.
+            secrets.delete_api_key()
+            key_cleared = True
         ai_patch = update.ai.model_dump()
         if "chat_models" not in update.ai.model_fields_set:
             ai_patch.pop("chat_models", None)
         if "default_chat_model" not in update.ai.model_fields_set:
             ai_patch.pop("default_chat_model", None)
         patch["ai"] = ai_patch
+        if key_cleared:
+            patch["ai"]["key_saved"] = False
+            patch["ai"]["key_hint"] = None
 
     if patch:
         context.config_store.update(patch)
@@ -211,8 +226,18 @@ def test_ai(
         return AITestResponse(ok=False, message="Add a base URL and model first.")
 
     requires_key = provider_requires_key(config.provider)
+    endpoint_changed = base_url_host(config.base_url) != base_url_host(saved.base_url)
     if request is not None and request.api_key:
         key = request.api_key.strip()
+    elif requires_key and endpoint_changed:
+        # Never send the saved key to an endpoint it was not saved for.
+        return AITestResponse(
+            ok=False,
+            message=(
+                "Enter the API key to test a different server. The saved key "
+                "is only used with the saved server."
+            ),
+        )
     elif requires_key:
         key = secrets.get_api_key()
     else:

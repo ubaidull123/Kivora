@@ -33,6 +33,7 @@ name in that pack was "Cogstone"; the product is now **Kivora**.
 | D-25 | Attachment targets | **Attachments gain a target field (`note` default, `course`, `assignment`)** so assignment PDFs and datasets can be imported as first-class files | The Phase 15 slice imports assignment PDFs and datasets; note-only attachments cannot express that. | Notes-only attachments |
 | D-26 | Structured plan extraction | **Rubric/plan extraction requires AI; manual plan creation and editing always available** | Extraction is model work with no honest deterministic equivalent; when AI is off, Kivora says so instead of faking a plan. | Deterministic fallback for plans |
 | D-27 | User limits file | **`settings.json` in the data folder holds Kivora's own limits (chat rate, agent budgets) with clamped safe ranges; provider settings are not duplicated** | One simple, documented file for the limits Kivora enforces itself; provider-side knobs already live in the provider console and the Settings page. | Hardcoded limits |
+| D-28 | Local API guard and sandbox boundary | **The API answers only loopback Hosts and refuses cross-site state changes; the WASM sandbox worker carries its own CSP with `connect-src 'none'`, and the main page policy never allows eval** | The app has no accounts, so its safety rests on being unreachable from other origins and on the sandbox having no network at all; a worker-scoped policy enforces that where the code actually runs. | Cookie-less trust in the loopback URL |
 
 ## Assumptions to validate
 

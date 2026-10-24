@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import csv as csv_module
 import json
+import threading
+import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -45,6 +47,38 @@ MAX_OUTPUT_CHARS_PER_CELL = 500
 MAX_FILE_LIST = 100
 
 TEXT_MIMES = {"text/plain", "text/markdown", "text/csv"}
+
+# Extraction runs inside the app process, so a hostile 10 MB upload must not
+# be able to hang or exhaust it.
+MAX_EXTRACT_SECONDS = 20
+MAX_UNCOMPRESSED_BYTES = 150 * 1024 * 1024
+ZIP_MIMES = {DOCX_MIME, XLSX_MIME}
+
+
+def _check_archive_size(path: Path) -> None:
+    with zipfile.ZipFile(path) as archive:
+        total = sum(info.file_size for info in archive.infolist())
+    if total > MAX_UNCOMPRESSED_BYTES:
+        raise IngestionError("The file expands to an unsafe size and was not read")
+
+
+def _run_with_timeout(task, seconds: float) -> None:  # noqa: ANN001
+    """Run ``task`` on a daemon thread; give up (not hang) after ``seconds``."""
+    failure: list[BaseException] = []
+
+    def target() -> None:
+        try:
+            task()
+        except BaseException as exc:  # noqa: BLE001
+            failure.append(exc)
+
+    worker = threading.Thread(target=target, name="kivora-extract", daemon=True)
+    worker.start()
+    worker.join(seconds)
+    if worker.is_alive():
+        raise IngestionError("Reading this file took too long and was stopped")
+    if failure:
+        raise failure[0]
 
 
 class IngestionError(ValueError):
@@ -100,6 +134,7 @@ class _Budget:
         if remaining <= 0:
             return ""
         if len(text) > remaining:
+            self.total = MAX_TOTAL_CHARS
             return text[:remaining]
         self.total += len(text)
         return text
@@ -252,25 +287,19 @@ class IngestionService:
         )
         budget = _Budget()
         chunks: list[ExtractedChunk] = result.chunks
+        reader = self._reader_for(mime)
+        if reader is None:
+            result.status = "unsupported"
+            result.detail = f"No reader for this file type ({mime})"
+            return result
+        method, detail = reader
         try:
-            if mime == "application/pdf":
-                self._extract_pdf(path, chunks, budget)
-                return _finish(result, budget, "page or character cap reached")
-            if mime == DOCX_MIME:
-                self._extract_docx(path, chunks, budget)
-                return _finish(result, budget, "paragraph or character cap reached")
-            if mime == XLSX_MIME:
-                self._extract_xlsx(path, chunks, budget)
-                return _finish(result, budget, "sheet, row, or character cap reached")
-            if mime == IPYNB_MIME:
-                self._extract_ipynb(path, chunks, budget)
-                return _finish(result, budget, "cell or character cap reached")
-            if mime == "text/csv":
-                self._extract_csv(path, chunks, budget)
-                return _finish(result, budget, "row or character cap reached")
-            if mime.startswith("text/") or mime in {"application/json"}:
-                self._extract_text(path, chunks, budget)
-                return _finish(result, budget, "character cap reached")
+            if mime in ZIP_MIMES:
+                _check_archive_size(path)
+            _run_with_timeout(
+                lambda: method(path, chunks, budget), MAX_EXTRACT_SECONDS
+            )
+            return _finish(result, budget, detail)
         except Exception as exc:  # noqa: BLE001 - extraction is best-effort
             # Malformed input must surface as a truthful status, never as a
             # 500 or an unhandled tool error.
@@ -279,9 +308,20 @@ class IngestionService:
             result.detail = f"Extraction failed: {exc}"
             return result
 
-        result.status = "unsupported"
-        result.detail = f"No reader for this file type ({mime})"
-        return result
+    def _reader_for(self, mime: str):  # noqa: ANN202
+        if mime == "application/pdf":
+            return self._extract_pdf, "page or character cap reached"
+        if mime == DOCX_MIME:
+            return self._extract_docx, "paragraph or character cap reached"
+        if mime == XLSX_MIME:
+            return self._extract_xlsx, "sheet, row, or character cap reached"
+        if mime == IPYNB_MIME:
+            return self._extract_ipynb, "cell or character cap reached"
+        if mime == "text/csv":
+            return self._extract_csv, "row or character cap reached"
+        if mime.startswith("text/") or mime == "application/json":
+            return self._extract_text, "character cap reached"
+        return None
 
     # ------------------------------------------------------------------
     # Per-format readers

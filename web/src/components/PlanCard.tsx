@@ -207,8 +207,19 @@ export function PlanCard({
         return;
       }
       setProgress("Finding the notebook…");
-      const artifacts = await api.artifacts(50);
-      const notebook = artifacts.find((item) => item.format === "ipynb");
+      const artifacts = await api.artifacts(200);
+      // Never an earlier "Executed —" copy and never another assignment's
+      // notebook: prefer this plan's assignment, then unattached notebooks.
+      const candidates = artifacts.filter(
+        (item) =>
+          item.format === "ipynb" && !item.title.startsWith("Executed — "),
+      );
+      const notebook =
+        candidates.find(
+          (item) =>
+            Boolean(plan.assignment_id) &&
+            item.assignment_id === plan.assignment_id,
+        ) ?? candidates.find((item) => !item.assignment_id);
       if (!notebook) {
         toast.error("No notebook to run yet", {
           description: "Ask the Agent to create the notebook first.",
@@ -242,6 +253,7 @@ export function PlanCard({
         plan_id: plan.id,
         step_id: step.id,
         assignment_id: plan.assignment_id ?? undefined,
+        source_artifact_id: notebook.id,
         title: `Executed — ${notebook.title}`,
         notebook: buildExecutedNotebook(raw, run),
         duration_ms: run.durationMs,
@@ -301,8 +313,12 @@ export function PlanCard({
               {PLAN_STATUS_LABELS[plan.status]}
             </Badge>
           </CardTitle>
-          {plan.goal ? (
-            <CardDescription className="line-clamp-2">{plan.goal}</CardDescription>
+          {plan.title || plan.goal ? (
+            <CardDescription className="line-clamp-2">
+              {plan.title}
+              {plan.title && plan.goal ? " — " : ""}
+              {plan.goal}
+            </CardDescription>
           ) : null}
         </div>
         <div className="flex shrink-0 items-center gap-1.5">

@@ -39,6 +39,43 @@ DEV_ORIGINS = [
     "http://localhost:5173",
 ]
 
+# The API has no accounts: it is only safe because nothing but this computer's
+# own Kivora window can talk to it. Requests are refused unless they address a
+# loopback host (defeats DNS rebinding), and state-changing requests are
+# refused when another website sent them (defeats cross-site request forgery).
+LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost", "::1", "testserver"})
+SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+SANDBOX_WORKER_PATH = "/sandbox/worker.js"
+
+
+def hostname_of(value: str) -> str:
+    """Hostname from a Host header value or a URL, without port or brackets."""
+    text = value.strip().lower()
+    if "://" in text:
+        text = text.split("://", 1)[1]
+    text = text.split("/", 1)[0]
+    if text.startswith("["):
+        return text[1:].split("]", 1)[0]
+    if text.count(":") > 1:
+        return text
+    return text.split(":", 1)[0]
+
+
+def sandbox_worker_csp(origin: str) -> str:
+    """The CSP for the code sandbox worker: compile WASM, talk to nothing.
+
+    A worker's policy comes from its own script response, so this is what
+    stops generated Python from reaching /api through ``js.fetch``.
+    """
+    return (
+        "default-src 'none'; "
+        f"script-src {origin}/pyodide/ {origin}/sandbox/ 'wasm-unsafe-eval'; "
+        "connect-src 'none'; "
+        "img-src 'none'; "
+        "form-action 'none'; "
+        "base-uri 'none'"
+    )
+
 
 def frontend_dir() -> Path:
     if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
@@ -49,15 +86,21 @@ def frontend_dir() -> Path:
     return Path(__file__).resolve().parents[3] / "web" / "dist"
 
 
-def create_app(context: AppContext) -> FastAPI:
+def create_app(
+    context: AppContext, *, allowed_hosts: set[str] | frozenset[str] | None = None
+) -> FastAPI:
+    # The interactive API docs load scripts from a CDN, so they are a
+    # developer tool and are not exposed in the packaged app.
+    docs_enabled = not getattr(sys, "frozen", False)
     app = FastAPI(
         title="Kivora",
         version=__version__,
-        docs_url="/api/docs",
+        docs_url="/api/docs" if docs_enabled else None,
         redoc_url=None,
-        openapi_url="/api/openapi.json",
+        openapi_url="/api/openapi.json" if docs_enabled else None,
     )
     app.state.context = context
+    trusted_hosts = LOCAL_HOSTS | {item.lower() for item in (allowed_hosts or ())}
     try:
         data_service.maybe_auto_backup(context)
     except Exception:  # noqa: BLE001
@@ -83,6 +126,25 @@ def create_app(context: AppContext) -> FastAPI:
             },
         )
 
+    def _forbidden(message: str) -> JSONResponse:
+        return JSONResponse(
+            status_code=403,
+            content={"detail": {"code": "forbidden_origin", "message": message}},
+        )
+
+    @app.middleware("http")
+    async def local_only_guard(request: Request, call_next):  # noqa: ANN001
+        host = request.headers.get("host", "")
+        if hostname_of(host) not in trusted_hosts:
+            return _forbidden("Kivora only answers requests addressed to this computer.")
+        if request.method not in SAFE_METHODS:
+            origin = request.headers.get("origin")
+            if origin is not None and hostname_of(origin) not in trusted_hosts:
+                return _forbidden("Cross-site requests are not allowed.")
+            if request.headers.get("sec-fetch-site") == "cross-site":
+                return _forbidden("Cross-site requests are not allowed.")
+        return await call_next(request)
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=DEV_ORIGINS,
@@ -94,16 +156,24 @@ def create_app(context: AppContext) -> FastAPI:
     @app.middleware("http")
     async def security_headers(request: Request, call_next):  # noqa: ANN001
         response = await call_next(request)
-        script_src = "'self' https://cdn.jsdelivr.net"
-        if request.url.path == "/api/docs":
-            # FastAPI's Swagger page uses one inline bootstrap script.
-            script_src += " 'unsafe-inline'"
+        path = request.url.path
+        if path == SANDBOX_WORKER_PATH:
+            origin = f"{request.url.scheme}://{request.headers.get('host', '')}"
+            response.headers["Content-Security-Policy"] = sandbox_worker_csp(origin)
+        script_src = "'self'"
+        style_src = "'self' 'unsafe-inline'"
+        if path == "/api/docs":
+            # Swagger UI (developer builds only) comes from a CDN and uses
+            # one inline bootstrap script. No other page may.
+            script_src += " https://cdn.jsdelivr.net 'unsafe-inline'"
+            style_src += " https://cdn.jsdelivr.net"
         response.headers.setdefault(
             "Content-Security-Policy",
             (
                 "default-src 'self'; "
                 f"script-src {script_src}; "
-                "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+                "worker-src 'self'; "
+                f"style-src {style_src}; "
                 "img-src 'self' data: blob:; "
                 "font-src 'self' data:; "
                 "connect-src 'self'; "

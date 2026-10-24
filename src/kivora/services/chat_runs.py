@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import logging
 from dataclasses import dataclass, field
 from threading import Event, Lock, Thread
@@ -151,9 +152,17 @@ class ChatRunRegistry:
                 resume_decisions=resume_decisions,
             )
             task.status = final if final != "missing" else "failed"
+            if final == "missing":
+                service.mark_run_failed(
+                    task.run_id, "The Agent run could not be loaded."
+                )
         except Exception:  # noqa: BLE001
             logger.exception("Chat run worker failed")
             task.status = "failed"
+            with contextlib.suppress(Exception):
+                service.mark_run_failed(
+                    task.run_id, "The Agent failed unexpectedly. Check the local log."
+                )
 
 
 registry = ChatRunRegistry()

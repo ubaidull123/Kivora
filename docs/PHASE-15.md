@@ -81,15 +81,48 @@ plugins (EXT-005/006/009), broad automation, multi-agent delegation
 - Existing budgets (tool calls, wall time, recursion, quotas, one active run
   per conversation) continue to apply to all new tools.
 
-## Planned verification
+## Verification
 
-- Unit tests per increment: readers, plan schema and lifecycle, runner
-  boundaries, capability probe.
-- Task 4: an automated e2e running the full 9-step slice on a synthetic ML
-  assignment and dataset, including app-restart persistence.
-- Regression: the full existing suite plus the Phase 15 additions must stay
-  green; no existing test is weakened.
-- Scoring: benchmark fixtures with explicit success criteria (task success,
-  execution correctness, artifact validity, rubric coverage, security
-  compliance).
-- Packaged-app e2e and CI green before the phase closes.
+```text
+Backend tests                  240 passed, 38 E2E skipped
+Browser E2E                    38 passed (incl. the Task 4 vertical slice)
+Packaged-app E2E               38 passed (fresh data dir, real bundle)
+Main bundle                    213.9 kB gzipped / 250 kB budget
+Sandbox runtime                13 MB static assets (lazy, outside the bundle)
+```
+
+The Task 4 vertical slice (`tests/e2e/test_phase15.py`) runs the whole
+acceptance scenario: upload a generated PDF brief and CSV dataset onto an
+assignment, extract a structured plan with AI, review and approve it, have the
+Work agent read the files and create the analysis notebook, execute it in the
+WASM sandbox, record the backend-verified evidence, write the DOCX report,
+assert that the report's MAE equals the executed notebook's output, complete
+the reviewer step with evidence, and confirm the plan survives a page restart.
+Scoring criteria: [`docs/agent/benchmark-suite.md`](agent/benchmark-suite.md).
+
+## Fixes during the phase
+
+- Structured extraction could receive a streaming context (the Work agent's
+  token stream propagates through context vars into nested calls), which made
+  `with_structured_output` return unparsed content and broke every nested
+  creator/planner run. Structured calls now disable streaming and run without
+  callbacks (`ai/structured.py`).
+- The sandbox probe used `HEAD`, which the static file server answers with
+  405; it now probes a small file with `GET`.
+- WASM compilation was blocked by the strict CSP until the sandbox worker got
+  its own policy (`sandbox_worker_csp`); the main page policy still has no
+  `'unsafe-eval'`.
+- The Phase 7 skip-link test flaked when Tab was pressed before hydration;
+  it now waits for the app before the first Tab (no behavior weakened).
+
+## Limits
+
+Copied to the backlog as `B-094`–`B-097`.
+
+- Multi-model benchmark comparisons and versioned regression baselines
+  (`B-094`).
+- A runtime numerical cross-check for arbitrary reports beyond the slice's
+  assertion (`B-095`).
+- A dedicated review screen summarizing what was created/failed/unverified
+  (`B-096`).
+- Artifact version lineage between successive versions (`B-097`).

@@ -18,8 +18,26 @@ INTERRUPT_ON: dict[str, Any] = {
 }
 
 
-def thread_id(conversation_id: str) -> str:
+def thread_id(conversation_id: str, run_id: str | None = None) -> str:
+    """One checkpoint thread per run.
+
+    A thread per conversation would replay earlier attempts (retries) and
+    duplicate history that is already rebuilt from the database.
+    """
+    if run_id:
+        return f"kivora-agent-{conversation_id}-{run_id}"
     return f"kivora-agent-{conversation_id}"
+
+
+def delete_thread(checkpoints_path: str, conversation_id: str, run_id: str) -> None:
+    """Drop a finished run's checkpoints so the file does not grow forever."""
+    from langgraph.checkpoint.sqlite import SqliteSaver
+
+    try:
+        with SqliteSaver.from_conn_string(checkpoints_path) as saver:
+            saver.delete_thread(thread_id(conversation_id, run_id))
+    except Exception:  # noqa: BLE001 - cleanup must never fail a run
+        pass
 
 
 def build_work_agent(
