@@ -213,9 +213,9 @@ in [`PHASE-15.md`](PHASE-15.md). The phase exits on the Task 4 vertical slice.
 | B-083 | 2 | Persistent validated schemas: plans, steps, dependencies, rubric criteria, expected outputs, acceptance criteria, verification results | AG-001, AG-004 | P0 | Done — `e409477` |
 | B-084 | 2 | Plan lifecycle: status transitions, resume, cancellation, bounded retries, targeted replanning after failures | AG-003, AG-004, AG-007 | P0 | Done — `e409477` |
 | B-085 | 2 | Plan review and edit before execution; plan state in the streaming UI | UIA-002, UIA-003 | P0 | Done — `0756a86` (streaming wiring completes with the slice, B-089) |
-| B-086 | 3 | Sandbox platform assessment and decision (D-24); capability probe with an honest "execution unavailable" state | TOOL-003, SAFE-002 | P0 | Open |
-| B-087 | 3 | Constrained runner: filesystem, network, credential, CPU, memory, time, process-cleanup boundaries; no silent unrestricted fallback | TOOL-003, SAFE-002 | P0 | Open |
-| B-088 | 3 | Execution evidence: recorded outputs, exit codes, logs, validation results | ASSIST-005, EVAL-003 | P0 | Open |
+| B-086 | 3 | Sandbox platform assessment and decision (D-24); capability probe with an honest "execution unavailable" state | TOOL-003, SAFE-002 | P0 | Done — `ff6dc49` |
+| B-087 | 3 | Constrained runner: filesystem, network, credential, CPU, memory, time, process-cleanup boundaries; no silent unrestricted fallback | TOOL-003, SAFE-002 | P0 | Done — `ff6dc49` |
+| B-088 | 3 | Execution evidence: recorded outputs, exit codes, logs, validation results | ASSIST-005, EVAL-003 | P0 | Done — `ff6dc49` |
 | B-089 | 4 | Vertical slice: automated e2e of the 9-step workflow on a synthetic ML assignment and dataset, with restart persistence | AG-006, K | P0 | Open |
 | B-090 | 5 | Benchmark fixtures and explicit scoring criteria (task success, execution correctness, artifact validity, rubric coverage, security compliance) | EVAL-001, EVAL-002 | P0 | Open |
 | B-091 | 5 | `docs/agent/` deliverables: architecture, tool registry, evaluation, security evidence, requirements ledger | J | P0 | Open |
