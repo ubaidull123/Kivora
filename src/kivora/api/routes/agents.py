@@ -15,6 +15,8 @@ from kivora.schemas import (
     AgentTaskStarted,
     BreakdownRequest,
     BreakdownResponse,
+    PlanExtractRequest,
+    PlanExtractResponse,
     SummarizeRequest,
     SummarizeResponse,
 )
@@ -23,6 +25,7 @@ from kivora.services.agent_tasks import (
     registry,
 )
 from kivora.services.agents import (
+    AgentPlanError,
     AgentQuotaError,
     AgentService,
     AgentTargetNotFoundError,
@@ -103,6 +106,28 @@ def breakdown(
         raise _quota(exc) from exc
     except AIProviderError as exc:
         raise _provider() from exc
+
+
+@router.post("/agents/plan/extract", response_model=PlanExtractResponse)
+def extract_plan(
+    payload: PlanExtractRequest, service: AgentService = Depends(_service)
+) -> PlanExtractResponse:
+    try:
+        plan, run_id = service.extract_plan(payload.assignment_id)
+    except AgentTargetNotFoundError as exc:
+        raise _not_found() from exc
+    except AIDisabledError as exc:
+        raise _disabled() from exc
+    except AgentQuotaError as exc:
+        raise _quota(exc) from exc
+    except AIProviderError as exc:
+        raise _provider() from exc
+    except AgentPlanError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail={"code": "plan_proposal_failed", "message": str(exc)},
+        ) from exc
+    return PlanExtractResponse(agent_run_id=run_id, plan=plan)
 
 
 @router.post(

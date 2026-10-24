@@ -30,6 +30,7 @@ class AIConfig(BaseModel):
     max_tokens: int = 2048
     summary_per_minute: int = 5
     breakdown_per_minute: int = 3
+    plan_per_minute: int = 5
     create_per_minute: int = 2
     create_per_day: int = 20
     daily_token_cap: int = 100_000
@@ -71,7 +72,7 @@ class AIConfig(BaseModel):
             raise ValueError("max_tokens must be between 1 and 128000")
         return value
 
-    @field_validator("summary_per_minute", "breakdown_per_minute")
+    @field_validator("summary_per_minute", "breakdown_per_minute", "plan_per_minute")
     @classmethod
     def _agent_minute_range(cls, value: int) -> int:
         if not 1 <= value <= 100:

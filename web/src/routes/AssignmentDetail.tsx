@@ -110,6 +110,16 @@ export default function AssignmentDetail() {
       toast.error("Could not create the plan", { description: error.message }),
   });
 
+  const extractPlan = useMutation({
+    mutationFn: () => api.extractPlan(id ?? ""),
+    onSuccess: () => {
+      invalidate();
+      toast.success("Plan proposed from the brief and files — review and approve");
+    },
+    onError: (error: Error) =>
+      toast.error("Could not extract a plan", { description: error.message }),
+  });
+
   const update = useMutation({
     mutationFn: (payload: AssignmentPayload) =>
       api.updateAssignment(id ?? "", payload),
@@ -487,14 +497,36 @@ export default function AssignmentDetail() {
                 No work plan yet. Create one, review its steps, and approve it
                 before the Agent starts work.
               </p>
-              <Button
-                size="sm"
-                onClick={() => createPlan.mutate()}
-                disabled={createPlan.isPending}
-              >
-                {createPlan.isPending ? <Spinner /> : <ListChecks className="h-3.5 w-3.5" />}
-                Create work plan
-              </Button>
+              <div className="flex items-center gap-1.5">
+                {aiEnabled ? (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => extractPlan.mutate()}
+                    disabled={extractPlan.isPending}
+                    title="Propose a plan from the brief and linked files"
+                  >
+                    {extractPlan.isPending ? (
+                      <Spinner />
+                    ) : (
+                      <Sparkles className="h-3.5 w-3.5" />
+                    )}
+                    Extract with AI
+                  </Button>
+                ) : null}
+                <Button
+                  size="sm"
+                  onClick={() => createPlan.mutate()}
+                  disabled={createPlan.isPending}
+                >
+                  {createPlan.isPending ? (
+                    <Spinner />
+                  ) : (
+                    <ListChecks className="h-3.5 w-3.5" />
+                  )}
+                  Create work plan
+                </Button>
+              </div>
             </CardContent>
           </Card>
         )}

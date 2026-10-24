@@ -362,3 +362,177 @@ def test_plan_state_survives_a_restart(tmp_path: Path) -> None:
         assert detail.json()["status"] == "approved"
         assert len(detail.json()["steps"]) == 3
     second.close()
+
+
+# --------------------------------------------------------------------------
+# AI plan extraction (Task 4a: extract instructions and rubric)
+# --------------------------------------------------------------------------
+
+
+from langchain_core.language_models.fake_chat_models import (  # noqa: E402
+    FakeMessagesListChatModel,
+)
+from pydantic import BaseModel as _PydanticBase  # noqa: E402
+
+
+class _FakeRaw(_PydanticBase):
+    content: str = ""
+
+
+class _FakeAgentModel(FakeMessagesListChatModel):
+    def bind_tools(self, tools, **kwargs):  # noqa: ANN001
+        return self
+
+
+def _set_ai(client: TestClient, *, enabled: bool) -> None:
+    response = client.put(
+        "/api/config",
+        json={
+            "ai": {
+                "enabled": enabled,
+                "provider": "ollama",
+                "base_url": "http://127.0.0.1:11434/v1",
+                "model": "test-model",
+                "temperature": 0.2,
+                "max_tokens": 2048,
+            }
+        },
+    )
+    assert response.status_code == 200, response.text
+
+
+def _fake_plan_proposal(monkeypatch, proposal, captured=None) -> None:
+
+    def fake(model, schema, messages):  # noqa: ANN001
+        if captured is not None:
+            captured["messages"] = messages
+            captured["schema"] = schema
+        return proposal, _FakeRaw()
+
+    monkeypatch.setattr("kivora.services.agents.invoke_structured", fake)
+
+
+def test_extract_plan_requires_ai(client: TestClient, assignment_factory) -> None:
+    course = client.post(
+        "/api/courses",
+        json={"name": "ML 401", "code": "ML 401", "term": "Fall 2026"},
+    )
+    assignment = assignment_factory(course.json()["id"])
+    response = client.post(
+        "/api/agents/plan/extract", json={"assignment_id": assignment["id"]}
+    )
+    assert response.status_code == 403, response.text
+    assert response.json()["detail"]["code"] == "ai_disabled"
+
+
+def test_extract_plan_proposes_a_draft(
+    client: TestClient,
+    app_context,
+    assignment_factory,
+    monkeypatch,
+) -> None:
+    from kivora.services.plans import PlanProposal
+
+    course = client.post(
+        "/api/courses",
+        json={"name": "ML 401", "code": "ML 401", "term": "Fall 2026"},
+    )
+    assignment = assignment_factory(
+        course.json()["id"],
+        description=(
+            "Import the dataset, train a linear model, report the MAE, "
+            "and embed the evaluation table in the report."
+        ),
+    )
+
+    # A real generated PDF targeting the assignment: its extracted text must
+    # reach the planner prompt as source material.
+    from kivora.artifacts import Block, Plan
+    from kivora.artifacts.adapters.pdf import PdfAdapter
+
+    pdf_bytes = PdfAdapter().generate(
+        Plan(
+            format="pdf",
+            title="Regression brief",
+            blocks=[
+                Block(type="paragraph", text="The dataset has 512 rows."),
+            ],
+        )
+    )
+    upload = client.post(
+        "/api/attachments",
+        files={
+            "file": ("assignment.pdf", pdf_bytes, "application/octet-stream")
+        },
+        data={"target_type": "assignment", "target_id": assignment["id"]},
+    )
+    assert upload.status_code == 201, upload.text
+
+    _set_ai(client, enabled=True)
+
+    captured: dict = {}
+    proposal = PlanProposal(
+        title="Regression report",
+        goal="Verified regression report.",
+        constraints=["Report under 1200 words"],
+        assumptions=["No missing values"],
+        risks=["Overfitting on the small split"],
+        deliverables=["report.docx", "analysis.ipynb"],
+        steps=[
+            {"title": "Profile the dataset", "acceptance": "Columns listed"},
+            {"title": "Train the model", "acceptance": "MAE reported"},
+            {"title": "Write the report", "acceptance": "Sections complete"},
+        ],
+        rubric=[{"text": "Metric stated", "step_position": 1}],
+    )
+    _fake_plan_structured(monkeypatch, proposal, captured)
+
+    response = client.post(
+        "/api/agents/plan/extract", json={"assignment_id": assignment["id"]}
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["plan"]["status"] == "draft"
+    assert body["agent_run_id"]
+    assert len(body["plan"]["steps"]) == 3
+    prompt_text = str(captured.get("messages"))
+    assert "train a linear model" in prompt_text
+    assert "512 rows" in prompt_text
+    # The ingested file's text is framed as untrusted source material.
+    assert "<sources>" in prompt_text
+
+
+def _fake_plan_structured(monkeypatch, proposal, captured=None) -> None:
+    def fake(model, schema, messages):  # noqa: ANN001
+        if captured is not None:
+            captured["captured"] = True
+            captured["messages"] = messages
+        return proposal, _FakeRaw()
+
+    monkeypatch.setattr("kivora.services.agents.invoke_structured", fake)
+
+
+def _fake_plan_failure(monkeypatch) -> None:
+    from kivora.ai.structured import StructuredInvocationError
+
+    def fake(model, schema, messages):  # noqa: ANN001
+        raise StructuredInvocationError("provider rejected the schema")
+
+    monkeypatch.setattr("kivora.services.agents.invoke_structured", fake)
+
+
+def test_extract_plan_fails_honestly(
+    client: TestClient, app_context, assignment_factory, monkeypatch
+) -> None:
+    course = client.post(
+        "/api/courses",
+        json={"name": "ML 401", "code": "ML 401", "term": "Fall 2026"},
+    )
+    assignment = assignment_factory(course.json()["id"])
+    _set_ai(client, enabled=True)
+    _fake_plan_failure(monkeypatch)
+    response = client.post(
+        "/api/agents/plan/extract", json={"assignment_id": assignment["id"]}
+    )
+    assert response.status_code == 502, response.text
+    assert response.json()["detail"]["code"] == "plan_proposal_failed"

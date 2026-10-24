@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from typing import cast
 
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
 from kivora.core.context import AppContext
@@ -36,6 +37,75 @@ from kivora.schemas import (
 )
 
 MAX_STEP_RETRIES = 3
+
+
+class PlanStepProposal(BaseModel):
+    """One proposed step from the planner (AI output shape)."""
+
+    title: str
+    detail: str = ""
+    depends_on: list[int] = Field(default_factory=list)
+    acceptance: str = ""
+
+
+class RubricProposal(BaseModel):
+    text: str
+    step_position: int
+
+
+class PlanProposal(BaseModel):
+    """The planner's proposed plan, before service-side validation."""
+
+    title: str
+    goal: str = ""
+    constraints: list[str] = Field(default_factory=list)
+    assumptions: list[str] = Field(default_factory=list)
+    risks: list[str] = Field(default_factory=list)
+    deliverables: list[str] = Field(default_factory=list)
+    steps: list[PlanStepProposal]
+    rubric: list[RubricProposal] = Field(default_factory=list)
+
+
+def proposal_to_create(
+    proposal: PlanProposal, assignment_id: str | None = None
+) -> PlanCreate:
+    """Clamp a proposal into a validated PlanCreate.
+
+    Planner output is untrusted: field counts and lengths are cut to the
+    schema's limits here so a runaway provider answer cannot create an
+    oversized or malformed plan.
+    """
+    steps = [
+        PlanStepIn(
+            title=str(step.title).strip()[:200],
+            detail=str(step.detail).strip()[:5_000],
+            depends_on=[
+                reference
+                for reference in step.depends_on
+                if isinstance(reference, int) and 0 <= reference < len(proposal.steps)
+            ][:12],
+            acceptance=str(step.acceptance).strip()[:2_000],
+        )
+        for step in proposal.steps[:24]
+    ]
+    return PlanCreate(
+        assignment_id=assignment_id,
+        title=str(proposal.title).strip()[:200] or "Work plan",
+        goal=str(proposal.goal).strip()[:20_000],
+        constraints=[item.strip()[:500] for item in proposal.constraints[:20]],
+        assumptions=[item.strip()[:500] for item in proposal.assumptions[:20]],
+        risks=[item.strip()[:500] for item in proposal.risks[:20]],
+        deliverables=[item.strip()[:500] for item in proposal.deliverables[:20]],
+        steps=steps,
+        rubric=[
+            RubricCriterionIn(
+                text=str(item.text).strip()[:2_000],
+                step_position=item.step_position,
+            )
+            for item in proposal.rubric[:40]
+            if isinstance(item.step_position, int)
+        ],
+    )
 
 PLAN_TRANSITIONS: dict[str, set[str]] = {
     "draft": {"approved", "cancelled"},

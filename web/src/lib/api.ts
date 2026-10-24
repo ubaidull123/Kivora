@@ -379,6 +379,11 @@ export interface PlanListOut {
   total: number;
 }
 
+export interface PlanExtractResponse {
+  agent_run_id: string;
+  plan: WorkPlan;
+}
+
 export interface Note {
   id: string;
   title: string;
@@ -1000,6 +1005,11 @@ export const api = {
       },
     ),
   agentCapabilities: () => request<ChatCapabilities>("/api/agent/capabilities"),
+  extractPlan: (assignmentId: string) =>
+    request<PlanExtractResponse>("/api/agents/plan/extract", {
+      method: "POST",
+      body: JSON.stringify({ assignment_id: assignmentId }),
+    }),
   plans: (assignmentId?: string) =>
     request<PlanListOut>(
       `/api/plans${queryString({ assignment_id: assignmentId })}`,

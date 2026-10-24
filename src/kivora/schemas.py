@@ -761,3 +761,12 @@ class ExecutionOut(BaseModel):
     artifact: ArtifactOut
     evidence: dict[str, Any]
     plan: PlanOut | None = None
+
+
+class PlanExtractRequest(BaseModel):
+    assignment_id: str = Field(min_length=1, max_length=26)
+
+
+class PlanExtractResponse(BaseModel):
+    agent_run_id: str
+    plan: PlanOut
