@@ -1,4 +1,4 @@
-import { Check, ListChecks, Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react";
+import { Check, ListChecks, Pencil, Play, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -13,6 +13,7 @@ import {
 } from "./ui/Card";
 import { Input } from "./ui/Input";
 import { Spinner } from "./ui/Spinner";
+import { probeSandbox, runNotebookInSandbox } from "../lib/sandbox/runner";
 import {
   api,
   type PlanStatus,
@@ -116,6 +117,8 @@ export function PlanCard({
   const [drafts, setDrafts] = useState<StepDraft[]>([]);
   const [busy, setBusy] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [runningStepId, setRunningStepId] = useState<string | null>(null);
+  const [progress, setProgress] = useState<string | null>(null);
 
   const editable = plan.status === "draft" || plan.status === "failed";
 
@@ -139,6 +142,129 @@ export function PlanCard({
   function startEditing() {
     setDrafts(plan.steps.map(toDraft));
     setEditSteps(true);
+  }
+
+  function cellSource(cell: { source: unknown }): string {
+    const source = cell.source;
+    if (typeof source === "string") return source;
+    if (Array.isArray(source)) return source.map(String).join("");
+    return String(source ?? "");
+  }
+
+  function buildExecutedNotebook(
+    raw: Record<string, unknown>,
+    run: Awaited<ReturnType<typeof runNotebookInSandbox>>,
+  ): string {
+    const executed: Record<string, unknown> = JSON.parse(JSON.stringify(raw));
+    const cells = executed.cells as Array<Record<string, unknown>>;
+    const runByIndex = new Map(run.cells.map((cell) => [cell.index, cell]));
+    let codeIndex = 0;
+    for (const cell of cells) {
+      if (cell.cell_type !== "code") continue;
+      const result = runByIndex.get(codeIndex);
+      cell.execution_count = codeIndex + 1;
+      const outputs: Array<Record<string, unknown>> = [];
+      if (result?.stdout) {
+        outputs.push({
+          output_type: "stream",
+          name: "stdout",
+          text: result.stdout,
+        });
+      }
+      if (result?.result) {
+        outputs.push({
+          output_type: "execute_result",
+          data: { "text/plain": result.result },
+          metadata: {},
+        });
+      }
+      if (result?.error) {
+        const lines = result.error.split("\n").filter(Boolean);
+        const last = lines[lines.length - 1] ?? "Error";
+        const [ename, ...rest] = last.split(":");
+        outputs.push({
+          output_type: "error",
+          ename: ename.trim() || "Error",
+          evalue: rest.join(":").trim(),
+          traceback: lines.slice(-6),
+        });
+      }
+      cell.outputs = outputs;
+      codeIndex += 1;
+    }
+    return JSON.stringify(executed);
+  }
+
+  async function runStepNotebook(step: PlanStep) {
+    setRunningStepId(step.id);
+    try {
+      setProgress("Checking the sandbox…");
+      const probe = await probeSandbox();
+      if (!probe.available) {
+        toast.error("Execution unavailable on this machine", {
+          description: probe.reason ?? undefined,
+        });
+        return;
+      }
+      setProgress("Finding the notebook…");
+      const artifacts = await api.artifacts(50);
+      const notebook = artifacts.find((item) => item.format === "ipynb");
+      if (!notebook) {
+        toast.error("No notebook to run yet", {
+          description: "Ask the Agent to create the notebook first.",
+        });
+        return;
+      }
+      setProgress("Loading the notebook…");
+      const response = await fetch(notebook.download_url);
+      if (!response.ok) throw new Error(`Load failed (${response.status})`);
+      const raw = (await response.json()) as Record<string, unknown>;
+      const codeCells = (raw.cells as Array<{ cell_type: string }>).filter(
+        (cell) => cell.cell_type === "code",
+      );
+      if (codeCells.length === 0) {
+        toast.error("The notebook has no code cells to run");
+        return;
+      }
+      if (step.status === "pending") {
+        await api.updatePlanStepStatus(plan.id, step.id, {
+          status: "in_progress",
+        });
+      }
+      setProgress(`Running ${codeCells.length} code cell(s) in the sandbox…`);
+      const run = await runNotebookInSandbox(
+        codeCells.map((cell) =>
+          cellSource(cell as unknown as { source: unknown }),
+        ),
+      );
+      setProgress("Recording the evidence…");
+      await api.recordExecution({
+        plan_id: plan.id,
+        step_id: step.id,
+        assignment_id: plan.assignment_id ?? undefined,
+        title: `Executed — ${notebook.title}`,
+        notebook: buildExecutedNotebook(raw, run),
+        duration_ms: run.durationMs,
+        runner: "wasm",
+      });
+      if (run.status === "completed") {
+        toast.success("Notebook executed — evidence recorded");
+      } else if (run.status === "timeout") {
+        toast.error("The sandbox stopped the run at the time limit", {
+          description: "The step is marked failed; narrow the task and retry.",
+        });
+      } else {
+        toast.error("The run had errors — the step is marked failed");
+      }
+      onChanged();
+    } catch (error) {
+      toast.error("Could not run the notebook", {
+        description: error instanceof Error ? error.message : String(error),
+      });
+    } finally {
+      setRunningStepId(null);
+      setProgress(null);
+    }
   }
 
   async function saveSteps() {
@@ -229,6 +355,11 @@ export function PlanCard({
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
+        {progress ? (
+          <div className="flex items-center gap-2 rounded-lg bg-surface-2/60 px-3 py-2 text-xs text-ink-2">
+            <Spinner /> {progress}
+          </div>
+        ) : null}
         <div className="space-y-1">
           <MetaList label="Deliverables" items={plan.deliverables} />
           <MetaList label="Constraints" items={plan.constraints} />
@@ -397,6 +528,23 @@ export function PlanCard({
                     <span className="font-medium">Verified: </span>
                     {String(step.verification.detail ?? step.verification.ok)}
                   </p>
+                ) : null}
+                {plan.status === "running" &&
+                (step.status === "pending" || step.status === "in_progress") ? (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="mt-2"
+                    disabled={runningStepId !== null || busy}
+                    onClick={() => void runStepNotebook(step)}
+                  >
+                    {runningStepId === step.id ? (
+                      <Spinner />
+                    ) : (
+                      <Play className="h-3 w-3" />
+                    )}
+                    Run notebook in sandbox
+                  </Button>
                 ) : null}
               </li>
             ))}

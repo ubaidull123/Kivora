@@ -384,6 +384,23 @@ export interface PlanExtractResponse {
   plan: WorkPlan;
 }
 
+export interface ExecutionOut {
+  artifact: Artifact;
+  evidence: {
+    cells: number;
+    code_cells: number;
+    clean_cells: number;
+    error_cells: number;
+    output_chars: number;
+    plots: number;
+    ok: boolean;
+    detail: string;
+    runner: string;
+    duration_ms: number;
+  };
+  plan: WorkPlan | null;
+}
+
 export interface Note {
   id: string;
   title: string;
@@ -1010,6 +1027,19 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ assignment_id: assignmentId }),
     }),
+  recordExecution: (payload: {
+    plan_id?: string;
+    step_id?: string;
+    assignment_id?: string;
+    title?: string;
+    notebook: string;
+    duration_ms?: number;
+    runner?: string;
+  }) =>
+    request<ExecutionOut>("/api/executions", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   plans: (assignmentId?: string) =>
     request<PlanListOut>(
       `/api/plans${queryString({ assignment_id: assignmentId })}`,
@@ -1039,6 +1069,19 @@ export const api = {
     request<WorkPlan>(`/api/plans/${planId}/transition`, {
       method: "POST",
       body: JSON.stringify({ status }),
+    }),
+  updatePlanStepStatus: (
+    planId: string,
+    stepId: string,
+    payload: {
+      status: PlanStepStatus;
+      output?: string;
+      verification?: Record<string, unknown>;
+    },
+  ) =>
+    request<WorkPlan>(`/api/plans/${planId}/steps/${stepId}/status`, {
+      method: "POST",
+      body: JSON.stringify(payload),
     }),
   deletePlan: (planId: string) =>
     request<void>(`/api/plans/${planId}`, { method: "DELETE" }),
