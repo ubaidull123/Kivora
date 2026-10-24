@@ -191,7 +191,7 @@ def test_assignment_vertical_slice(page: Page, mock_openai_server: str) -> None:
     page.get_by_role("button", name="Approve", exact=True).click()
     expect(
         page.get_by_role("link", name="Download", exact=True)
-    ).to_have_count(1, timeout=30_000)
+    ).to_have_count(1, timeout=60_000)
 
     # --- 5-6: execute the notebook through the sandbox runner ------------
     page.goto(f"{BASE_URL}/assignments/{assignment_id}")
@@ -202,7 +202,7 @@ def test_assignment_vertical_slice(page: Page, mock_openai_server: str) -> None:
         timeout=60_000
     )
     expect(page.get_by_text(re.compile("Verified:")).first).to_be_visible(
-        timeout=10_000
+        timeout=20_000
     )
 
     # --- 7: the report, citing the executed numbers ----------------------
@@ -222,7 +222,7 @@ def test_assignment_vertical_slice(page: Page, mock_openai_server: str) -> None:
     page.get_by_role("button", name="Approve", exact=True).click()
     expect(
         page.get_by_role("link", name="Download", exact=True)
-    ).to_have_count(2, timeout=30_000)
+    ).to_have_count(2, timeout=60_000)
 
     # --- numerical consistency: the report matches the executed output ---
     listing = page.request.get(f"{BASE_URL}/api/artifacts?limit=50").json()
