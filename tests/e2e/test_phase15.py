@@ -44,8 +44,8 @@ def _config(mock_url: str) -> dict:
             "summary_per_minute": 5,
             "breakdown_per_minute": 3,
             "plan_per_minute": 5,
-            "create_per_minute": 2,
-            "create_per_day": 20,
+            "create_per_minute": 8,
+            "create_per_day": 60,
             "daily_token_cap": 100000,
             "chat_models": models,
             "default_chat_model": "fast",
@@ -275,6 +275,29 @@ def test_assignment_vertical_slice(page: Page, mock_openai_server: str) -> None:
         headers={"Content-Type": "application/json"},
     )
     assert complete.ok, complete.text()
+
+    # --- 9b: review is explicit — skip the profiling step and give every
+    # rubric criterion a real verdict; only then can the plan be completed.
+    plan = page.request.get(f"{BASE_URL}/api/plans/{plan['id']}").json()
+    for step in plan["steps"]:
+        if step["status"] != "pending":
+            continue
+        skipped = page.request.post(
+            f"{BASE_URL}/api/plans/{plan['id']}/steps/{step['id']}/status",
+            data=json.dumps({"status": "skipped"}),
+            headers={"Content-Type": "application/json"},
+        )
+        assert skipped.ok, skipped.text()
+    for criterion in plan["rubric"]:
+        marked = page.request.post(
+            f"{BASE_URL}/api/plans/{plan['id']}/rubric/{criterion['id']}",
+            data=json.dumps(
+                {"status": "met", "evidence": "checked against the delivered files"}
+            ),
+            headers={"Content-Type": "application/json"},
+        )
+        assert marked.ok, marked.text()
+
     finished = page.request.post(
         f"{BASE_URL}/api/plans/{plan['id']}/transition",
         data=json.dumps({"status": "completed"}),

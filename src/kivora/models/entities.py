@@ -429,6 +429,8 @@ class PlanStep(Base):
     output: Mapped[str | None] = mapped_column(Text, nullable=True)
     verification: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     acceptance: Mapped[str] = mapped_column(Text, default="")
+    deliverable_path: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    deliverable_format: Mapped[str | None] = mapped_column(String(24), nullable=True)
     attempts: Mapped[int] = mapped_column(Integer, default=0)
 
     plan: Mapped[WorkPlan] = relationship(back_populates="steps")

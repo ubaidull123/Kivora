@@ -185,7 +185,7 @@ class ExecutionService:
         plan = None
         if payload.step_id is not None:
             try:
-                plan = self._record_step(payload, evidence)
+                plan = self._record_step(payload, evidence, artifact.id)
             except Exception:
                 # Do not leave an "executed" artifact behind for a step that
                 # refused the evidence.
@@ -239,7 +239,12 @@ class ExecutionService:
                 "The executed notebook does not match the stored notebook's code"
             )
 
-    def _record_step(self, payload: ExecutionRecordIn, evidence: NotebookEvidence):
+    def _record_step(
+        self,
+        payload: ExecutionRecordIn,
+        evidence: NotebookEvidence,
+        artifact_id: str,
+    ):
         if payload.step_id is None:
             raise ExecutionValidationError(
                 "Recording against a step needs the step id too"
@@ -253,6 +258,7 @@ class ExecutionService:
             "ok": evidence.ok,
             "detail": evidence.detail,
             "runner": payload.runner,
+            "artifact_id": artifact_id,
         }
         output = (
             f"{evidence.clean_cells}/{evidence.code_cells} code cells clean"

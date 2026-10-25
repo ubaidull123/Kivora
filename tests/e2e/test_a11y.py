@@ -255,15 +255,18 @@ def test_calendar_week_view_has_no_axe_violations(page: Page) -> None:
         )
         assert course.ok, course.text()
         course_id = course.json()["id"]
+        now = datetime.now(UTC)
+        # Stay inside the current Monday-based week even on Sundays.
+        week_start = (now - timedelta(days=now.weekday())).replace(
+            hour=12, minute=0, second=0, microsecond=0
+        )
         assignment = page.request.post(
             f"{BASE_URL}/api/assignments",
             data=json.dumps(
                 {
                     "course_id": course_id,
                     "title": f"Axe deadline {suffix}",
-                    "due_at": (
-                        datetime.now(UTC) + timedelta(days=1)
-                    ).isoformat(),
+                    "due_at": (week_start + timedelta(days=2)).isoformat(),
                 }
             ),
             headers={"Content-Type": "application/json"},
@@ -308,6 +311,102 @@ def test_calendar_week_view_has_no_axe_violations(page: Page) -> None:
             "() => document.documentElement.scrollWidth > window.innerWidth + 1"
         )
         assert not overflow
+    finally:
+        if course_id:
+            page.request.delete(f"{BASE_URL}/api/courses/{course_id}")
+
+
+def test_plan_card_has_no_axe_violations(page: Page) -> None:
+    if not AXE_PATH.is_file():
+        pytest.skip("axe-core is not installed in web/node_modules")
+    page.add_init_script(path=str(AXE_PATH))
+    suffix = uuid.uuid4().hex[:8]
+    course_id = ""
+    try:
+        course = page.request.post(
+            f"{BASE_URL}/api/courses",
+            data=json.dumps({"name": f"Axe plan {suffix}"}),
+            headers={"Content-Type": "application/json"},
+        )
+        assert course.ok, course.text()
+        course_id = course.json()["id"]
+        assignment = page.request.post(
+            f"{BASE_URL}/api/assignments",
+            data=json.dumps(
+                {
+                    "course_id": course_id,
+                    "title": f"Axe plan assignment {suffix}",
+                    "due_at": (
+                        datetime.now(UTC) + timedelta(days=2)
+                    ).isoformat(),
+                }
+            ),
+            headers={"Content-Type": "application/json"},
+        )
+        assert assignment.ok, assignment.text()
+        assignment_id = assignment.json()["id"]
+        plan = page.request.post(
+            f"{BASE_URL}/api/plans",
+            data=json.dumps(
+                {
+                    "assignment_id": assignment_id,
+                    "title": f"Axe plan {suffix}",
+                    "goal": "Produce the package.",
+                    "steps": [
+                        {
+                            "title": "Write the report",
+                            "acceptance": "The report exists",
+                            "deliverable_path": "report.docx",
+                            "deliverable_format": "docx",
+                        },
+                        {
+                            "title": "Run the notebook",
+                            "depends_on": [0],
+                            "acceptance": "The notebook runs",
+                            "deliverable_path": "analysis.ipynb",
+                            "deliverable_format": "ipynb",
+                        },
+                    ],
+                }
+            ),
+            headers={"Content-Type": "application/json"},
+        )
+        assert plan.ok, plan.text()
+        approved = page.request.post(
+            f"{BASE_URL}/api/plans/{plan.json()['id']}/transition",
+            data=json.dumps({"status": "approved"}),
+            headers={"Content-Type": "application/json"},
+        )
+        assert approved.ok, approved.text()
+
+        failures: list[str] = []
+        for theme in ("light", "dark"):
+            page.goto(BASE_URL)
+            page.evaluate(f"localStorage.setItem('kivora:theme', '{theme}')")
+            page.goto(f"{BASE_URL}/assignments/{assignment_id}")
+            expect(
+                page.get_by_role("button", name="Produce package")
+            ).to_be_visible(timeout=10_000)
+            page.wait_for_timeout(400)
+            violations = page.evaluate(
+                """
+                async () => {
+                  const result = await axe.run(document, {
+                    runOnly: { type: "tag", values: ["wcag2a", "wcag2aa"] },
+                  });
+                  return result.violations.map((violation) => ({
+                    id: violation.id,
+                    impact: violation.impact,
+                    help: violation.help,
+                  }));
+                }
+                """
+            )
+            for violation in violations:
+                failures.append(
+                    f"{theme}: {violation['id']} ({violation['impact']})"
+                )
+        assert not failures, "\n".join(failures)
     finally:
         if course_id:
             page.request.delete(f"{BASE_URL}/api/courses/{course_id}")

@@ -142,6 +142,7 @@ class WorkAgentRuntime:
         cancel_event: Event,
         prior_tool_calls: int = 0,
         token_allowance: int | None = None,
+        plan_scope: dict[str, Any] | None = None,
     ) -> None:
         self.context = context
         self.model = model
@@ -172,6 +173,13 @@ class WorkAgentRuntime:
         )
         self._token_allowance = token_allowance
         self._usage_by_message: dict[str, tuple[int, int]] = {}
+        # An approved plan pre-authorizes its declared deliverables.
+        self._plan_scope = plan_scope
+        self._allowed_formats = {
+            str(item.get("format"))
+            for item in (plan_scope or {}).get("deliverables", [])
+            if isinstance(item, dict) and item.get("format")
+        }
 
     # ------------------------------------------------------------------
     # Public runtime
@@ -189,12 +197,46 @@ class WorkAgentRuntime:
             outcome = self._execute(
                 input_text=input_text, resume_decisions=resume_decisions
             )
-            return outcome
+            while True:
+                if outcome.status != "awaiting_approval" or not self._plan_scope:
+                    return outcome
+                decisions = self._auto_decisions(outcome.pending_approval)
+                if decisions is None:
+                    return outcome  # something outside the plan scope needs a person
+                self.emit(
+                    "status_changed",
+                    {
+                        "run_id": self.run_id,
+                        "status": "running",
+                        "message": "Covered by the approved plan — continuing",
+                    },
+                )
+                outcome = self._execute(
+                    input_text=None,
+                    resume_decisions=decisions,
+                )
         finally:
             if outcome is None or outcome.status != "awaiting_approval":
                 delete_thread(
                     self.checkpoints_path, self.conversation_id, self.run_id
                 )
+
+    def _auto_decisions(
+        self, pending: list[dict[str, Any]]
+    ) -> list[dict[str, Any]] | None:
+        """Approve only actions the approved plan already declared."""
+        if not pending or not self._allowed_formats:
+            return None
+        decisions: list[dict[str, Any]] = []
+        for item in pending:
+            if item.get("name") != "create_artifact":
+                return None
+            raw_args = item.get("args")
+            args: dict[str, Any] = raw_args if isinstance(raw_args, dict) else {}
+            if str(args.get("format") or "") not in self._allowed_formats:
+                return None
+            decisions.append({"type": "approve"})
+        return decisions
 
     def _execute(
         self,
@@ -272,7 +314,12 @@ class WorkAgentRuntime:
                 elif mode == "updates" and isinstance(data, dict):
                     if "__interrupt__" in data:
                         pending = self._approval_requests(data["__interrupt__"])
-                        if pending:
+                        covered = (
+                            self._auto_decisions(pending) is not None
+                            if pending
+                            else False
+                        )
+                        if pending and not covered:
                             self.emit(
                                 "approval_required",
                                 {
@@ -303,15 +350,19 @@ class WorkAgentRuntime:
         if self.cancel_event.is_set():
             raise WorkAgentCancelled("Generation cancelled.")
         if pending:
+            approval_result: dict[str, Any] = {
+                "action": "deep_agent",
+                "plan": self._plan,
+                "pending_approval": pending,
+            }
+            approval_step = (self._plan_scope or {}).get("step_id")
+            if approval_step:
+                approval_result["plan_step_id"] = approval_step
             return WorkOutcome(
                 status="awaiting_approval",
                 content="".join(full_text).strip(),
                 plan=self._plan,
-                result={
-                    "action": "deep_agent",
-                    "plan": self._plan,
-                    "pending_approval": pending,
-                },
+                result=approval_result,
                 pending_approval=pending,
             )
 
@@ -339,19 +390,23 @@ class WorkAgentRuntime:
         except Exception:  # noqa: BLE001
             logger.debug("Could not read final Deep Agents state", exc_info=True)
 
+        result: dict[str, Any] = {
+            "action": "deep_agent",
+            "plan": self._plan,
+            "tool_count": self._tool_count,
+            "guard_calls": self.guard.calls,
+            "budget_stopped": self._budget_stopped,
+            "input_tokens": input_tokens,
+            "output_tokens": output_tokens,
+        }
+        scope_step = (self._plan_scope or {}).get("step_id")
+        if scope_step:
+            result["plan_step_id"] = scope_step
         return WorkOutcome(
             status="completed",
             content=final_text,
             plan=self._plan,
-            result={
-                "action": "deep_agent",
-                "plan": self._plan,
-                "tool_count": self._tool_count,
-                "guard_calls": self.guard.calls,
-                "budget_stopped": self._budget_stopped,
-                "input_tokens": input_tokens,
-                "output_tokens": output_tokens,
-            },
+            result=result,
             pending_approval=[],
         )
 
@@ -805,6 +860,11 @@ class WorkAgentRuntime:
                     )
                 if cancel_event.is_set():
                     return _safe_json({"error": "The task was cancelled."})
+                # A file produced while working on an assignment belongs to
+                # that assignment — the conversation already knows which one.
+                resolved_assignment = assignment_id or (
+                    self.context_id if self.context_type == "assignment" else ""
+                ) or None
                 service = AgentService(context, model_name=model_name)
                 try:
                     if content.strip() and format in DIRECT_CONTENT_FORMATS:
@@ -813,7 +873,7 @@ class WorkAgentRuntime:
                             format=format,
                             title=title or None,
                             note_id=note_id or None,
-                            assignment_id=assignment_id or None,
+                            assignment_id=resolved_assignment,
                             cancel_event=cancel_event,
                             on_stage=lambda stage: progress("create_artifact", stage),
                         )
@@ -824,7 +884,7 @@ class WorkAgentRuntime:
                                 format=format,
                                 title=title or None,
                                 note_id=note_id or None,
-                                assignment_id=assignment_id or None,
+                                assignment_id=resolved_assignment,
                             ),
                             cancel_event=cancel_event,
                             on_stage=lambda stage: progress("create_artifact", stage),
@@ -971,4 +1031,5 @@ class WorkAgentRuntime:
             context_text=self.context_text,
             history_text=self.history_text,
             tool_limit=self._tool_call_limit,
+            plan_scope=self._plan_scope,
         )

@@ -36,6 +36,15 @@ third-party plugin path in 0.1.0 (the v1 non-goal is recorded in
 ## Plan API
 
 `/api/plans` with create/get/patch/delete, `PUT /steps` (targeted replanning),
-`PATCH /steps/{id}`, `POST /transition`, `POST /steps/{id}/status`, and
-`POST /rubric/{id}`. The service owns the transition matrix; illegal moves
-return 409, invalid content 422.
+`PATCH /steps/{id}`, `POST /transition`, `POST /steps/{id}/status`,
+`POST /rubric/{id}`, and `POST /package`. The service owns the transition
+matrix; illegal moves return 409, invalid content 422.
+
+Steps may declare `deliverable_path` and `deliverable_format`. A Work message
+carrying `plan_step_id` runs inside that plan's scope: only the declared
+formats are pre-approved. A step completes from validator evidence for
+documents, from an execution record for notebooks, and never from a claim.
+The package endpoint builds a neutral ZIP (files + `manifest.json` with hashes,
+validation, rubric verdicts, and unresolved items) from verified artifacts
+only. Completing a plan requires every step done/skipped and every rubric
+criterion to have a `met`/`unmet` verdict.

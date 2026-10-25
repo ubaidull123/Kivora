@@ -482,9 +482,14 @@ def test_generated_files_carry_no_kivora_watermark(client: TestClient) -> None:
         assert response.status_code == 201, (fmt, response.text)
         data = client.get(response.json()["download_url"]).content
         assert "kivora" not in _all_text(fmt, data).lower(), fmt
+        # The strongest check: not even a byte anywhere in the file — this
+        # catches font resource names, comments, and metadata XML.
+        assert b"kivora" not in data.lower(), fmt
 
     for fmt in ("docx", "pdf", "pptx", "md", "html"):
-        assert "kivora" not in _all_text(fmt, _render(fmt)).lower(), fmt
+        rendered = _render(fmt)
+        assert "kivora" not in _all_text(fmt, rendered).lower(), fmt
+        assert b"kivora" not in rendered.lower(), fmt
 
 
 GENERATOR_MARKS = ("python-pptx", "steve canny", "reportlab", "openpyxl")

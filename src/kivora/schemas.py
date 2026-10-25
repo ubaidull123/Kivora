@@ -481,6 +481,7 @@ class ChatMessageCreate(BaseModel):
     model_id: str | None = Field(default=None, max_length=64)
     context_type: ChatContextType | None = None
     context_id: str | None = Field(default=None, max_length=26)
+    plan_step_id: str | None = Field(default=None, max_length=26)
 
 
 class ChatMessageOut(BaseModel):
@@ -662,6 +663,8 @@ class PlanStepIn(BaseModel):
     detail: str = Field(default="", max_length=5_000)
     depends_on: list[int] = Field(default_factory=list, max_length=12)
     acceptance: str = Field(default="", max_length=2_000)
+    deliverable_path: str | None = Field(default=None, max_length=200)
+    deliverable_format: str | None = Field(default=None, max_length=24)
 
 
 class RubricCriterionIn(BaseModel):
@@ -686,6 +689,8 @@ class PlanStepPatch(BaseModel):
     detail: str | None = Field(default=None, max_length=5_000)
     depends_on: list[int] | None = Field(default=None, max_length=12)
     acceptance: str | None = Field(default=None, max_length=2_000)
+    deliverable_path: str | None = Field(default=None, max_length=200)
+    deliverable_format: str | None = Field(default=None, max_length=24)
 
 
 class PlanPatch(BaseModel):
@@ -712,6 +717,8 @@ class PlanStepOut(BaseModel):
     status: PlanStepStatus
     output: str | None
     verification: dict[str, Any] | None
+    deliverable_path: str | None = None
+    deliverable_format: str | None = None
     acceptance: str
     attempts: int
 
@@ -772,3 +779,8 @@ class PlanExtractRequest(BaseModel):
 class PlanExtractResponse(BaseModel):
     agent_run_id: str
     plan: PlanOut
+
+
+class PackageOut(BaseModel):
+    artifact: ArtifactOut
+    manifest: dict[str, Any]

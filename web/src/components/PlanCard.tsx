@@ -1,5 +1,17 @@
-import { Check, ListChecks, Pencil, Play, Plus, RotateCcw, Trash2, X } from "lucide-react";
-import { useState } from "react";
+import {
+  Check,
+  Download,
+  ListChecks,
+  Pencil,
+  Play,
+  Plus,
+  RotateCcw,
+  Sparkles,
+  Square,
+  Trash2,
+  X,
+} from "lucide-react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { Badge } from "./ui/Badge";
@@ -14,6 +26,12 @@ import {
 import { Input } from "./ui/Input";
 import { Spinner } from "./ui/Spinner";
 import { probeSandbox, runNotebookInSandbox } from "../lib/sandbox/runner";
+import {
+  buildExecutedNotebook,
+  cellSource,
+  producePackage,
+  type PlanRunProgress,
+} from "../lib/planRunner";
 import {
   api,
   type PlanStatus,
@@ -119,6 +137,13 @@ export function PlanCard({
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [runningStepId, setRunningStepId] = useState<string | null>(null);
   const [progress, setProgress] = useState<string | null>(null);
+  const [producing, setProducing] = useState(false);
+  const [produceProgress, setProduceProgress] = useState<PlanRunProgress | null>(null);
+  const [packageUrl, setPackageUrl] = useState<string | null>(null);
+  const [packageFiles, setPackageFiles] = useState<number | null>(null);
+  const [packageUnresolved, setPackageUnresolved] = useState<number | null>(null);
+  const stopRequested = useRef(false);
+  const [stopping, setStopping] = useState(false);
 
   const editable = plan.status === "draft" || plan.status === "failed";
 
@@ -144,55 +169,38 @@ export function PlanCard({
     setEditSteps(true);
   }
 
-  function cellSource(cell: { source: unknown }): string {
-    const source = cell.source;
-    if (typeof source === "string") return source;
-    if (Array.isArray(source)) return source.map(String).join("");
-    return String(source ?? "");
-  }
-
-  function buildExecutedNotebook(
-    raw: Record<string, unknown>,
-    run: Awaited<ReturnType<typeof runNotebookInSandbox>>,
-  ): string {
-    const executed: Record<string, unknown> = JSON.parse(JSON.stringify(raw));
-    const cells = executed.cells as Array<Record<string, unknown>>;
-    const runByIndex = new Map(run.cells.map((cell) => [cell.index, cell]));
-    let codeIndex = 0;
-    for (const cell of cells) {
-      if (cell.cell_type !== "code") continue;
-      const result = runByIndex.get(codeIndex);
-      cell.execution_count = codeIndex + 1;
-      const outputs: Array<Record<string, unknown>> = [];
-      if (result?.stdout) {
-        outputs.push({
-          output_type: "stream",
-          name: "stdout",
-          text: result.stdout,
+  async function produce() {
+    setProducing(true);
+    setStopping(false);
+    stopRequested.current = false;
+    setProduceProgress({ phase: "preparing", message: "Preparing the plan…" });
+    try {
+      const result = await producePackage(plan.id, {
+        onProgress: setProduceProgress,
+        shouldStop: () => stopRequested.current,
+      });
+      if (result.status === "completed" && result.package) {
+        setPackageUrl(result.package.artifact.download_url);
+        setPackageFiles(result.package.manifest.files.length);
+        setPackageUnresolved(result.package.manifest.unresolved.length);
+        toast.success("Assignment package ready", {
+          description: `${result.package.manifest.files.length} file(s) included.`,
         });
-      }
-      if (result?.result) {
-        outputs.push({
-          output_type: "execute_result",
-          data: { "text/plain": result.result },
-          metadata: {},
+      } else if (result.status === "needs_approval") {
+        toast.info("The Agent needs one approval", {
+          description: result.message,
         });
-      }
-      if (result?.error) {
-        const lines = result.error.split("\n").filter(Boolean);
-        const last = lines[lines.length - 1] ?? "Error";
-        const [ename, ...rest] = last.split(":");
-        outputs.push({
-          output_type: "error",
-          ename: ename.trim() || "Error",
-          evalue: rest.join(":").trim(),
-          traceback: lines.slice(-6),
+      } else if (result.status === "failed") {
+        toast.error("The package could not be produced", {
+          description: result.message,
         });
+      } else if (result.status === "stopped") {
+        toast.info("Production stopped");
       }
-      cell.outputs = outputs;
-      codeIndex += 1;
+      onChanged();
+    } finally {
+      setProducing(false);
     }
-    return JSON.stringify(executed);
   }
 
   async function runStepNotebook(step: PlanStep) {
@@ -371,6 +379,40 @@ export function PlanCard({
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
+        {producing && produceProgress ? (
+          <div className="flex items-center gap-2 rounded-lg bg-surface-2/60 px-3 py-2 text-xs text-ink-2">
+            <Spinner />
+            <span className="min-w-0 flex-1">
+              {produceProgress.stepIndex
+                ? `Step ${produceProgress.stepIndex}/${produceProgress.stepTotal}: ${produceProgress.stepTitle} — `
+                : ""}
+              {produceProgress.message}
+            </span>
+          </div>
+        ) : null}
+        {packageUrl ? (
+          <div className="flex flex-wrap items-center gap-3 rounded-xl bg-accent-soft px-3 py-2.5">
+            <Download className="h-4 w-4 shrink-0 text-accent" />
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-medium text-ink-1">
+                Assignment package ready
+              </p>
+              <p className="mt-0.5 text-[11px] text-ink-3">
+                {packageFiles} file{packageFiles === 1 ? "" : "s"} included
+                {packageUnresolved
+                  ? ` · ${packageUnresolved} unresolved rubric item${packageUnresolved === 1 ? "" : "s"}`
+                  : ""}
+              </p>
+            </div>
+            <a
+              href={packageUrl}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-accent px-3 text-xs font-medium text-paper hover:bg-accent/90"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Download package
+            </a>
+          </div>
+        ) : null}
         {progress ? (
           <div className="flex items-center gap-2 rounded-lg bg-surface-2/60 px-3 py-2 text-xs text-ink-2">
             <Spinner /> {progress}
@@ -523,6 +565,11 @@ export function PlanCard({
                       after step {step.depends_on.map((n) => n + 1).join(", ")}
                     </span>
                   ) : null}
+                  {step.deliverable_path ? (
+                    <span className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] text-ink-2">
+                      {step.deliverable_path}
+                    </span>
+                  ) : null}
                 </div>
                 {step.detail ? (
                   <p className="mt-1 text-xs leading-5 text-ink-3">{step.detail}</p>
@@ -596,6 +643,30 @@ export function PlanCard({
         ) : null}
 
         <div className="flex flex-wrap items-center gap-1.5">
+          {(plan.status === "approved" || plan.status === "running") &&
+          plan.steps.some((step) => step.deliverable_path) ? (
+            producing ? (
+              <>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    stopRequested.current = true;
+                    setStopping(true);
+                  }}
+                  disabled={stopping}
+                >
+                  <Square className="h-3 w-3" />
+                  {stopping ? "Stopping…" : "Stop producing"}
+                </Button>
+              </>
+            ) : (
+              <Button size="sm" onClick={() => void produce()}>
+                <Sparkles className="h-3 w-3" />
+                Produce package
+              </Button>
+            )
+          ) : null}
           {plan.status === "draft" ? (
             <Button
               size="sm"

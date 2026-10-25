@@ -46,6 +46,8 @@ class PlanStepProposal(BaseModel):
     detail: str = ""
     depends_on: list[int] = Field(default_factory=list)
     acceptance: str = ""
+    deliverable_path: str = ""
+    deliverable_format: str = ""
 
 
 class RubricProposal(BaseModel):
@@ -85,6 +87,8 @@ def proposal_to_create(
                 if isinstance(reference, int) and 0 <= reference < len(proposal.steps)
             ][:12],
             acceptance=str(step.acceptance).strip()[:2_000],
+            deliverable_path=(step.deliverable_path or "").strip()[:200] or None,
+            deliverable_format=(step.deliverable_format or "").strip()[:24] or None,
         )
         for step in proposal.steps[:24]
     ]
@@ -249,6 +253,10 @@ class PlanService:
                 step.detail = payload.detail
             if payload.acceptance is not None:
                 step.acceptance = payload.acceptance
+            if payload.deliverable_path is not None:
+                step.deliverable_path = payload.deliverable_path or None
+            if payload.deliverable_format is not None:
+                step.deliverable_format = payload.deliverable_format or None
             if payload.depends_on is not None:
                 self._validate_depends_on(payload.depends_on, step.position, plan)
                 step.depends_on = list(payload.depends_on)
@@ -285,6 +293,8 @@ class PlanService:
                 if plan.status not in STARTABLE_STATUSES:
                     raise PlanConflictError("This plan cannot be started")
                 self._ensure_no_blocked_dependencies(session, plan)
+            if to_status == "completed":
+                self._check_completion_ready(session, plan)
             plan.status = to_status
             plan.updated_at = utcnow()
             session.commit()
@@ -460,6 +470,33 @@ class PlanService:
                 "Retry or skip failed steps before starting the plan"
             )
 
+    @staticmethod
+    def _check_completion_ready(session, plan: WorkPlan) -> None:  # noqa: ANN001
+        """A plan is complete only when its steps are done and its rubric
+        has real verdicts — no false PASS from untouched criteria."""
+        open_steps = session.scalar(
+            select(func.count(PlanStep.id)).where(
+                PlanStep.plan_id == plan.id,
+                PlanStep.status.not_in(["done", "skipped"]),
+            )
+        )
+        if open_steps:
+            raise PlanConflictError(
+                f"{open_steps} step(s) are still open; finish or skip them "
+                "before completing the plan"
+            )
+        unresolved = session.scalar(
+            select(func.count(RubricCriterion.id)).where(
+                RubricCriterion.plan_id == plan.id,
+                RubricCriterion.status.in_(["unverified", "needs_review"]),
+            )
+        )
+        if unresolved:
+            raise PlanConflictError(
+                f"{unresolved} rubric criterion item(s) still need a verdict "
+                "(met or unmet) before the plan can be completed"
+            )
+
     # ------------------------------------------------------------------
     # Row helpers
     # ------------------------------------------------------------------
@@ -485,6 +522,8 @@ class PlanService:
             detail=step.detail,
             depends_on=list(step.depends_on),
             acceptance=step.acceptance,
+            deliverable_path=step.deliverable_path,
+            deliverable_format=step.deliverable_format,
         )
 
     @staticmethod
@@ -521,6 +560,8 @@ class PlanService:
                     output=step.output,
                     verification=step.verification,
                     acceptance=step.acceptance,
+                    deliverable_path=step.deliverable_path,
+                    deliverable_format=step.deliverable_format,
                     attempts=step.attempts,
                 )
                 for step in plan.steps

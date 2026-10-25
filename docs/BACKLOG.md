@@ -25,6 +25,7 @@ with an ID. When an item is resolved, mark it **Done** and add the commit hash.
 | 14.5 | Persistent streaming Agent workspace, Ask/Work modes, and pinned chat models | [`PHASE-14.5.md`](PHASE-14.5.md) §Limits |
 | 15 | Assignment agent capability: ingestion, structured plans, sandboxed execution, vertical slice | [`PHASE-15.md`](PHASE-15.md) §Limits |
 | 16 | Premium UX and visual redesign: tokens, flat hierarchy, Activity/Settings/Assistant, QA screenshots (commit `dac44da`) | [`PHASE-16.md`](PHASE-16.md) §Limits |
+| 17 | Assignment Studio: one approval, one click, multi-file submission packages, plan-scoped runs, evidence and review gates, neutral ZIP manifest | [`PHASE-17.md`](PHASE-17.md) §Limits and decisions |
 
 ## Phase-based work rule
 
@@ -233,6 +234,14 @@ in [`PHASE-15.md`](PHASE-15.md). The phase exits on the Task 4 vertical slice.
 | ID | Area | Item | Why | Target | Priority | Status |
 | --- | --- | --- | --- | --- | --- | --- |
 | B-098 | UX | Design tokens and typography refresh, flat borderless hierarchy, Activity/Settings/Assistant redraw, shared components, light/dark QA screenshots | The interface was clean but generic: nested containers, flat hierarchy, weak identity | Phase 16 | P1 | Done — `dac44da` |
+
+### Phase 17 — Assignment Studio
+
+| ID | Area | Item | Why | Target | Priority | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| B-099 | Studio | Server-side continuation when the browser closes (sandbox or evidence replay) | The producer is browser-bound because the sandbox is browser-side | Later | P2 | Open |
+| B-100 | Sandbox | Science runtime pack (NumPy, pandas, matplotlib, scikit-learn) in the WASM sandbox | Coursework beyond the standard library needs the scientific stack | Phase 18 | P1 | Open |
+| B-101 | Packages | Package version history and repackaging lineage | Each package is a new artifact; comparing versions is manual | Later | P2 | Open |
 
 ### Phase 13 follow-ups
 

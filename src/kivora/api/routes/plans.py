@@ -7,6 +7,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from kivora.api.deps import get_context
 from kivora.core.context import AppContext
 from kivora.schemas import (
+    ArtifactOut,
+    PackageOut,
     PlanCreate,
     PlanListOut,
     PlanOut,
@@ -14,6 +16,11 @@ from kivora.schemas import (
     PlanStepIn,
     PlanStepPatch,
     StepStatusUpdate,
+)
+from kivora.services.packaging import (
+    PackageError,
+    PackageNotFoundError,
+    PackagingService,
 )
 from kivora.services.plans import (
     PlanConflictError,
@@ -151,6 +158,33 @@ def mark_criterion(
         )
     except (PlanNotFoundError, PlanConflictError, PlanValidationError) as exc:
         raise _error(exc) from exc
+
+
+@router.post("/plans/{plan_id}/package", response_model=PackageOut)
+def package_plan(
+    plan_id: str, context: AppContext = Depends(get_context)
+) -> PackageOut:
+    try:
+        result = PackagingService(context).build(plan_id)
+    except PackageNotFoundError as exc:
+        raise _error(PlanNotFoundError(str(exc))) from exc
+    except PackageError as exc:
+        raise _error(exc) from exc
+    return PackageOut(
+        artifact=ArtifactOut(
+            id=result.artifact.id,
+            title=result.artifact.title,
+            format=result.artifact.format,
+            mime=result.artifact.mime,
+            size_bytes=result.artifact.size_bytes,
+            status=result.artifact.status,
+            created_at=result.artifact.created_at,
+            download_url=f"/api/artifacts/{result.artifact.id}/download",
+            validation=result.artifact.validation_json or {},
+            assignment_id=result.artifact.assignment_id,
+        ),
+        manifest=result.manifest,
+    )
 
 
 @router.delete("/plans/{plan_id}", status_code=status.HTTP_204_NO_CONTENT)

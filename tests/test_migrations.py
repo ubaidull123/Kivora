@@ -42,7 +42,7 @@ def test_multiple_attachment_upgrade_from_phase7_schema(tmp_path: Path) -> None:
         version = connection.execute(
             "SELECT version_num FROM alembic_version"
         ).fetchone()[0]
-        assert version == "0010_work_plans"
+        assert version == "0011_plan_deliverables"
         # Legacy rows were backfilled as note attachments.
         legacy = connection.execute(
             "SELECT target_type, target_id, note_id FROM attachments "

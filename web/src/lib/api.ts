@@ -314,6 +314,8 @@ export interface PlanStep {
   output: string | null;
   verification: Record<string, unknown> | null;
   acceptance: string;
+  deliverable_path: string | null;
+  deliverable_format: string | null;
   attempts: number;
 }
 
@@ -347,6 +349,8 @@ export interface PlanStepIn {
   detail?: string;
   depends_on?: number[];
   acceptance?: string;
+  deliverable_path?: string | null;
+  deliverable_format?: string | null;
 }
 
 export interface PlanCreate {
@@ -375,11 +379,27 @@ export interface PlanStepPatch {
   detail?: string;
   depends_on?: number[];
   acceptance?: string;
+  deliverable_path?: string | null;
+  deliverable_format?: string | null;
 }
 
 export interface PlanListOut {
   plans: WorkPlan[];
   total: number;
+}
+
+export interface PackageOut {
+  artifact: Artifact;
+  manifest: {
+    title: string;
+    goal: string;
+    assignment_id: string | null;
+    created_at: string;
+    steps: Array<Record<string, unknown>>;
+    rubric: Array<Record<string, unknown>>;
+    unresolved: string[];
+    files: Array<Record<string, unknown>>;
+  };
 }
 
 export interface PlanExtractResponse {
@@ -995,6 +1015,7 @@ export const api = {
       model_id?: string;
       context_type?: ChatContextType;
       context_id?: string;
+      plan_step_id?: string;
     },
   ) =>
     request<ChatMessageStarted>(
@@ -1074,6 +1095,8 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ status }),
     }),
+  packagePlan: (planId: string) =>
+    request<PackageOut>(`/api/plans/${planId}/package`, { method: "POST" }),
   updatePlanStepStatus: (
     planId: string,
     stepId: string,

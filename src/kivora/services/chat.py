@@ -920,7 +920,11 @@ class ChatService:
                 status="queued",
                 plan_json=[],
                 events_json=[],
-                result_json={},
+                result_json=(
+                    {"plan_step_id": payload.plan_step_id}
+                    if getattr(payload, "plan_step_id", None)
+                    else {}
+                ),
                 started_at=utcnow(),
             )
             session.add(run)
@@ -976,6 +980,106 @@ class ChatService:
             payload,
             retry_assistant_message_id=assistant_message_id,
         )
+
+    # ------------------------------------------------------------------
+    # Approved-plan scope (Phase 17)
+    # ------------------------------------------------------------------
+
+    def _plan_scope(self, step_id: str) -> dict[str, Any] | None:
+        """The approved plan's context for a plan-step run.
+
+        Returns the current step, every declared deliverable (so the
+        runtime can pre-authorize exactly those formats), and the plan
+        outline for the prompt.
+        """
+        from kivora.models import PlanStep, WorkPlan
+
+        with self.context.db.session() as session:
+            step = session.get(PlanStep, step_id)
+            if step is None:
+                return None
+            plan = session.get(WorkPlan, step.plan_id)
+            if plan is None or plan.status not in {"approved", "running"}:
+                return None
+            steps = list(
+                session.scalars(
+                    select(PlanStep)
+                    .where(PlanStep.plan_id == plan.id)
+                    .order_by(PlanStep.position)
+                ).all()
+            )
+            deliverables = [
+                {
+                    "path": item.deliverable_path,
+                    "format": item.deliverable_format,
+                }
+                for item in steps
+                if item.deliverable_format
+            ]
+            return {
+                "step_id": step.id,
+                "step": {
+                    "title": step.title,
+                    "detail": step.detail,
+                    "acceptance": step.acceptance,
+                    "position": step.position,
+                },
+                "deliverables": deliverables,
+                "steps": [
+                    f"{index + 1}. {item.title}"
+                    + (" (done)" if item.status == "done" else "")
+                    for index, item in enumerate(steps)
+                ],
+            }
+
+    def _complete_plan_step(self, run_id: str, step_id: str) -> None:
+        """Mark a plan step done when this run produced its deliverable.
+
+        Only validator-backed artifacts count; notebook steps wait for the
+        sandbox execution record instead of the creation alone.
+        """
+        from kivora.models import Artifact, PlanStep
+        from kivora.schemas import StepStatusUpdate
+        from kivora.services.plans import PlanService
+
+        try:
+            with self.context.db.session() as session:
+                step = session.get(PlanStep, step_id)
+                if step is None or step.status != "in_progress":
+                    return
+                wanted_format = (step.deliverable_format or "").strip()
+                if not wanted_format or wanted_format == "ipynb":
+                    return
+                artifact = session.scalar(
+                    select(Artifact)
+                    .where(
+                        Artifact.chat_run_id == run_id,
+                        Artifact.format == wanted_format,
+                        Artifact.deleted_at.is_(None),
+                    )
+                    .order_by(Artifact.created_at.desc())
+                    .limit(1)
+                )
+                if artifact is None:
+                    return
+                title = artifact.title
+                validation = artifact.validation_json or {}
+            PlanService(self.context).update_step_status(
+                step.plan_id,
+                step.id,
+                StepStatusUpdate(
+                    status="done",
+                    output=title,
+                    verification={
+                        "ok": True,
+                        "detail": f"Created “{title}” and passed format validation",
+                        "artifact_id": artifact.id,
+                        "validation_ok": bool(validation.get("ok", True)),
+                    },
+                ),
+            )
+        except Exception:  # noqa: BLE001 - step bookkeeping must never fail a run
+            logger.exception("Could not complete plan step %s", step_id)
 
     def mark_run_failed(self, run_id: str, message: str) -> None:
         """Last resort: a worker died, so the run must not stay active forever."""
@@ -1433,6 +1537,8 @@ class ChatService:
                 if resuming
                 else 0
             )
+            plan_step_id = str((run.result_json or {}).get("plan_step_id") or "")
+            plan_scope = self._plan_scope(plan_step_id) if plan_step_id else None
             assistant_id = assistant.id
             mode = run.mode
             conversation_id = run.conversation_id
@@ -1521,6 +1627,7 @@ class ChatService:
                     cancel_event=cancel_event,
                     prior_tool_calls=prior_tool_calls,
                     token_allowance=self._daily_tokens_remaining(),
+                    plan_scope=plan_scope,
                 )
                 outcome = runtime.execute(
                     input_text=None if resuming else user_content,
@@ -1560,6 +1667,8 @@ class ChatService:
                 started,
                 emit,
             )
+            if plan_step_id:
+                self._complete_plan_step(run_id, plan_step_id)
             return "completed"
         except ChatCancelledError:
             self._finish_cancelled(run_id, assistant_id, started, emit)

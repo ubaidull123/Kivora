@@ -170,6 +170,28 @@ def test_full_lifecycle_to_completed(client: TestClient) -> None:
     assert finished.status_code == 200, finished.text
     assert finished.json()["steps"][0]["status"] == "done"
 
+    # The gate: open steps and unverified criteria block completion.
+    blocked = client.post(
+        f"/api/plans/{plan_id}/transition", json={"status": "completed"}
+    )
+    assert blocked.status_code == 409, blocked.text
+    assert "rubric" in blocked.json()["detail"]["message"].lower() or "step" in (
+        blocked.json()["detail"]["message"].lower()
+    )
+
+    for step in plan["steps"][1:]:
+        skipped = client.post(
+            f"/api/plans/{plan_id}/steps/{step['id']}/status",
+            json={"status": "skipped"},
+        )
+        assert skipped.status_code == 200, skipped.text
+    for criterion in plan["rubric"]:
+        marked = client.post(
+            f"/api/plans/{plan_id}/rubric/{criterion['id']}",
+            json={"status": "met", "evidence": "checked in the delivered files"},
+        )
+        assert marked.status_code == 200, marked.text
+
     completed = client.post(
         f"/api/plans/{plan_id}/transition", json={"status": "completed"}
     )

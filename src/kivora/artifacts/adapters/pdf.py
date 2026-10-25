@@ -41,7 +41,7 @@ def markup(text: str, code_font: str = "Courier") -> str:
     for run in parse_inline(text):
         piece = escape(run.text)
         if run.code:
-            face = code_font if run.text.isascii() else "KivoraSans"
+            face = code_font if run.text.isascii() else "BodySans"
             piece = f'<font face="{face}" size="9" backColor="#F1F5F9">{piece}</font>'
         if run.bold:
             piece = f"<b>{piece}</b>"
@@ -72,7 +72,7 @@ def wrap_code(text: str, columns: int = CODE_WRAP_COLUMNS) -> str:
 
 def _register_fonts() -> tuple[str, str, str]:
     """Register the bundled Noto Sans family, falling back to Helvetica."""
-    family = "KivoraSans"
+    family = "BodySans"
     if family in pdfmetrics.getRegisteredFontNames():
         return family, f"{family}-Bold", f"{family}-Italic"
     try:
@@ -123,7 +123,7 @@ class PdfAdapter:
         body_font, bold_font, italic_font = _register_fonts()
         styles = getSampleStyleSheet()
         title_style = ParagraphStyle(
-            "KivoraTitle",
+            "Title",
             parent=styles["Title"],
             fontName=bold_font,
             fontSize=22,
@@ -133,7 +133,7 @@ class PdfAdapter:
         )
         heading_styles = {
             level: ParagraphStyle(
-                f"KivoraHeading{level}",
+                f"Heading{level}",
                 parent=styles["Heading2"],
                 fontName=bold_font,
                 fontSize=size,
@@ -146,7 +146,7 @@ class PdfAdapter:
             for level, size in {1: 16, 2: 13.5, 3: 11.5}.items()
         }
         body_style = ParagraphStyle(
-            "KivoraBody",
+            "Body",
             parent=styles["BodyText"],
             fontName=body_font,
             fontSize=10.5,
@@ -155,14 +155,14 @@ class PdfAdapter:
             textColor=colors.HexColor("#1E293B"),
         )
         bullet_style = ParagraphStyle(
-            "KivoraBullet",
+            "Bullet",
             parent=body_style,
             leftIndent=14,
             bulletIndent=4,
             spaceAfter=3,
         )
         code_style = ParagraphStyle(
-            "KivoraCode",
+            "Code",
             parent=body_style,
             fontName="Courier",
             fontSize=8.5,
@@ -175,7 +175,7 @@ class PdfAdapter:
             spaceAfter=10,
         )
         callout_style = ParagraphStyle(
-            "KivoraCallout",
+            "Callout",
             parent=body_style,
             fontName=italic_font,
             textColor=colors.HexColor("#334155"),
@@ -185,14 +185,14 @@ class PdfAdapter:
             spaceAfter=10,
         )
         cell_style = ParagraphStyle(
-            "KivoraCell",
+            "Cell",
             parent=body_style,
             fontSize=8.5,
             leading=11,
             spaceAfter=0,
         )
         header_cell_style = ParagraphStyle(
-            "KivoraHeaderCell",
+            "HeaderCell",
             parent=cell_style,
             fontName=bold_font,
         )
@@ -202,7 +202,7 @@ class PdfAdapter:
             style = code_style
             if not wrapped.isascii():
                 # Courier cannot draw non-Latin text; use the Unicode body font.
-                style = ParagraphStyle("KivoraCodeUnicode", parent=code_style, fontName=body_font)
+                style = ParagraphStyle("CodeUnicode", parent=code_style, fontName=body_font)
             return Preformatted(wrapped, style)
 
         story: list = [Paragraph(markup(plain_text(plan.title or "Untitled")), title_style)]
@@ -226,7 +226,7 @@ class PdfAdapter:
                         counters[deeper] = 0
                     prefix = f"{counters[depth]}." if block.ordered else ("•" if depth == 0 else "–")
                     item_style = ParagraphStyle(
-                        f"KivoraBullet{depth}",
+                        f"Bullet{depth}",
                         parent=bullet_style,
                         leftIndent=14 + 14 * depth,
                         bulletIndent=4 + 14 * depth,

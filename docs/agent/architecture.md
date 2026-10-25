@@ -9,9 +9,9 @@ and a fixed set of built-in tools. It is not a general-purpose chatbot.
 | Surface | What it does | Where |
 | --- | --- | --- |
 | Ask mode | Read-only answers over selected workspace context (a note, assignment, course, or the workspace overview). No tools, no writes. | `services/chat.py` `mode == "ask"` |
-| Work mode | A LangGraph/Deep-Agents loop with built-in tools; writes require an explicit approval interrupt. | `agent/runtime.py`, `agent/config.py` |
+| Work mode | A LangGraph/Deep-Agents loop with built-in tools; writes require an explicit approval interrupt, unless the approved plan already declared that deliverable. | `agent/runtime.py`, `agent/config.py` |
 | One-shot tasks | Summaries, checklist breakdowns, artifact planning, and plan extraction, each with quotas and an audit run. | `services/agents.py` |
-| Plan execution | The user approves a structured plan; notebooks execute in the WASM sandbox; evidence is recorded against plan steps. | `services/plans.py`, `services/execution.py` |
+| Plan execution | The user approves a structured plan once; the Studio runs each step, executes notebooks in the WASM sandbox, records evidence, and packages the verified files. The Agent never sets rubric verdicts. | `services/plans.py`, `services/execution.py`, `services/packaging.py` |
 
 ## Work-mode state machine
 
