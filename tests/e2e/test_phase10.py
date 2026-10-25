@@ -139,6 +139,17 @@ def test_summary_history_and_stale_state(page: Page) -> None:
     expect(
         page.get_by_text("This summary was generated from an older version")
     ).to_be_visible()
+    # The axe pass needs settled controls: while autosave is in flight the
+    # secondary buttons are disabled (45% opacity), which axe reports as low
+    # contrast even though disabled controls are exempt from WCAG 1.4.3.
+    expect(page.get_by_role("button", name="Save", exact=True)).to_be_disabled(
+        timeout=10_000
+    )
+    expect(page.get_by_role("button", name="Summarize")).to_be_enabled(
+        timeout=10_000
+    )
+    # Let the 150 ms enabled-state colour transition finish before sampling.
+    page.wait_for_timeout(400)
     violations = page.evaluate(
         """
         async () => {
