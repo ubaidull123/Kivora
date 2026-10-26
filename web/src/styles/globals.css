@@ -13,6 +13,7 @@
   --color-border-strong: var(--k-border-strong);
   --color-accent: var(--k-accent);
   --color-accent-soft: var(--k-accent-soft);
+  --color-study-card: var(--k-study-card);
   --color-pop: var(--k-pop);
   --color-lime: var(--k-lime);
   --color-danger: var(--k-danger);
@@ -38,6 +39,7 @@
   --k-border-strong: #d7d2e8;
   --k-accent: #5547f5;
   --k-accent-soft: #eceaff;
+  --k-study-card: #e4e1ed;
   --k-pop: #ff7867;
   --k-lime: #d9f65e;
   --k-danger: #b43c50;
@@ -68,6 +70,7 @@
   --k-border-strong: #4a465f;
   --k-accent: #9b8cff;
   --k-accent-soft: #302d4b;
+  --k-study-card: #302d43;
   --k-pop: #ff9587;
   --k-lime: #d9f65e;
   --k-danger: #ff9b9b;
@@ -108,6 +111,7 @@
     --k-border-strong: #4a465f;
     --k-accent: #9b8cff;
     --k-accent-soft: #302d4b;
+    --k-study-card: #302d43;
     --k-pop: #ff9587;
     --k-lime: #d9f65e;
     --k-danger: #ff9b9b;

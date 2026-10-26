@@ -65,6 +65,17 @@ export default function Notes() {
       )
     : allNotes;
   const visible = filteredNotes.slice((page - 1) * pageSize, page * pageSize);
+  const grouped = new Map<string, { course: string; section: string; notes: typeof visible }>();
+  for (const note of visible) {
+    const course = note.course_name ?? "No course";
+    const section = note.assignment_title
+      ? `${note.assignment_title}${note.lecture_title ? ` · ${note.lecture_title}` : ""}`
+      : note.lecture_title || "Course notes";
+    const key = `${course}\u0000${section}`;
+    const group = grouped.get(key) ?? { course, section, notes: [] };
+    group.notes.push(note);
+    grouped.set(key, group);
+  }
 
   return (
     <div className="space-y-6">
@@ -141,7 +152,17 @@ export default function Notes() {
             </p>
           ) : filteredNotes.length ? (
             <>
-              <NoteList notes={visible} timezone={timezone} />
+              <div className="space-y-5">
+                {[...grouped.values()].map((group) => (
+                  <section key={`${group.course}-${group.section}`}>
+                    <div className="mb-2 flex flex-wrap items-center gap-2 border-b border-border pb-2">
+                      <span className="text-xs font-semibold text-ink-1">{group.course}</span>
+                      <span className="text-[11px] text-ink-3">/ {group.section}</span>
+                    </div>
+                    <NoteList notes={group.notes} timezone={timezone} />
+                  </section>
+                ))}
+              </div>
               <Pagination
                 page={page}
                 pageSize={pageSize}

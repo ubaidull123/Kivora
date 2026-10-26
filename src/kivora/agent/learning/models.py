@@ -46,6 +46,7 @@ class QuizQuestion:
     correct_answer_index: int
     explanation: str
     source_reference: str  # e.g. "page 2, Newtonian viscous drag"
+    topic: str = "General"
     difficulty: str = "medium"  # "easy", "medium", "hard"
 
     def to_dict(self) -> dict[str, Any]:

@@ -942,8 +942,8 @@ class ToolRegistry:
         ) -> str:
             """Generate a verified quiz with difficulty distribution and source citations.
 
-            Each question item must include 'question', 'options' (4 choices), 'correct_answer_index',
-            'explanation', and 'source_reference'.
+            Provide at least 10 questions. Each item must include 'question', 'topic', 'options' (4 choices),
+            'correct_answer_index', 'explanation', and 'source_reference'.
             """
             def run() -> str:
                 quiz = learning_service.generate_quiz(

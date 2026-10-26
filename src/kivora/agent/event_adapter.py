@@ -25,6 +25,7 @@ CANONICAL_TYPES: dict[str, str] = {
     "tool_failed": "tool_failed",
     "approval_required": "approval_required",
     "artifact_created": "artifact_added",
+    "learning_item_created": "learning_item_created",
     "validation_result": "validation_result",
     "usage_updated": "usage_updated",
     "message_failed": "run_error",

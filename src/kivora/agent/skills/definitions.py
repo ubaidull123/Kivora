@@ -52,7 +52,7 @@ FLASHCARDS = SkillManifest(
     name="Atomized Flashcard Generator",
     description="Extract atomized, source-grounded question/answer pairs from lecture notes and readings for spaced repetition.",
     when_to_use="When the user wants flashcards, memory aids, or review decks from an assignment or note.",
-    required_tools=["search_knowledge", "get_note", "create_artifact"],
+    required_tools=["search_knowledge", "get_note", "generate_flashcards"],
     read_scopes=["/workspace/notes", "/workspace/attachments"],
     write_scopes=["/workspace/artifacts"],
     dependencies=[],
@@ -60,7 +60,7 @@ FLASHCARDS = SkillManifest(
         "Read source note or document chunks via search_knowledge.",
         "Identify core facts, formulas, definitions, and relationships.",
         "Atomize into single-concept question/answer pairs (avoid compound cards).",
-        "Generate a structured Markdown or JSON flashcard deck.",
+        "Create a structured, interactive flashcard deck with the generate_flashcards tool.",
     ],
     validation=[
         "Each card tests exactly one atomized concept.",
@@ -73,7 +73,7 @@ FLASHCARDS = SkillManifest(
 1. Inspect the source document and identify essential testing targets.
 2. For each concept, form a clear prompt on the front and a crisp, verifiable answer on the back.
 3. Include the source reference (e.g. `[Lecture 3, p. 4]`) with each answer.
-4. Output the deck formatted with clean headings or bullet cards.
+4. Call `generate_flashcards` to create the interactive deck in chat.
 """,
 )
 
@@ -83,7 +83,7 @@ QUIZ_BUILDER = SkillManifest(
     name="Source-Grounded Quiz Builder",
     description="Build comprehensive practice quizzes with difficulty distribution, answer keys, explanations, and citations.",
     when_to_use="When the user requests a practice exam, quiz, multiple-choice questions, or diagnostic test from course materials.",
-    required_tools=["search_knowledge", "get_note", "get_assignment", "create_artifact"],
+    required_tools=["search_knowledge", "get_note", "get_assignment", "generate_quiz"],
     read_scopes=["/workspace/notes", "/workspace/assignments", "/workspace/attachments"],
     write_scopes=["/workspace/artifacts"],
     dependencies=[],
@@ -98,12 +98,13 @@ QUIZ_BUILDER = SkillManifest(
         "Only one choice is correct; distractors represent common misconceptions.",
         "Every explanation cites the source chunk.",
     ],
-    limits={"max_questions": 15},
+    limits={"min_questions": 10},
     output_types=["md", "html", "pdf"],
     instructions="""# Quiz Builder Workflow
 1. Check course objectives and assignments using `workspace_overview` and `search_knowledge`.
-2. Format questions clearly with letters A-D.
-3. Append a comprehensive Answer Key section explaining why the correct choice holds and why distractors are incorrect.
+2. Use the requested question count, never fewer than 10.
+3. Give every question a concise topic label, four choices, one correct answer, a teaching explanation, and a source reference.
+4. Call `generate_quiz` so the student can take the quiz interactively in chat.
 """,
 )
 

@@ -522,6 +522,12 @@ class WorkAgentRuntime:
                 artifact = parsed.get("artifact") if isinstance(parsed, dict) else None
                 if isinstance(artifact, dict):
                     self.emit("artifact_created", {"tool": name, "artifact": artifact})
+                if name in {"generate_quiz", "generate_flashcards"} and isinstance(parsed, dict):
+                    learning_kind = "quiz" if name == "generate_quiz" else "flashcards"
+                    self.emit(
+                        "learning_item_created",
+                        {"kind": learning_kind, "learning_item": parsed},
+                    )
             if name == "task":
                 self.emit(
                     "subagent_completed",

@@ -14,14 +14,15 @@ from sqlalchemy import func, select
 
 from kivora.core.context import AppContext
 from kivora.core.ids import new_id
-from kivora.models import Assignment, Attachment, Course, Note
+from kivora.models import Assignment, Attachment, ChatConversation, Course, Note
 from kivora.schemas import AttachmentOut
 
 MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024
 MAX_ATTACHMENTS_PER_TARGET = 12
 
-AttachmentTarget = Literal["note", "course", "assignment"]
-VALID_TARGETS: tuple[str, ...] = ("note", "course", "assignment")
+AttachmentTarget = Literal["note", "course", "assignment", "conversation"]
+VALID_TARGETS: tuple[str, ...] = ("note", "course", "assignment", "conversation")
+VALID_PURPOSES = {"reference", "course_book", "lecture_slides", "assignment_brief", "agent_upload"}
 
 ALLOWED_SNIFFED: dict[str, tuple[str, str]] = {
     "application/pdf": ("application/pdf", ".pdf"),
@@ -41,6 +42,7 @@ TEXT_EXTENSIONS: dict[str, tuple[str, str]] = {
 
 DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+PPTX_MIME = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
 IPYNB_MIME = "application/x-ipynb+json"
 
 ATTACHMENT_TARGETS: dict[str, str] = {
@@ -51,7 +53,7 @@ ATTACHMENT_TARGETS: dict[str, str] = {
 
 _UNSUPPORTED = (
     "Only PDF, PNG, JPEG, TXT, Markdown, CSV, Python/JavaScript/TypeScript/SQL "
-    "source, DOCX, XLSX, and Jupyter notebook files are allowed"
+    "source, DOCX, XLSX, PPTX, and Jupyter notebook files are allowed"
 )
 
 
@@ -87,6 +89,13 @@ class AttachmentService:
                     Assignment.id == target_id, Assignment.deleted_at.is_(None)
                 )
             )
+        elif target_type == "conversation":
+            target = session.scalar(
+                select(ChatConversation).where(
+                    ChatConversation.id == target_id,
+                    ChatConversation.deleted_at.is_(None),
+                )
+            )
         else:
             target = session.scalar(select(Course).where(Course.id == target_id))
         if target is None:
@@ -105,6 +114,8 @@ class AttachmentService:
             return DOCX_MIME
         if b"xl/" in content_types:
             return XLSX_MIME
+        if b"ppt/" in content_types:
+            return PPTX_MIME
         return None
 
     @staticmethod
@@ -124,7 +135,9 @@ class AttachmentService:
     @staticmethod
     def _sniff(filename: str, data: bytes) -> tuple[str, str]:
         guessed = filetype.guess(data)
-        known = set(ALLOWED_SNIFFED) | {"application/zip", DOCX_MIME, XLSX_MIME}
+        known = set(ALLOWED_SNIFFED) | {
+            "application/zip", DOCX_MIME, XLSX_MIME, PPTX_MIME
+        }
         if guessed is not None and guessed.mime not in known:
             # ZIP-based Office files are classified below by extension and
             # their [Content_Types].xml contents.
@@ -139,12 +152,14 @@ class AttachmentService:
                 return notebook_mime, ".ipynb"
             raise AttachmentValidationError(_UNSUPPORTED)
 
-        if extension in {".docx", ".xlsx"}:
+        if extension in {".docx", ".xlsx", ".pptx"}:
             office_mime = AttachmentService._sniff_ooxml(data)
             if office_mime == DOCX_MIME and extension == ".docx":
                 return office_mime, ".docx"
             if office_mime == XLSX_MIME and extension == ".xlsx":
                 return office_mime, ".xlsx"
+            if office_mime == PPTX_MIME and extension == ".pptx":
+                return office_mime, ".pptx"
             raise AttachmentValidationError(_UNSUPPORTED)
 
         try:
@@ -163,6 +178,7 @@ class AttachmentService:
             # The column is constrained to the valid targets at every write.
             target_type=cast(AttachmentTarget, attachment.target_type),
             target_id=attachment.target_id,
+            purpose=attachment.purpose,
             file_name=attachment.file_name,
             mime=attachment.mime,
             size_bytes=attachment.size_bytes,
@@ -173,12 +189,15 @@ class AttachmentService:
         )
 
     async def upload(
-        self, target_type: str, target_id: str, upload: UploadFile
+        self, target_type: str, target_id: str, upload: UploadFile,
+        purpose: str = "reference",
     ) -> AttachmentOut:
         if target_type not in VALID_TARGETS:
             raise AttachmentValidationError(
                 f"Unknown attachment target type: {target_type}"
             )
+        if purpose not in VALID_PURPOSES:
+            raise AttachmentValidationError("Choose a supported file purpose")
         data = await upload.read(MAX_ATTACHMENT_BYTES + 1)
         if len(data) > MAX_ATTACHMENT_BYTES:
             raise AttachmentTooLargeError("Attachments must be 10 MB or smaller")
@@ -202,7 +221,7 @@ class AttachmentService:
             )
             if (count or 0) >= MAX_ATTACHMENTS_PER_TARGET:
                 raise AttachmentLimitError(
-                    "A note, course, or assignment can have at most "
+                    "A target can have at most "
                     f"{MAX_ATTACHMENTS_PER_TARGET} attachments"
                 )
 
@@ -219,6 +238,7 @@ class AttachmentService:
                 note_id=target_id if target_type == "note" else None,
                 target_type=target_type,
                 target_id=target_id,
+                purpose=purpose,
                 file_name=filename[:255] or f"attachment{extension}",
                 mime=mime,
                 size_bytes=len(data),

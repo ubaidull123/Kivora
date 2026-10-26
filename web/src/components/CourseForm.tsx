@@ -24,7 +24,7 @@ export function CourseForm({
   submitLabel,
 }: {
   initial?: Course;
-  onSubmit: (payload: CoursePayload) => void;
+  onSubmit: (payload: CoursePayload, files?: { courseBook: File | null; lectureSlides: File[] }) => void;
   onCancel?: () => void;
   submitting?: boolean;
   submitLabel?: string;
@@ -34,6 +34,8 @@ export function CourseForm({
   const [term, setTerm] = useState(initial?.term ?? "");
   const [color, setColor] = useState(initial?.color ?? COLORS[0]);
   const [description, setDescription] = useState(initial?.description ?? "");
+  const [courseBook, setCourseBook] = useState<File | null>(null);
+  const [lectureSlides, setLectureSlides] = useState<File[]>([]);
   const [error, setError] = useState("");
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -49,7 +51,7 @@ export function CourseForm({
       term: term.trim() || undefined,
       color,
       description: description.trim() || undefined,
-    });
+    }, { courseBook, lectureSlides });
   }
 
   return (
@@ -121,6 +123,15 @@ export function CourseForm({
           placeholder="Room 204 · Prof. Chen"
         />
       </Field>
+
+      {!initial ? <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Course book" htmlFor="course-book" hint="PDF · up to 10 MB">
+          <Input id="course-book" type="file" accept=".pdf,application/pdf" onChange={(event) => { const file = event.target.files?.[0] ?? null; setCourseBook(file); setLectureSlides((current) => current.slice(0, file ? 11 : 12)); }} />
+        </Field>
+        <Field label="Lecture slides" htmlFor="course-slides" hint="PDF or PowerPoint · select multiple">
+          <Input id="course-slides" type="file" accept=".pdf,.pptx,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation" multiple onChange={(event) => setLectureSlides(Array.from(event.target.files ?? []).slice(0, courseBook ? 11 : 12))} />
+        </Field>
+      </div> : null}
 
       {error ? <p className="text-sm text-danger">{error}</p> : null}
 

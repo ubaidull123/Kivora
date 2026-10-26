@@ -2,12 +2,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   BookOpen,
+  Paperclip,
   Pencil,
   Plus,
   StickyNote,
   Trash2,
 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { AssignmentForm } from "../components/AssignmentForm";
@@ -30,6 +31,7 @@ import { Select } from "../components/ui/Input";
 import { Spinner } from "../components/ui/Spinner";
 import {
   api,
+  uploadTargetAttachment,
   type AssignmentPayload,
   type AssignmentSummary,
   type CoursePayload,
@@ -44,6 +46,9 @@ export default function CourseDetail() {
   const navigate = useNavigate();
   const [tab, setTab] = useState<Tab>("assignments");
   const [editing, setEditing] = useState(false);
+  const [uploadingMaterials, setUploadingMaterials] = useState(false);
+  const bookInputRef = useRef<HTMLInputElement>(null);
+  const slidesInputRef = useRef<HTMLInputElement>(null);
   const [adding, setAdding] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [assignmentPage, setAssignmentPage] = useState(1);
@@ -66,6 +71,11 @@ export default function CourseDetail() {
   const notes = useQuery({
     queryKey: ["notes", { course_id: id }],
     queryFn: () => api.notes({ course_id: id }),
+    enabled: Boolean(id),
+  });
+  const courseMaterials = useQuery({
+    queryKey: ["attachments", "course", id],
+    queryFn: () => api.targetAttachments("course", id ?? ""),
     enabled: Boolean(id),
   });
   const config = useQuery({ queryKey: ["config"], queryFn: api.config });
@@ -146,7 +156,13 @@ export default function CourseDetail() {
   });
 
   const createAssignment = useMutation({
-    mutationFn: (payload: AssignmentPayload) => api.createAssignment(payload),
+    mutationFn: async ({ payload, files }: { payload: AssignmentPayload; files?: File[] }) => {
+      const assignment = await api.createAssignment(payload);
+      for (const file of files ?? []) {
+        await uploadTargetAttachment("assignment", assignment.id, file, "assignment_brief");
+      }
+      return assignment;
+    },
     onSuccess: (assignment) => {
       setAdding(false);
       void queryClient.invalidateQueries({ queryKey: ["assignments"] });
@@ -160,6 +176,20 @@ export default function CourseDetail() {
         description: error.message,
       }),
   });
+
+  async function uploadCourseFiles(files: File[], purpose: "course_book" | "lecture_slides") {
+    if (!id || !files.length) return;
+    setUploadingMaterials(true);
+    try {
+      for (const file of files) await uploadTargetAttachment("course", id, file, purpose);
+      await queryClient.invalidateQueries({ queryKey: ["attachments", "course", id] });
+      toast.success(purpose === "course_book" ? "Course book added" : "Lecture slides added");
+    } catch (error) {
+      toast.error("Could not upload course materials", { description: error instanceof Error ? error.message : "Try again." });
+    } finally {
+      setUploadingMaterials(false);
+    }
+  }
 
   if (course.isPending) {
     return (
@@ -328,13 +358,24 @@ export default function CourseDetail() {
               courses={[data]}
               timezone={timezone}
               defaultCourseId={data.id}
-              onSubmit={(payload) => createAssignment.mutate(payload)}
+              onSubmit={(payload, files) => createAssignment.mutate({ payload, files })}
               onCancel={() => setAdding(false)}
               submitting={createAssignment.isPending}
             />
           </CardContent>
         </Card>
       ) : null}
+
+      <>
+      <input ref={bookInputRef} type="file" accept=".pdf,application/pdf" className="sr-only" onChange={(event) => { void uploadCourseFiles(Array.from(event.target.files ?? []), "course_book"); event.currentTarget.value = ""; }} />
+      <input ref={slidesInputRef} type="file" multiple accept=".pdf,.pptx,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation" className="sr-only" onChange={(event) => { void uploadCourseFiles(Array.from(event.target.files ?? []), "lecture_slides"); event.currentTarget.value = ""; }} />
+        <Card>
+          <CardHeader className="flex flex-wrap items-start justify-between gap-3"><div><CardTitle>Course materials</CardTitle><CardDescription>Reference files are included when the Agent works with this course.</CardDescription></div><div className="flex gap-2"><Button size="sm" variant="secondary" onClick={() => bookInputRef.current?.click()} disabled={uploadingMaterials}><Paperclip className="h-3.5 w-3.5" /> Add book</Button><Button size="sm" variant="secondary" onClick={() => slidesInputRef.current?.click()} disabled={uploadingMaterials}><Paperclip className="h-3.5 w-3.5" /> Add slides</Button></div></CardHeader>
+          <CardContent className="flex flex-wrap gap-2">
+            {courseMaterials.data?.length ? courseMaterials.data.map((file) => <span key={file.id} className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-1 px-3 py-2 text-xs text-ink-2"><span className="font-medium text-ink-1">{file.file_name}</span><span className="text-ink-3">{file.purpose === "course_book" ? "Course book" : file.purpose === "lecture_slides" ? "Lecture slides" : "Reference"}</span></span>) : <p className="text-xs text-ink-3">Add a book or slides to give the Agent course-specific material.</p>}
+          </CardContent>
+        </Card>
+      </>
 
       <ConfirmDialog
         open={deleteOpen}

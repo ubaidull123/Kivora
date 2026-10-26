@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   ChevronDown,
   CircleAlert,
+  ClipboardList,
   Copy,
   ExternalLink,
   FileCode2,
@@ -17,6 +18,7 @@ import {
   Loader2,
   PanelLeftClose,
   PanelLeftOpen,
+  Paperclip,
   Pencil,
   Plus,
   RefreshCw,
@@ -55,6 +57,7 @@ import {
   streamChatRunResumable,
   type AgentFailure,
   type Artifact,
+  type Attachment,
   type ChatApprovalDecision,
   type ChatContextType,
   type ChatConversation,
@@ -63,6 +66,7 @@ import {
   type ChatMode,
   type ChatRun,
   type ChatRunEvent,
+  uploadTargetAttachment,
 } from "../lib/api";
 import { cn, formatBytes, formatRelative } from "../lib/utils";
 
@@ -80,6 +84,59 @@ const PREVIEWABLE = new Set([
   "ts",
   "sql",
 ]);
+
+interface QuizQuestionItem {
+  id: string;
+  question: string;
+  options: string[];
+  correct_answer_index: number;
+  explanation: string;
+  source_reference: string;
+  topic?: string;
+  difficulty?: string;
+}
+
+interface QuizItem {
+  id: string;
+  title: string;
+  questions: QuizQuestionItem[];
+  course_id?: string | null;
+  source_document?: string;
+}
+
+interface FlashcardItem {
+  id: string;
+  front: string;
+  back: string;
+  source_reference: string;
+}
+
+interface FlashcardDeckItem {
+  id: string;
+  title: string;
+  cards: FlashcardItem[];
+}
+
+type InteractiveLearningItem =
+  | { kind: "quiz"; item: QuizItem }
+  | { kind: "flashcards"; item: FlashcardDeckItem };
+
+function learningItemsForRun(run?: ChatRun): InteractiveLearningItem[] {
+  if (!run) return [];
+  return run.events.flatMap<InteractiveLearningItem>((event) => {
+    if (event.event !== "learning_item_created") return [];
+    const kind = event.data.kind;
+    const item = event.data.learning_item;
+    if (typeof item !== "object" || item === null) return [];
+    if (kind === "quiz" && Array.isArray((item as QuizItem).questions)) {
+      return [{ kind: "quiz", item: item as QuizItem }];
+    }
+    if (kind === "flashcards" && Array.isArray((item as FlashcardDeckItem).cards)) {
+      return [{ kind: "flashcards", item: item as FlashcardDeckItem }];
+    }
+    return [];
+  });
+}
 
 function contextPayload(value: string): {
   context_type?: ChatContextType;
@@ -400,9 +457,11 @@ function ReceiptsDrawer({
 function TaskTimeline({
   run,
   streaming,
+  onOpenLearning,
 }: {
   run?: ChatRun;
   streaming: boolean;
+  onOpenLearning: (item: InteractiveLearningItem, sourceMessageId?: string | null) => void;
 }) {
   if (!run) return null;
   const tools = new Map<
@@ -452,7 +511,8 @@ function TaskTimeline({
   const hasPlan = run.plan && run.plan.length > 0;
   const hasTools = tools.size > 0;
   const hasArtifacts = artifacts.length > 0;
-  if (!hasPlan && !hasTools && !hasArtifacts) return null;
+  const learningItems = learningItemsForRun(run);
+  if (!hasPlan && !hasTools && !hasArtifacts && !learningItems.length) return null;
 
   return (
     <div className="mt-3 space-y-2">
@@ -556,6 +616,24 @@ function TaskTimeline({
 
       {artifacts.map((artifact) => (
         <ArtifactCard key={artifact.id} artifact={artifact} />
+      ))}
+      {learningItems.map((learning) => (
+        <div key={learning.item.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent/20 bg-accent-soft/40 p-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent/10 text-accent">
+              {learning.kind === "quiz" ? <ClipboardList className="h-4 w-4" /> : <Layers className="h-4 w-4" />}
+            </span>
+            <div className="min-w-0">
+              <p className="truncate text-xs font-semibold text-ink-1">{learning.item.title}</p>
+              <p className="text-[11px] text-ink-3">{learning.kind === "quiz" ? `${learning.item.questions.length} questions` : `${learning.item.cards.length} flashcards`}</p>
+            </div>
+          </div>
+          <Button size="sm" onClick={() => onOpenLearning(learning, run.user_message_id)}>
+            {learning.kind === "quiz"
+              ? learning.item.questions.length >= 10 ? "Take quiz" : "Build 10+ question quiz"
+              : "Study cards"}
+          </Button>
+        </div>
       ))}
     </div>
   );
@@ -663,6 +741,7 @@ function MessageBubble({
   onApproval,
   approving,
   onInspectReceipts,
+  onOpenLearning,
 }: {
   message: ChatMessage;
   run?: ChatRun;
@@ -672,6 +751,7 @@ function MessageBubble({
   onApproval?: (decisions: ChatApprovalDecision[]) => void;
   approving: boolean;
   onInspectReceipts: (runId: string) => void;
+  onOpenLearning: (item: InteractiveLearningItem, sourceMessageId?: string | null) => void;
 }) {
   const isAssistant = message.role === "assistant";
   const failed = ["failed", "interrupted"].includes(message.status);
@@ -694,9 +774,12 @@ function MessageBubble({
         )}
       >
         {!isAssistant ? (
+          <>
           <p className="whitespace-pre-wrap text-[13px] leading-6">
             {message.content}
           </p>
+          {message.attachment_ids?.length ? <p className="mt-2 flex items-center gap-1 text-[11px] text-paper/75"><Paperclip className="h-3 w-3" /> {message.attachment_ids.length} reference {message.attachment_ids.length === 1 ? "file" : "files"}</p> : null}
+          </>
         ) : message.content ? (
           <ChatMarkdown>{message.content}</ChatMarkdown>
         ) : streaming ? (
@@ -726,6 +809,7 @@ function MessageBubble({
           <TaskTimeline
             run={run}
             streaming={streaming}
+            onOpenLearning={onOpenLearning}
           />
         ) : null}
 
@@ -928,6 +1012,178 @@ function ContextPicker({
   );
 }
 
+function LearningOverlay({
+  learning,
+  onClose,
+  onReteach,
+}: {
+  learning: InteractiveLearningItem;
+  onClose: () => void;
+  onReteach: (prompt: string, courseId?: string | null) => void;
+}) {
+  return learning.kind === "quiz" ? (
+    <QuizOverlay learning={learning.item} onClose={onClose} onReteach={onReteach} />
+  ) : (
+    <FlashcardOverlay learning={learning.item} onClose={onClose} />
+  );
+}
+
+function QuizOverlay({
+  learning,
+  onClose,
+  onReteach,
+}: {
+  learning: QuizItem;
+  onClose: () => void;
+  onReteach: (prompt: string, courseId?: string | null) => void;
+}) {
+  const [answers, setAnswers] = useState<Record<number, number>>({});
+  const [current, setCurrent] = useState(0);
+  const [finished, setFinished] = useState(false);
+  const questions = learning.questions;
+  const question = questions[current];
+  const correct = questions.reduce(
+    (total, item, index) => total + (answers[index] === item.correct_answer_index ? 1 : 0),
+    0,
+  );
+  const topics = new Map<string, { correct: number; total: number }>();
+  questions.forEach((item, index) => {
+    const topic = item.topic?.trim() || "General";
+    const scores = topics.get(topic) ?? { correct: 0, total: 0 };
+    scores.total += 1;
+    if (answers[index] === item.correct_answer_index) scores.correct += 1;
+    topics.set(topic, scores);
+  });
+  const weakTopics = [...topics.entries()]
+    .filter(([, score]) => score.correct < score.total)
+    .sort(([, a], [, b]) => a.correct / a.total - b.correct / b.total);
+
+  if (!questions.length) return null;
+
+  return (
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-ink-1/55 p-3 backdrop-blur-sm sm:p-6" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <section role="dialog" aria-modal="true" aria-labelledby="quiz-title" className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-border bg-surface-1 shadow-2xl">
+        <header className="flex items-start justify-between gap-4 border-b border-border px-5 py-4 sm:px-6">
+          <div className="min-w-0">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-accent">Practice quiz</p>
+            <h2 id="quiz-title" className="mt-1 truncate text-lg font-semibold text-ink-1">{learning.title}</h2>
+            <p className="mt-1 text-xs text-ink-3">{questions.length} questions · {finished ? "Results" : `Question ${current + 1} of ${questions.length}`}</p>
+          </div>
+          <Button variant="ghost" size="sm" onClick={onClose} aria-label="Close quiz"><X className="h-4 w-4" /></Button>
+        </header>
+
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6">
+          {!finished ? (
+            question ? <div>
+              <div className="mb-3 flex flex-wrap items-center gap-2">
+                <Badge variant="accent">{question.topic || "General"}</Badge>
+                <Badge variant="neutral">{question.difficulty || "medium"}</Badge>
+              </div>
+              <h3 className="text-base font-semibold leading-7 text-ink-1">{question.question}</h3>
+              <div className="mt-5 space-y-2.5">
+                {question.options.map((option, index) => {
+                  const selected = answers[current] === index;
+                  return <button key={`${question.id}-${index}`} type="button" aria-pressed={selected} onClick={() => setAnswers((value) => ({ ...value, [current]: index }))} className={cn("flex w-full items-start gap-3 rounded-xl border p-3.5 text-left text-sm transition-colors", selected ? "border-accent bg-accent-soft/60 text-ink-1" : "border-border bg-surface-1 text-ink-2 hover:bg-surface-2")}>
+                    <span className={cn("mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[10px] font-semibold", selected ? "border-accent bg-accent text-paper" : "border-border text-ink-3")}>{String.fromCharCode(65 + index)}</span>
+                    <span>{option}</span>
+                  </button>;
+                })}
+              </div>
+              {question.source_reference ? <p className="mt-4 text-[11px] text-ink-3">Source: {question.source_reference}</p> : null}
+            </div> : null
+          ) : (
+            <div className="space-y-5">
+              <div className="rounded-2xl bg-accent-soft/50 p-5 text-center">
+                <p className="text-xs font-medium text-ink-3">Your score</p>
+                <p className="mt-1 text-4xl font-bold tracking-tight text-ink-1">{correct}<span className="text-xl font-medium text-ink-3"> / {questions.length}</span></p>
+                <p className="mt-1 text-sm text-ink-2">{Math.round((correct / questions.length) * 100)}% correct</p>
+              </div>
+              <section>
+                <h3 className="text-sm font-semibold text-ink-1">Topic analysis</h3>
+                <div className="mt-2 space-y-2">
+                  {[...topics.entries()].map(([topic, score]) => <div key={topic} className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2.5"><span className="text-xs font-medium text-ink-2">{topic}</span><span className={cn("text-xs font-semibold", score.correct === score.total ? "text-success" : "text-warn")}>{score.correct}/{score.total} correct</span></div>)}
+                </div>
+                {!weakTopics.length ? <p className="mt-3 text-xs text-success">Great work — no weak topics showed up in this quiz.</p> : <p className="mt-3 text-xs text-ink-3">We found {weakTopics.length} topic{weakTopics.length === 1 ? "" : "s"} to review.</p>}
+              </section>
+              {questions.some((item, index) => answers[index] !== item.correct_answer_index) ? <details className="rounded-xl border border-border p-3"><summary className="cursor-pointer text-xs font-semibold text-ink-2">Review missed answers</summary><div className="mt-3 space-y-3">{questions.map((item, index) => answers[index] === item.correct_answer_index ? null : <div key={item.id} className="border-t border-border pt-2.5"><p className="text-xs font-medium text-ink-1">{item.topic || "General"}: {item.question}</p><p className="mt-1 text-xs text-ink-2">Answer: {item.options[item.correct_answer_index]}</p><p className="mt-1 text-xs leading-5 text-ink-3">{item.explanation}</p></div>)}</div></details> : null}
+            </div>
+          )}
+        </div>
+
+        <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-5 py-3.5 sm:px-6">
+          {!finished ? <>
+            <Button variant="secondary" onClick={() => setCurrent((value) => Math.max(0, value - 1))} disabled={current === 0}>Previous</Button>
+            <Button onClick={() => current === questions.length - 1 ? setFinished(true) : setCurrent((value) => Math.min(questions.length - 1, value + 1))} disabled={answers[current] === undefined}>
+              {current === questions.length - 1 ? "Finish quiz" : "Next question"}
+            </Button>
+          </> : <>
+            <Button variant="secondary" onClick={onClose}>Close</Button>
+            {weakTopics.length ? <Button onClick={() => {
+              const topicsText = weakTopics.map(([topic, score]) => `${topic} (${score.correct}/${score.total} correct)`).join(", ");
+              const missed = questions.filter((item, index) => answers[index] !== item.correct_answer_index).map((item) => `- ${item.topic || "General"}: ${item.question} — ${item.explanation}`).join("\n");
+              onReteach(`I just finished “${learning.title}” and scored ${correct}/${questions.length}. Please reteach my weak topics: ${topicsText}. Explain each clearly with a simple example, address these missed questions, then give me one short check question:\n${missed}`, learning.course_id);
+            }}><Sparkles className="h-4 w-4" /> Teach me weak topics</Button> : null}
+          </>}
+        </footer>
+      </section>
+    </div>
+  );
+}
+
+function FlashcardOverlay({ learning, onClose }: { learning: FlashcardDeckItem; onClose: () => void }) {
+  const [current, setCurrent] = useState(0);
+  const [flipped, setFlipped] = useState(false);
+  const card = learning.cards[current];
+  if (!card) return null;
+  return (
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-ink-1/55 p-3 backdrop-blur-sm sm:p-6" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <section role="dialog" aria-modal="true" aria-labelledby="cards-title" className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border bg-surface-1 shadow-2xl">
+        <header className="flex items-start justify-between gap-4 border-b border-border px-5 py-4 sm:px-6"><div><p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-accent">Flashcards</p><h2 id="cards-title" className="mt-1 text-lg font-semibold text-ink-1">{learning.title}</h2><p className="mt-1 text-xs text-ink-3">Card {current + 1} of {learning.cards.length}</p></div><Button variant="ghost" size="sm" onClick={onClose} aria-label="Close flashcards"><X className="h-4 w-4" /></Button></header>
+        <div className="flex min-h-72 flex-1 flex-col items-center justify-center px-5 py-8 sm:px-10">
+          <button type="button" onClick={() => setFlipped((value) => !value)} className="flex min-h-64 w-full flex-col items-center justify-center rounded-2xl border border-border-strong/60 bg-study-card p-8 text-center transition-colors hover:bg-study-card/80">
+            <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-accent">{flipped ? "Answer" : "Prompt"}</span>
+            <span className="mt-4 text-lg font-medium leading-8 text-ink-1">{flipped ? card.back : card.front}</span>
+            <span className="mt-6 text-[11px] text-ink-3">Tap to {flipped ? "show prompt" : "flip card"}</span>
+          </button>
+          {flipped && card.source_reference ? <p className="mt-3 text-[11px] text-ink-3">Source: {card.source_reference}</p> : null}
+        </div>
+        <footer className="flex items-center justify-between border-t border-border px-5 py-3.5 sm:px-6"><Button variant="secondary" onClick={() => { setCurrent((value) => Math.max(0, value - 1)); setFlipped(false); }} disabled={current === 0}>Previous</Button><Button onClick={() => { if (current === learning.cards.length - 1) onClose(); else setCurrent((value) => value + 1); setFlipped(false); }}>{current === learning.cards.length - 1 ? "Finish" : "Next card"}</Button></footer>
+      </section>
+    </div>
+  );
+}
+
+function QuizCountDialog({
+  open,
+  count,
+  onChange,
+  onClose,
+  onCreate,
+}: {
+  open: boolean;
+  count: string;
+  onChange: (value: string) => void;
+  onClose: () => void;
+  onCreate: () => void;
+}) {
+  if (!open) return null;
+  const value = Number(count);
+  const valid = Number.isInteger(value) && value >= 10;
+  return (
+    <div className="fixed inset-0 z-[65] flex items-center justify-center bg-ink-1/50 p-4 backdrop-blur-sm" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <section role="dialog" aria-modal="true" aria-labelledby="quiz-count-title" className="w-full max-w-md rounded-2xl border border-border bg-surface-1 p-5 shadow-2xl sm:p-6">
+        <div className="flex items-start justify-between gap-3"><div><p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-accent">Practice</p><h2 id="quiz-count-title" className="mt-1 text-lg font-semibold text-ink-1">Build a course quiz</h2></div><Button variant="ghost" size="sm" onClick={onClose} aria-label="Close quiz setup"><X className="h-4 w-4" /></Button></div>
+        <p className="mt-3 text-sm leading-6 text-ink-2">Choose how many questions to generate from your selected course, assignment, or uploaded study files.</p>
+        <label className="mt-5 block text-xs font-semibold text-ink-2" htmlFor="quiz-question-count">Number of questions</label>
+        <Input id="quiz-question-count" type="number" min={10} step={1} value={count} onChange={(event) => onChange(event.target.value)} className="mt-1.5" />
+        <p className="mt-1.5 text-[11px] text-ink-3">At least 10 questions.</p>
+        {!valid ? <p className="mt-2 text-xs text-danger">Enter a whole number of 10 or more.</p> : null}
+        <div className="mt-5 flex justify-end gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={onCreate} disabled={!valid}>Create quiz</Button></div>
+      </section>
+    </div>
+  );
+}
+
 export default function AssistantPage() {
   const [searchParams] = useSearchParams();
   const workspaceContext = searchParams.get("workspace");
@@ -971,6 +1227,12 @@ export default function AssistantPage() {
       ? `${workspaceStarters[workspaceContext]} ${workspaceWorkflow ? `Use this preference: ${workspaceWorkflow}.` : ""}`
       : "",
   );
+  const [uploadFiles, setUploadFiles] = useState<File[]>([]);
+  const uploadInputRef = useRef<HTMLInputElement>(null);
+  const [quizDialogOpen, setQuizDialogOpen] = useState(false);
+  const [quizQuestionCount, setQuizQuestionCount] = useState("10");
+  const [learningOverlay, setLearningOverlay] = useState<InteractiveLearningItem | null>(null);
+  const [learningAttachmentIds, setLearningAttachmentIds] = useState<string[]>([]);
   const [renaming, setRenaming] = useState(false);
   const [titleDraft, setTitleDraft] = useState("");
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -1157,6 +1419,7 @@ export default function AssistantPage() {
           "tool_completed",
           "tool_failed",
           "artifact_created",
+          "learning_item_created",
           "usage_updated",
         ].includes(event.event) &&
         runId
@@ -1425,8 +1688,11 @@ export default function AssistantPage() {
     void queryClient.invalidateQueries({ queryKey: ["agent-conversations"] });
   }
 
-  async function sendMessage() {
-    const content = draft.trim();
+  async function sendMessage(
+    contentOverride?: string,
+    options: { mode?: ChatMode; contextValue?: string; attachmentIds?: string[] } = {},
+  ) {
+    const content = contentOverride?.trim() || draft.trim() || (uploadFiles.length ? "Read these uploaded files and help me understand or work with them." : "");
     if (!content || requesting || streaming || !aiEnabled) return;
     setRequesting(true);
     try {
@@ -1445,16 +1711,22 @@ export default function AssistantPage() {
           },
         );
       }
+      const uploaded: Attachment[] = [];
+      for (const file of uploadFiles) {
+        uploaded.push(await uploadTargetAttachment("conversation", conversationId, file, "agent_upload"));
+      }
       const requestId = generateRequestId();
       const started = await api.sendAgentMessage(conversationId, {
         content,
-        mode,
+        mode: options.mode ?? mode,
         model_id: selectedModel?.id,
         client_request_id: requestId,
-        ...contextPayload(contextValueState),
+        attachment_ids: [...uploaded.map((item) => item.id), ...(options.attachmentIds ?? [])],
+        ...contextPayload(options.contextValue ?? contextValueState),
       });
       applyStarted(conversationId, started);
       setDraft("");
+      setUploadFiles([]);
       void connectRun(
         conversationId,
         started.run.id,
@@ -1466,6 +1738,56 @@ export default function AssistantPage() {
     } finally {
       setRequesting(false);
     }
+  }
+
+  function openLearningItem(item: InteractiveLearningItem, sourceMessageId?: string | null) {
+    const sourceMessage = conversation.data?.messages.find((message) => message.id === sourceMessageId);
+    setLearningAttachmentIds(sourceMessage?.attachment_ids ?? []);
+    const requestedCount = sourceMessage?.content.match(/exactly\s+(\d+)\s+questions/i)?.[1];
+    const targetCount = Math.max(10, requestedCount ? Number(requestedCount) : 10);
+    if (item.kind === "quiz" && item.item.questions.length < targetCount) {
+      setModeOverride("work");
+      void sendMessage(
+        `The previous quiz “${item.item.title}” contained only ${item.item.questions.length} questions, but I requested ${targetCount}. Create a complete source-grounded interactive quiz with exactly ${targetCount} multiple-choice questions. Use the generate_quiz tool and include a topic, four options, correct answer, teaching explanation, and source reference for every question.`,
+        { mode: "work" },
+      );
+      return;
+    }
+    if (item.kind === "quiz" && requestedCount && item.item.questions.length > targetCount) {
+      setLearningOverlay({ kind: "quiz", item: { ...item.item, questions: item.item.questions.slice(0, targetCount) } });
+      return;
+    }
+    setLearningOverlay(item);
+  }
+
+  function requestInteractiveQuiz() {
+    const count = Number(quizQuestionCount);
+    if (!Number.isInteger(count) || count < 10) return;
+    setQuizDialogOpen(false);
+    setModeOverride("work");
+    const courseId = contextValueState.startsWith("course:")
+      ? contextValueState.slice("course:".length)
+      : "";
+    const courseClause = courseId ? ` Associate it with course_id ${courseId}.` : "";
+    void sendMessage(
+      `Create a source-grounded interactive practice quiz using my selected context. Use the generate_quiz tool and create exactly ${count} questions. The quiz must have at least 10 questions. Every question needs a concise topic label, four choices, one correct answer, a clear teaching explanation, a difficulty, and a source reference.${courseClause} After creating it, tell me the quiz is ready and invite me to take it.`,
+      { mode: "work" },
+    );
+  }
+
+  function requestFlashcards() {
+    setModeOverride("work");
+    void sendMessage(
+      "Create a source-grounded interactive flashcard deck from my selected context. Use the generate_flashcards tool, make concise single-concept cards with source references, and tell me when the deck is ready to study.",
+      { mode: "work" },
+    );
+  }
+
+  function reteachWeakTopics(prompt: string, courseId?: string | null) {
+    const contextValue = courseId ? `course:${courseId}` : contextValueState;
+    setLearningOverlay(null);
+    setModeOverride("ask");
+    void sendMessage(prompt, { mode: "ask", contextValue, attachmentIds: learningAttachmentIds });
   }
 
   async function retryMessage(messageId: string) {
@@ -1932,6 +2254,7 @@ export default function AssistantPage() {
                     approvingRunId === runForMessage(runs, message.id)?.id
                   }
                   onInspectReceipts={(id) => setReceiptsRunId(id)}
+                  onOpenLearning={openLearningItem}
                 />
               ))
             ) : (
@@ -2043,6 +2366,7 @@ export default function AssistantPage() {
               }}
               className="rounded-2xl border border-border bg-surface-2/40 p-2 transition-all focus-within:border-accent/40 focus-within:ring-2 focus-within:ring-accent/10"
             >
+              {uploadFiles.length ? <div className="flex flex-wrap gap-1.5 px-2 pb-2">{uploadFiles.map((file, index) => <span key={`${file.name}-${index}`} className="inline-flex max-w-full items-center gap-1 rounded-lg border border-border bg-surface-1 px-2 py-1 text-[11px] text-ink-2"><Paperclip className="h-3 w-3 shrink-0" /><span className="max-w-52 truncate">{file.name}</span><button type="button" aria-label={`Remove ${file.name}`} onClick={() => setUploadFiles((current) => current.filter((_, itemIndex) => itemIndex !== index))} className="ml-1 text-ink-3 hover:text-danger"><X className="h-3 w-3" /></button></span>)}</div> : null}
               <Textarea
                 aria-label="Message the Agent"
                 value={draft}
@@ -2066,6 +2390,10 @@ export default function AssistantPage() {
 
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/50 pt-2 px-1">
                 <div className="flex flex-wrap items-center gap-1.5">
+                  <input ref={uploadInputRef} type="file" multiple className="sr-only" aria-label="Attach files to Agent message" accept=".pdf,.docx,.pptx,.xlsx,.txt,.md,.csv,.py,.js,.ts,.sql,.ipynb,.png,.jpg,.jpeg" onChange={(event) => { const selected = Array.from(event.target.files ?? []); setUploadFiles((current) => [...current, ...selected].slice(0, 12)); event.currentTarget.value = ""; }} />
+                  <button type="button" aria-label="Attach files" title="Attach course files, assignment briefs, or other references" onClick={() => uploadInputRef.current?.click()} disabled={streaming || requesting} className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-surface-1 px-2 text-[11px] text-ink-2 hover:bg-surface-2 disabled:opacity-50"><Paperclip className="h-3.5 w-3.5" /> Attach</button>
+                  <button type="button" onClick={() => setQuizDialogOpen(true)} disabled={streaming || requesting || !aiEnabled} className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-surface-1 px-2 text-[11px] text-ink-2 hover:bg-surface-2 disabled:opacity-50"><ClipboardList className="h-3.5 w-3.5 text-accent" /> Quiz</button>
+                  <button type="button" onClick={requestFlashcards} disabled={streaming || requesting || !aiEnabled} className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-surface-1 px-2 text-[11px] text-ink-2 hover:bg-surface-2 disabled:opacity-50"><Layers className="h-3.5 w-3.5 text-accent" /> Flashcards</button>
                   {/* Mode switcher: Ask / Work */}
                   <div className="inline-flex rounded-lg bg-surface-1 border border-border/80 p-0.5 shadow-sm">
                     {(["ask", "work"] as const).map((item) => (
@@ -2145,7 +2473,7 @@ export default function AssistantPage() {
                       type="submit"
                       size="sm"
                       disabled={
-                        !draft.trim() ||
+                        (!draft.trim() && !uploadFiles.length) ||
                         !aiEnabled ||
                         requesting ||
                         !selectedModel
@@ -2261,6 +2589,14 @@ export default function AssistantPage() {
         open={Boolean(receiptsRunId)}
         onClose={() => setReceiptsRunId(null)}
       />
+      <QuizCountDialog
+        open={quizDialogOpen}
+        count={quizQuestionCount}
+        onChange={setQuizQuestionCount}
+        onClose={() => setQuizDialogOpen(false)}
+        onCreate={requestInteractiveQuiz}
+      />
+      {learningOverlay ? <LearningOverlay learning={learningOverlay} onClose={() => setLearningOverlay(null)} onReteach={reteachWeakTopics} /> : null}
     </div>
   );
 }

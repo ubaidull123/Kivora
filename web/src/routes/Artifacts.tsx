@@ -199,7 +199,7 @@ export default function Artifacts() {
       />
 
       <Card>
-        <CardHeader className="gap-4">
+        <CardHeader className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <CardTitle>All files</CardTitle>
             <span className="text-xs text-ink-3">

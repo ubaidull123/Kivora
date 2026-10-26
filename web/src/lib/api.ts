@@ -177,6 +177,8 @@ export interface CoursePayload {
   position?: number;
 }
 
+export type AttachmentPurpose = "reference" | "course_book" | "lecture_slides" | "assignment_brief" | "agent_upload";
+
 export interface ChecklistItem {
   id: string;
   text: string;
@@ -289,8 +291,9 @@ export interface CalendarRangeResponse {
 export interface Attachment {
   id: string;
   note_id: string | null;
-  target_type: "note" | "course" | "assignment";
+  target_type: "note" | "course" | "assignment" | "conversation";
   target_id: string;
+  purpose: AttachmentPurpose;
   file_name: string;
   mime: string;
   size_bytes: number;
@@ -447,6 +450,7 @@ export interface Note {
   course_color: string | null;
   assignment_id: string | null;
   assignment_title: string | null;
+  lecture_title: string | null;
   attachments: Attachment[];
   attachment: Attachment | null;
   summary: string | null;
@@ -474,6 +478,7 @@ export interface NoteSummary {
   course_color: string | null;
   assignment_id: string | null;
   assignment_title: string | null;
+  lecture_title: string | null;
   has_attachment: boolean;
   attachment_count: number;
   tags: string[];
@@ -484,6 +489,7 @@ export interface NotePayload {
   body?: string;
   course_id?: string | null;
   assignment_id?: string | null;
+  lecture_title?: string | null;
   tags?: string[];
 }
 
@@ -607,6 +613,7 @@ export interface ChatMessage {
   context_type: string | null;
   context_id: string | null;
   context_label: string | null;
+  attachment_ids: string[];
   error_code: string | null;
   error_message: string | null;
   created_at: string;
@@ -981,6 +988,8 @@ export const api = {
     request<Attachment>(`/api/notes/${noteId}/attachment`),
   attachments: (noteId: string) =>
     request<Attachment[]>(`/api/notes/${noteId}/attachments`),
+  targetAttachments: (targetType: "course" | "assignment" | "conversation" | "note", targetId: string) =>
+    request<Attachment[]>(`/api/attachments${queryString({ target_type: targetType, target_id: targetId })}`),
   deleteAttachment: (attachmentId: string) =>
     request<void>(`/api/attachments/${attachmentId}`, { method: "DELETE" }),
   reorderAssignments: (courseId: string, assignmentIds: string[]) =>
@@ -1077,6 +1086,7 @@ export const api = {
       model_id?: string;
       context_type?: ChatContextType;
       context_id?: string;
+      attachment_ids?: string[];
       plan_step_id?: string;
       /** Idempotency key: re-sending it never starts a second run. */
       client_request_id?: string;
@@ -1235,6 +1245,29 @@ export async function uploadAttachment(
         : typeof detail === "object" && detail !== null && "message" in detail
           ? String((detail as { message: unknown }).message)
           : `Upload failed (${response.status})`;
+    throw new ApiError(message, response.status, detail);
+  }
+  return (await response.json()) as Attachment;
+}
+
+export async function uploadTargetAttachment(
+  targetType: "course" | "assignment" | "conversation" | "note",
+  targetId: string,
+  file: File,
+  purpose: AttachmentPurpose = "reference",
+): Promise<Attachment> {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("target_type", targetType);
+  form.append("target_id", targetId);
+  form.append("purpose", purpose);
+  const response = await fetch("/api/attachments", { method: "POST", body: form });
+  if (!response.ok) {
+    let detail: unknown;
+    try { detail = (await response.json())?.detail; } catch { detail = null; }
+    const message = typeof detail === "object" && detail !== null && "message" in detail
+      ? String((detail as { message: unknown }).message)
+      : `Upload failed (${response.status})`;
     throw new ApiError(message, response.status, detail);
   }
   return (await response.json()) as Attachment;

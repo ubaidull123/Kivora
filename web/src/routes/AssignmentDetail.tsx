@@ -3,13 +3,14 @@ import {
   ArrowLeft,
   Check,
   ListChecks,
+  Paperclip,
   Pencil,
   Plus,
   Sparkles,
   StickyNote,
   Trash2,
 } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { AssignmentForm } from "../components/AssignmentForm";
@@ -31,6 +32,7 @@ import { Input } from "../components/ui/Input";
 import { Spinner } from "../components/ui/Spinner";
 import {
   api,
+  uploadTargetAttachment,
   type AssignmentPayload,
   type AssignmentStatus,
 } from "../lib/api";
@@ -48,12 +50,19 @@ export default function AssignmentDetail() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [editing, setEditing] = useState(false);
+  const [uploadingInstructorFiles, setUploadingInstructorFiles] = useState(false);
+  const instructorFileInputRef = useRef<HTMLInputElement>(null);
   const [newItem, setNewItem] = useState("");
   const [deleteOpen, setDeleteOpen] = useState(false);
 
   const assignment = useQuery({
     queryKey: ["assignment", id],
     queryFn: () => api.assignment(id ?? ""),
+    enabled: Boolean(id),
+  });
+  const instructorFiles = useQuery({
+    queryKey: ["attachments", "assignment", id],
+    queryFn: () => api.targetAttachments("assignment", id ?? ""),
     enabled: Boolean(id),
   });
   const courses = useQuery({ queryKey: ["courses"], queryFn: api.courses });
@@ -209,6 +218,22 @@ export default function AssignmentDetail() {
       }),
   });
 
+  async function uploadInstructorFiles(files: File[]) {
+    if (!id || !files.length) return;
+    setUploadingInstructorFiles(true);
+    try {
+      for (const file of files.slice(0, 12)) {
+        await uploadTargetAttachment("assignment", id, file, "assignment_brief");
+      }
+      await queryClient.invalidateQueries({ queryKey: ["attachments", "assignment", id] });
+      toast.success("Instructor files added");
+    } catch (error) {
+      toast.error("Could not upload instructor files", { description: error instanceof Error ? error.message : "Try again." });
+    } finally {
+      setUploadingInstructorFiles(false);
+    }
+  }
+
   const breakdown = useMutation({
     mutationFn: () => api.breakdownAssignment(id ?? ""),
     onSuccess: (result) => {
@@ -359,6 +384,14 @@ export default function AssignmentDetail() {
           </CardContent>
         </Card>
       ) : null}
+
+      <>
+        <input ref={instructorFileInputRef} type="file" multiple className="sr-only" aria-label="Upload instructor assignment files" accept=".pdf,.docx,.pptx,.txt,.md,.csv,.py,.js,.ts,.sql,.ipynb" onChange={(event) => { void uploadInstructorFiles(Array.from(event.target.files ?? [])); event.currentTarget.value = ""; }} />
+        <Card>
+          <CardHeader className="flex flex-wrap items-start justify-between gap-3"><div><CardTitle>Instructor files</CardTitle><CardDescription>The Agent uses these files when this assignment is selected as context.</CardDescription></div><Button size="sm" variant="secondary" onClick={() => instructorFileInputRef.current?.click()} disabled={uploadingInstructorFiles}><Paperclip className="h-3.5 w-3.5" /> Add files</Button></CardHeader>
+          <CardContent className="flex flex-wrap gap-2">{instructorFiles.data?.length ? instructorFiles.data.map((file) => <span key={file.id} className="rounded-lg border border-border bg-surface-1 px-3 py-2 text-xs text-ink-2">{file.file_name}</span>) : <p className="text-xs text-ink-3">Add the prompt, rubric, or starter files from your instructor.</p>}</CardContent>
+        </Card>
+      </>
 
       <div className="grid items-start gap-6 lg:grid-cols-[1.4fr_1fr]">
         <Card>

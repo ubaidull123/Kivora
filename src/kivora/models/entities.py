@@ -177,6 +177,7 @@ class Attachment(Base):
     )
     target_type: Mapped[str] = mapped_column(String(16), default="note")
     target_id: Mapped[str] = mapped_column(String(26), default="")
+    purpose: Mapped[str] = mapped_column(String(24), default="reference")
     file_name: Mapped[str] = mapped_column(String(255))
     mime: Mapped[str] = mapped_column(String(120))
     size_bytes: Mapped[int] = mapped_column(Integer, default=0)
@@ -311,6 +312,7 @@ class ChatMessage(Base):
     context_type: Mapped[str | None] = mapped_column(String(16), nullable=True)
     context_id: Mapped[str | None] = mapped_column(String(26), nullable=True)
     context_label: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    attachment_ids: Mapped[list[str]] = mapped_column(JSON, default=list)
     error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     # Client-generated idempotency key: a duplicate submit with the same key

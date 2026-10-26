@@ -66,13 +66,18 @@ class LearningService:
         """Create a verified quiz with difficulty distribution and source references."""
         questions: list[QuizQuestion] = []
         for q in questions_data:
+            options = [str(opt).strip() for opt in q["options"]]
+            correct_answer_index = int(q["correct_answer_index"])
+            if len(options) < 2 or not 0 <= correct_answer_index < len(options):
+                raise ValueError("Each quiz question needs answer choices and a valid correct answer.")
             question = QuizQuestion(
                 id=new_id(),
                 question=q["question"].strip(),
-                options=[str(opt).strip() for opt in q["options"]],
-                correct_answer_index=int(q["correct_answer_index"]),
+                options=options,
+                correct_answer_index=correct_answer_index,
                 explanation=q.get("explanation", "").strip(),
                 source_reference=q.get("source_reference", "").strip(),
+                topic=(q.get("topic") or "General").strip() or "General",
                 difficulty=q.get("difficulty", "medium"),
             )
             questions.append(question)

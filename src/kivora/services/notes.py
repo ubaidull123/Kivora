@@ -143,6 +143,7 @@ class NoteService:
             course_color=note.course.color if note.course else None,
             assignment_id=note.assignment_id,
             assignment_title=note.assignment.title if note.assignment else None,
+            lecture_title=note.lecture_title,
             attachments=attachments,
             attachment=attachments[0] if attachments else None,
             summary=note.summary,
@@ -168,6 +169,7 @@ class NoteService:
             course_color=note.course.color if note.course else None,
             assignment_id=note.assignment_id,
             assignment_title=note.assignment.title if note.assignment else None,
+            lecture_title=note.lecture_title,
             has_attachment=bool(note.attachments),
             attachment_count=len(note.attachments or []),
             tags=list(note.tags or []),
@@ -245,6 +247,7 @@ class NoteService:
                 version=1,
                 course_id=course_id,
                 assignment_id=data.assignment_id,
+                lecture_title=(data.lecture_title or "").strip() or None,
                 tags=self._normalize_tags(data.tags),
                 last_saved_at=now,
             )
@@ -294,6 +297,9 @@ class NoteService:
 
             if "tags" in fields and data.tags is not None:
                 note.tags = self._normalize_tags(data.tags)
+
+            if "lecture_title" in fields:
+                note.lecture_title = (data.lecture_title or "").strip() or None
 
             if "assignment_id" not in fields and note.assignment_id:
                 assignment = session.get(Assignment, note.assignment_id)

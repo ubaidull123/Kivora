@@ -40,7 +40,7 @@ export function AssignmentForm({
   timezone: string;
   initial?: Assignment;
   defaultCourseId?: string;
-  onSubmit: (payload: AssignmentPayload) => void;
+  onSubmit: (payload: AssignmentPayload, files?: File[]) => void;
   onCancel?: () => void;
   submitting?: boolean;
   submitLabel?: string;
@@ -60,6 +60,7 @@ export function AssignmentForm({
   );
   const [description, setDescription] = useState(initial?.description ?? "");
   const [checklistText, setChecklistText] = useState("");
+  const [briefFiles, setBriefFiles] = useState<File[]>([]);
   const [error, setError] = useState("");
 
   if (courses.length === 0) {
@@ -111,7 +112,7 @@ export function AssignmentForm({
     if (!initial && checklist.length > 0) {
       payload.checklist = checklist;
     }
-    onSubmit(payload);
+    onSubmit(payload, briefFiles);
   }
 
   return (
@@ -203,6 +204,10 @@ export function AssignmentForm({
           placeholder="What needs to be done?"
         />
       </Field>
+
+      {!initial ? <Field label="Instructor files" htmlFor="assignment-files" hint="Upload the assignment brief, rubric, or starter files.">
+        <Input id="assignment-files" type="file" multiple accept=".pdf,.docx,.pptx,.txt,.md,.csv,.py,.js,.ts,.sql,.ipynb" onChange={(event) => setBriefFiles(Array.from(event.target.files ?? []).slice(0, 12))} />
+      </Field> : null}
 
       {!initial ? (
         <Field

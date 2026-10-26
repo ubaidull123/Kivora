@@ -24,7 +24,7 @@ import {
   CardHeader,
   CardTitle,
 } from "../components/ui/Card";
-import { Select } from "../components/ui/Input";
+import { Input, Select } from "../components/ui/Input";
 import { Spinner } from "../components/ui/Spinner";
 import {
   ApiError,
@@ -44,6 +44,7 @@ interface LocalDraft {
   body: string;
   courseId: string;
   assignmentId: string;
+  lectureTitle: string;
   tags: string[];
   version: number;
   savedAt: string;
@@ -166,6 +167,7 @@ function NoteEditor({
   const [version, setVersion] = useState(note.version);
   const [courseId, setCourseId] = useState(note.course_id ?? "");
   const [assignmentId, setAssignmentId] = useState(note.assignment_id ?? "");
+  const [lectureTitle, setLectureTitle] = useState(note.lecture_title ?? "");
   const [tags, setTags] = useState<string[]>(note.tags ?? []);
   const [tagInput, setTagInput] = useState("");
   const [lastSavedAt, setLastSavedAt] = useState(note.last_saved_at);
@@ -208,7 +210,7 @@ function NoteEditor({
   const save = useCallback(async () => {
     if (savingRef.current) return;
     savingRef.current = true;
-    const snapshot = { title, body, courseId, assignmentId, tags };
+    const snapshot = { title, body, courseId, assignmentId, lectureTitle, tags };
     setStatus("saving");
     try {
       const updated = await api.updateNote(note.id, {
@@ -216,6 +218,7 @@ function NoteEditor({
         body,
         course_id: courseId || null,
         assignment_id: assignmentId || null,
+        lecture_title: lectureTitle || null,
         tags,
         version,
       });
@@ -224,6 +227,7 @@ function NoteEditor({
         body === snapshot.body &&
         courseId === snapshot.courseId &&
         assignmentId === snapshot.assignmentId &&
+        lectureTitle === snapshot.lectureTitle &&
         tags.join("\u0000") === snapshot.tags.join("\u0000");
       setVersion(updated.version);
       setLastSavedAt(updated.last_saved_at);
@@ -270,6 +274,7 @@ function NoteEditor({
           body,
           courseId,
           assignmentId,
+          lectureTitle,
           version,
           savedAt: new Date().toISOString(),
         }),
@@ -279,6 +284,7 @@ function NoteEditor({
     }
   }, [
     assignmentId,
+    lectureTitle,
     body,
     courseId,
     note.id,
@@ -294,7 +300,7 @@ function NoteEditor({
       void save();
     }, 800);
     return () => window.clearTimeout(timer);
-  }, [body, courseId, assignmentId, dirty, save, tags, title]);
+  }, [body, courseId, assignmentId, lectureTitle, dirty, save, tags, title]);
 
   useEffect(() => {
     const handler = () => {
@@ -331,6 +337,7 @@ function NoteEditor({
       body,
       courseId,
       assignmentId,
+      lectureTitle,
       tags,
       version,
       savedAt: new Date().toISOString(),
@@ -431,6 +438,7 @@ function NoteEditor({
       setVersion(fresh.version);
       setCourseId(fresh.course_id ?? "");
       setAssignmentId(fresh.assignment_id ?? "");
+      setLectureTitle(fresh.lecture_title ?? "");
       setTags(fresh.tags);
       setAttachments(
         fresh.attachments?.length
@@ -462,6 +470,7 @@ function NoteEditor({
       draft.body !== note.body ||
       draft.courseId !== (note.course_id ?? "") ||
       draft.assignmentId !== (note.assignment_id ?? "") ||
+      (draft.lectureTitle ?? "") !== (note.lecture_title ?? "") ||
       (draft.tags ?? []).join("\u0000") !== (note.tags ?? []).join("\u0000"));
 
   const statusMeta = {
@@ -511,6 +520,7 @@ function NoteEditor({
     setBody(draft.body);
     setCourseId(draft.courseId);
     setAssignmentId(draft.assignmentId);
+    setLectureTitle(draft.lectureTitle ?? "");
     setTags(draft.tags ?? []);
     setVersion(draft.version);
     setDraft(null);
@@ -646,6 +656,18 @@ function NoteEditor({
             </option>
           ))}
         </Select>
+        <Input
+          aria-label="Lecture or topic"
+          value={lectureTitle}
+          onChange={(event) => {
+            const value = event.target.value;
+            setLectureTitle(value);
+            markChanged({ lectureTitle: value });
+          }}
+          placeholder="Lecture or topic"
+          maxLength={160}
+          className="w-48"
+        />
         <span className="text-xs text-ink-3">
           Times in {timezone}. Autosave runs after a short pause.
         </span>

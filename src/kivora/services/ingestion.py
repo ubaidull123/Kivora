@@ -28,15 +28,16 @@ from kivora.services.artifacts import ArtifactService
 from kivora.services.attachments import (
     DOCX_MIME,
     IPYNB_MIME,
+    PPTX_MIME,
     XLSX_MIME,
     AttachmentNotFoundError,
     AttachmentService,
 )
 
 # Extraction bounds (Task 1: bounded extraction and chunking).
-MAX_TOTAL_CHARS = 24_000
+MAX_TOTAL_CHARS = 120_000
 MAX_CHARS_PER_CHUNK = 4_000
-MAX_PDF_PAGES = 60
+MAX_PDF_PAGES = 120
 MAX_DOCX_PARAGRAPHS = 400
 MAX_TABLE_ROWS = 200
 MAX_TABLE_COLS = 12
@@ -52,7 +53,7 @@ TEXT_MIMES = {"text/plain", "text/markdown", "text/csv"}
 # be able to hang or exhaust it.
 MAX_EXTRACT_SECONDS = 20
 MAX_UNCOMPRESSED_BYTES = 150 * 1024 * 1024
-ZIP_MIMES = {DOCX_MIME, XLSX_MIME}
+ZIP_MIMES = {DOCX_MIME, XLSX_MIME, PPTX_MIME}
 
 
 def _check_archive_size(path: Path) -> None:
@@ -315,6 +316,8 @@ class IngestionService:
             return self._extract_docx, "paragraph or character cap reached"
         if mime == XLSX_MIME:
             return self._extract_xlsx, "sheet, row, or character cap reached"
+        if mime == PPTX_MIME:
+            return self._extract_pptx, "slide or character cap reached"
         if mime == IPYNB_MIME:
             return self._extract_ipynb, "cell or character cap reached"
         if mime == "text/csv":
@@ -409,6 +412,31 @@ class IngestionService:
                 )
         finally:
             workbook.close()
+
+    def _extract_pptx(
+        self, path: Path, chunks: list[ExtractedChunk], budget: _Budget
+    ) -> None:
+        from pptx import Presentation
+
+        presentation = Presentation(str(path))
+        for index, slide in enumerate(presentation.slides[:MAX_PDF_PAGES]):
+            texts: list[str] = []
+            for shape in slide.shapes:
+                if getattr(shape, "has_text_frame", False):
+                    text = shape.text.strip()
+                    if text:
+                        texts.append(text)
+                if getattr(shape, "has_table", False):
+                    for row in shape.table.rows[:MAX_TABLE_ROWS]:
+                        cells = [cell.text.strip() for cell in row.cells[:MAX_TABLE_COLS]]
+                        if any(cells):
+                            texts.append(" | ".join(cells))
+            if not texts:
+                continue
+            piece = budget.add("\n".join(texts)[:MAX_CHARS_PER_CHUNK])
+            if not piece:
+                return
+            chunks.append(ExtractedChunk(reference=f"slide {index + 1}", text=piece))
 
     def _extract_ipynb(
         self, path: Path, chunks: list[ExtractedChunk], budget: _Budget

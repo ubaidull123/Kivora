@@ -16,7 +16,7 @@ import {
   CardTitle,
 } from "../components/ui/Card";
 import { Spinner } from "../components/ui/Spinner";
-import { api, type CoursePayload } from "../lib/api";
+import { api, uploadTargetAttachment, type CoursePayload } from "../lib/api";
 
 export default function Courses() {
   const queryClient = useQueryClient();
@@ -28,7 +28,14 @@ export default function Courses() {
   const courses = useQuery({ queryKey: ["courses"], queryFn: api.courses });
 
   const create = useMutation({
-    mutationFn: (payload: CoursePayload) => api.createCourse(payload),
+    mutationFn: async ({ payload, files }: { payload: CoursePayload; files?: { courseBook: File | null; lectureSlides: File[] } }) => {
+      const course = await api.createCourse(payload);
+      if (files?.courseBook) await uploadTargetAttachment("course", course.id, files.courseBook, "course_book");
+      for (const file of files?.lectureSlides ?? []) {
+        await uploadTargetAttachment("course", course.id, file, "lecture_slides");
+      }
+      return course;
+    },
     onSuccess: (course) => {
       setShowForm(false);
       void queryClient.invalidateQueries({ queryKey: ["courses"] });
@@ -67,7 +74,7 @@ export default function Courses() {
           </CardHeader>
           <CardContent>
             <CourseForm
-              onSubmit={(payload) => create.mutate(payload)}
+              onSubmit={(payload, files) => create.mutate({ payload, files })}
               onCancel={() => setShowForm(false)}
               submitting={create.isPending}
             />

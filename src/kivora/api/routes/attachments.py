@@ -76,12 +76,13 @@ async def upload_attachment(
 )
 async def upload_target_attachment(
     file: UploadFile = File(...),
-    target_type: str = Form(..., pattern="^(note|course|assignment)$"),
+    target_type: str = Form(..., pattern="^(note|course|assignment|conversation)$"),
     target_id: str = Form(...),
+    purpose: str = Form(default="reference"),
     service: AttachmentService = Depends(_service),
 ) -> AttachmentOut:
     try:
-        return await service.upload(target_type, target_id, file)
+        return await service.upload(target_type, target_id, file, purpose)
     except AttachmentNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

@@ -20,6 +20,7 @@ import { Select } from "../components/ui/Input";
 import { Spinner } from "../components/ui/Spinner";
 import {
   api,
+  uploadTargetAttachment,
   type AssignmentPayload,
   type AssignmentStatus,
 } from "../lib/api";
@@ -48,7 +49,13 @@ export default function Assignments() {
   });
 
   const create = useMutation({
-    mutationFn: (payload: AssignmentPayload) => api.createAssignment(payload),
+    mutationFn: async ({ payload, files }: { payload: AssignmentPayload; files?: File[] }) => {
+      const assignment = await api.createAssignment(payload);
+      for (const file of files ?? []) {
+        await uploadTargetAttachment("assignment", assignment.id, file, "assignment_brief");
+      }
+      return assignment;
+    },
     onSuccess: (assignment) => {
       setShowForm(false);
       void queryClient.invalidateQueries({ queryKey: ["assignments"] });
@@ -98,7 +105,7 @@ export default function Assignments() {
               courses={courseList}
               timezone={timezone}
               defaultCourseId={courseFilter || undefined}
-              onSubmit={(payload) => create.mutate(payload)}
+              onSubmit={(payload, files) => create.mutate({ payload, files })}
               onCancel={() => setShowForm(false)}
               submitting={create.isPending}
             />

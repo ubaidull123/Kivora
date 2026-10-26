@@ -376,6 +376,7 @@ class NoteCreate(BaseModel):
     body: str = ""
     course_id: str | None = None
     assignment_id: str | None = None
+    lecture_title: str | None = Field(default=None, max_length=160)
     tags: list[NoteTag] = Field(default_factory=list, max_length=8)
 
 
@@ -384,6 +385,7 @@ class NoteUpdate(BaseModel):
     body: str | None = None
     course_id: str | None = None
     assignment_id: str | None = None
+    lecture_title: str | None = Field(default=None, max_length=160)
     tags: list[NoteTag] | None = Field(default=None, max_length=8)
     version: int = Field(ge=1)
 
@@ -391,8 +393,9 @@ class NoteUpdate(BaseModel):
 class AttachmentOut(BaseModel):
     id: str
     note_id: str | None
-    target_type: Literal["note", "course", "assignment"]
+    target_type: Literal["note", "course", "assignment", "conversation"]
     target_id: str
+    purpose: str = "reference"
     file_name: str
     mime: str
     size_bytes: int
@@ -414,6 +417,7 @@ class NoteOut(BaseModel):
     course_color: str | None
     assignment_id: str | None
     assignment_title: str | None
+    lecture_title: str | None = None
     attachments: list[AttachmentOut]
     attachment: AttachmentOut | None = None
     summary: str | None = None
@@ -441,6 +445,7 @@ class NoteSummary(BaseModel):
     course_color: str | None
     assignment_id: str | None
     assignment_title: str | None
+    lecture_title: str | None = None
     has_attachment: bool
     attachment_count: int
     tags: list[str]
@@ -537,6 +542,7 @@ class ChatMessageCreate(BaseModel):
     model_id: str | None = Field(default=None, max_length=64)
     context_type: ChatContextType | None = None
     context_id: str | None = Field(default=None, max_length=26)
+    attachment_ids: list[str] = Field(default_factory=list, max_length=12)
     plan_step_id: str | None = Field(default=None, max_length=26)
     # Idempotency key. Re-sending the same key to the same conversation returns
     # the original run (``duplicate=true``) instead of starting another.
@@ -559,6 +565,7 @@ class ChatMessageOut(BaseModel):
     context_type: str | None = None
     context_id: str | None = None
     context_label: str | None = None
+    attachment_ids: list[str] = Field(default_factory=list)
     error_code: str | None = None
     error_message: str | None = None
     created_at: datetime
