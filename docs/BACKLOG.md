@@ -26,7 +26,7 @@ with an ID. When an item is resolved, mark it **Done** and add the commit hash.
 | 15 | Assignment agent capability: ingestion, structured plans, sandboxed execution, vertical slice | [`PHASE-15.md`](PHASE-15.md) §Limits |
 | 16 | Premium UX and visual redesign: tokens, flat hierarchy, Activity/Settings/Assistant, QA screenshots (commit `dac44da`) | [`PHASE-16.md`](PHASE-16.md) §Limits |
 | 17 | Assignment Studio: one approval, one click, multi-file submission packages, plan-scoped runs, evidence and review gates, neutral ZIP manifest (commit `96c05f2`) | [`PHASE-17.md`](PHASE-17.md) §Limits and decisions |
-| 18 | Retractable sidebar, visible segmented controls, always-on Agent, OpenRouter live models, generous limits, Files categories/search/sort | [`PHASE-18.md`](PHASE-18.md) §Limits and decisions |
+| 18 | Retractable sidebar, visible segmented controls, always-on Agent, OpenRouter live models, generous limits, Files categories/search/sort (commit `879bc95`) | [`PHASE-18.md`](PHASE-18.md) §Limits and decisions |
 
 ## Phase-based work rule
 
