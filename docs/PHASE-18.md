@@ -45,6 +45,10 @@ Agent disappear.
 Every value stays adjustable in Settings, and the validation ranges were
 widened to match (up to 300/minute, 5,000/day, 50M tokens).
 
+Existing installations are upgraded once on load: values still at the old
+defaults move to the new ones, deliberate custom values are preserved, and a
+`limits_version` marks the migration so it never runs twice.
+
 ### Visible controls
 
 - `SegmentedControl` (Ask/Work, theme, Settings tabs) gained a bordered track,

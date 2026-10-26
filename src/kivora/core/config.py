@@ -36,6 +36,16 @@ RETIRED_MODELS: dict[tuple[str, str], str] = {
     ("openrouter", "minimax/minimax-m3.1-flash:free"): "openai/gpt-4.1-mini",
 }
 
+AI_LIMITS_VERSION = 2
+OLD_LIMIT_DEFAULTS: dict[str, tuple[int, int]] = {
+    "summary_per_minute": (5, 30),
+    "breakdown_per_minute": (3, 20),
+    "plan_per_minute": (5, 20),
+    "create_per_minute": (2, 30),
+    "create_per_day": (20, 500),
+    "daily_token_cap": (100_000, 2_000_000),
+}
+
 
 class AIConfig(BaseModel):
     """Non-secret AI settings. The API key lives in the OS keychain."""
@@ -58,6 +68,7 @@ class AIConfig(BaseModel):
     default_chat_model: str | None = None
     key_saved: bool = False
     key_hint: str | None = None
+    limits_version: int = AI_LIMITS_VERSION
 
     @field_validator("base_url")
     @classmethod
@@ -140,6 +151,25 @@ class AIConfig(BaseModel):
             raise ValueError("daily_token_cap must be between 1000 and 50000000")
         return value
 
+    @model_validator(mode="before")
+    @classmethod
+    def _upgrade_limit_defaults(cls, data: Any) -> Any:
+        """One-time, versioned bump off the old restrictive defaults.
+
+        Only fields still holding the old default change, so a value a person
+        chose is never overwritten. ConfigStore persists the new version.
+        """
+        if not isinstance(data, dict):
+            return data
+        if data.get("limits_version") == AI_LIMITS_VERSION:
+            return data
+        upgraded = dict(data)
+        for field, (old_default, new_default) in OLD_LIMIT_DEFAULTS.items():
+            if upgraded.get(field) == old_default:
+                upgraded[field] = new_default
+        upgraded["limits_version"] = AI_LIMITS_VERSION
+        return upgraded
+
     @model_validator(mode="after")
     def _retired_models(self) -> AIConfig:
         # A saved preset can outlive the model it names. Upgrade it once so an
@@ -205,7 +235,15 @@ class ConfigStore:
         if self.path.exists():
             try:
                 payload = json.loads(self.path.read_text(encoding="utf-8"))
+                raw_ai = payload.get("ai") if isinstance(payload, dict) else None
+                stored_limits = (
+                    raw_ai.get("limits_version")
+                    if isinstance(raw_ai, dict)
+                    else None
+                )
                 self._config = AppConfig.model_validate(payload)
+                if stored_limits != AI_LIMITS_VERSION:
+                    self.save(self._config)
             except (OSError, ValueError, json.JSONDecodeError):
                 # A corrupt config is recoverable, but never silently
                 # destroy it: keep a copy before writing the defaults.

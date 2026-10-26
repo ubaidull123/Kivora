@@ -400,3 +400,42 @@ def test_open_data_dir_endpoint(client: TestClient, monkeypatch) -> None:
     assert response.status_code == 200
     assert response.json() == {"ok": True}
     assert called
+
+
+def test_old_limit_defaults_are_upgraded_once(tmp_path) -> None:
+    import json
+    from pathlib import Path
+
+    from kivora.core.config import ConfigStore
+
+    path = Path(tmp_path) / "config.json"
+    path.write_text(
+        json.dumps(
+            {
+                "ai": {
+                    "summary_per_minute": 5,
+                    "breakdown_per_minute": 3,
+                    "plan_per_minute": 5,
+                    "create_per_minute": 2,
+                    "create_per_day": 99,
+                    "daily_token_cap": 100_000,
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    config = ConfigStore(path).load()
+    # Values still on the old default move to the generous defaults.
+    assert config.ai.summary_per_minute == 30
+    assert config.ai.create_per_minute == 30
+    assert config.ai.daily_token_cap == 2_000_000
+    # A deliberate custom value survives.
+    assert config.ai.create_per_day == 99
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    assert saved["ai"]["limits_version"] == 2
+
+    # After the one-time upgrade, choosing the old-looking value is respected.
+    store = ConfigStore(path)
+    store.load()
+    store.update({"ai": {"create_per_day": 20}})
+    assert ConfigStore(path).load().ai.create_per_day == 20
