@@ -32,6 +32,11 @@ class ChatModelConfig(BaseModel):
     supports_tools: bool | None = None
 
 
+RETIRED_MODELS: dict[tuple[str, str], str] = {
+    ("openrouter", "minimax/minimax-m3.1-flash:free"): "openai/gpt-4.1-mini",
+}
+
+
 class AIConfig(BaseModel):
     """Non-secret AI settings. The API key lives in the OS keychain."""
 
@@ -134,6 +139,15 @@ class AIConfig(BaseModel):
         if not 1_000 <= value <= 50_000_000:
             raise ValueError("daily_token_cap must be between 1000 and 50000000")
         return value
+
+    @model_validator(mode="after")
+    def _retired_models(self) -> AIConfig:
+        # A saved preset can outlive the model it names. Upgrade it once so an
+        # existing OpenRouter setup recovers without re-picking a model.
+        replacement = RETIRED_MODELS.get((self.provider, self.model))
+        if replacement:
+            self.model = replacement
+        return self
 
     @model_validator(mode="after")
     def _always_on(self) -> AIConfig:

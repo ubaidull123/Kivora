@@ -21,6 +21,8 @@ Agent disappear.
 - The preset model `minimax/minimax-m3.1-flash:free` had been retired by
   OpenRouter, so every fresh preset sent requests to a model that no longer
   existed. The preset now points at a live model (`openai/gpt-4.1-mini`).
+- Configurations that already saved the retired id are upgraded once when they
+  load, so an existing OpenRouter setup recovers without re-picking a model.
 - **Load models** asks the provider for its current catalogue and offers the
   ids as you type, so a retired default can never silently break the Agent
   again. It uses the typed key for a new host and the saved key for the saved

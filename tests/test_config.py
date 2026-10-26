@@ -8,6 +8,21 @@ from kivora.core.context import AppContext
 from kivora.core.secrets import SecretStoreError
 
 
+def test_retired_openrouter_model_is_upgraded(client: TestClient) -> None:
+    response = client.put(
+        "/api/config",
+        json={
+            "ai": {
+                "provider": "openrouter",
+                "base_url": "https://openrouter.ai/api/v1",
+                "model": "minimax/minimax-m3.1-flash:free",
+            }
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["ai"]["model"] == "openai/gpt-4.1-mini"
+
+
 def test_ai_cannot_be_switched_off(client: TestClient) -> None:
     response = client.put("/api/config", json={"ai": {"enabled": False}})
     assert response.status_code == 200, response.text
