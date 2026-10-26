@@ -31,6 +31,7 @@ from kivora.schemas import (
     NoteUpdate,
     PlanCreate,
     PlanStepIn,
+    PlanStepStatus,
     StepStatusUpdate,
 )
 from kivora.services.agents import (
@@ -199,7 +200,7 @@ class ToolRegistry:
                             ],
                         })
                     if kind in ("assignments", "assignment"):
-                        assignments = AssignmentService(context).list().assignments
+                        assignments = AssignmentService(context).list()
                         return _safe_json({
                             "type": "assignments",
                             "items": [
@@ -215,7 +216,7 @@ class ToolRegistry:
                             ],
                         })
                     if kind in ("notes", "note"):
-                        notes = NoteService(context).list(limit=lim).notes
+                        notes = NoteService(context).list(limit=lim)
                         return _safe_json({
                             "type": "notes",
                             "items": [
@@ -505,7 +506,7 @@ class ToolRegistry:
                         "mime": art.mime,
                         "size_bytes": art.size_bytes,
                         "status": art.status,
-                        "validation": art.validation,
+                        "validation": art.validation_json,
                         "created_at": art.created_at.isoformat(),
                     })
 
@@ -824,7 +825,7 @@ class ToolRegistry:
         def update_plan_step(
             plan_id: str,
             step_id: str,
-            status: str,
+            status: PlanStepStatus,
             output: str = "",
             verification_ok: bool = True,
             verification_detail: str = "",

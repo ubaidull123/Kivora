@@ -9,6 +9,7 @@ import CalendarPage from "./routes/Calendar";
 import CourseDetail from "./routes/CourseDetail";
 import Courses from "./routes/Courses";
 import Home from "./routes/Home";
+import Help from "./routes/Help";
 import NoteEditor from "./routes/NoteEditor";
 import Notes from "./routes/Notes";
 import NotFound from "./routes/NotFound";
@@ -36,6 +37,7 @@ export default function App() {
         <Route path="assistant" element={<AssistantPage />} />
         <Route path="activity" element={<ActivityPage />} />
         <Route path="settings" element={<Settings />} />
+        <Route path="help" element={<Help />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>

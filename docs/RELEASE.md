@@ -99,19 +99,22 @@ the release.
 ## 5. Tag and publish
 
 1. Commit version/release-note updates.
-2. Push and wait for all CI jobs, including the Windows installer.
-3. Download the installer artifact and verify `SHA256SUMS.txt`.
-4. Create a signed tag:
+2. Create and push a version tag:
 
    ```bash
-   git tag -s v0.1.0 -m "Kivora 0.1.0"
+   git tag v0.1.0
    git push origin v0.1.0
    ```
 
-5. Attach the installer and checksum file to the GitHub release.
-6. Publish the release notes from `RELEASE_NOTES.md`.
-7. Verify the public download and checksum on a clean machine.
-8. Keep the previous installer and a data backup available for rollback.
+3. The tagged CI run checks Python, the web app, browser flows, and the Windows
+   installer. It publishes a GitHub release with the installer, checksum, and
+   generated release notes only after those checks pass.
+4. Verify the release download and checksum on a clean Windows machine.
+5. Keep the previous installer and a data backup available for rollback.
+
+The workflow publishes Windows desktop installers. Kivora remains a local-first
+desktop app; it is not deployed as a public web service because its API has no
+accounts or per-student data isolation.
 
 ## 6. Rollback
 

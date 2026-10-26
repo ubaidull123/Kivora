@@ -18,7 +18,7 @@ import threading
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy import select
 
@@ -419,15 +419,17 @@ class IngestionService:
         from pptx import Presentation
 
         presentation = Presentation(str(path))
-        for index, slide in enumerate(presentation.slides[:MAX_PDF_PAGES]):
+        for index, slide in enumerate(presentation.slides):
+            if index >= MAX_PDF_PAGES:
+                break
             texts: list[str] = []
             for shape in slide.shapes:
                 if getattr(shape, "has_text_frame", False):
-                    text = shape.text.strip()
+                    text = cast(Any, shape).text.strip()
                     if text:
                         texts.append(text)
                 if getattr(shape, "has_table", False):
-                    for row in shape.table.rows[:MAX_TABLE_ROWS]:
+                    for row in cast(Any, shape).table.rows[:MAX_TABLE_ROWS]:
                         cells = [cell.text.strip() for cell in row.cells[:MAX_TABLE_COLS]]
                         if any(cells):
                             texts.append(" | ".join(cells))

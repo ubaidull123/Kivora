@@ -10,6 +10,7 @@ import {
   Table2,
   Code2,
   Home,
+  LifeBuoy,
   ListChecks,
   Menu,
   MessagesSquare,
@@ -250,6 +251,42 @@ function SidebarContents({
           collapsed ? "px-2" : "px-3",
         )}
       >
+        <NavLink
+          to="/help"
+          onClick={onNavigate}
+          title={collapsed ? "Help & support" : undefined}
+          aria-label={collapsed ? "Help & support" : undefined}
+          className={({ isActive }) =>
+            cn(
+              "relative flex h-9 items-center rounded-xl text-[13px] font-medium transition-colors duration-150",
+              collapsed ? "justify-center px-0" : "gap-2.5 px-2.5",
+              isActive
+                ? "bg-surface-2 text-ink-1"
+                : "text-ink-2 hover:bg-surface-2/60 hover:text-ink-1",
+            )
+          }
+        >
+          {({ isActive }) => (
+            <>
+              {isActive ? (
+                <span
+                  aria-hidden
+                  className={cn(
+                    "absolute top-1/2 h-4 w-[3px] -translate-y-1/2 rounded-r-full bg-accent",
+                    collapsed ? "-left-2" : "-left-3",
+                  )}
+                />
+              ) : null}
+              <LifeBuoy
+                className={cn(
+                  "h-4 w-4 shrink-0",
+                  isActive ? "text-accent" : "text-ink-3",
+                )}
+              />
+              {collapsed ? null : "Help & support"}
+            </>
+          )}
+        </NavLink>
         <NavLink
           to="/settings"
           onClick={onNavigate}

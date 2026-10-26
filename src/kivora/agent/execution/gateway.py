@@ -118,7 +118,7 @@ class ExecutionGateway:
             for _guest_path, host_path in request.mounts.items():
                 try:
                     # Validate host path is accessible under permission policy
-                    self.policy.resolve_path(host_path)
+                    self.policy.validate_and_resolve(host_path)
                 except PolicyViolation as p_exc:
                     return ExecutionResult(
                         execution_id=execution_id,

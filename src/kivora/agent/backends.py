@@ -131,7 +131,7 @@ class ScopedFilesystemBackend:
                     })
         elif category == "notes":
             from kivora.services.notes import NoteService
-            notes = NoteService(self.context).list(limit=limit).notes
+            notes = NoteService(self.context).list(limit=limit)
             for n in notes:
                 items.append({
                     "path": f"/workspace/notes/{n.id}",
@@ -141,7 +141,7 @@ class ScopedFilesystemBackend:
                 })
         elif category == "assignments":
             from kivora.services.assignments import AssignmentService
-            assignments = AssignmentService(self.context).list().assignments
+            assignments = AssignmentService(self.context).list()
             for a in assignments:
                 items.append({
                     "path": f"/workspace/assignments/{a.id}",

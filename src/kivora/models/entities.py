@@ -120,6 +120,7 @@ class Note(Base, TimestampMixin):
         ForeignKey("assignments.id", ondelete="SET NULL"), nullable=True
     )
     title: Mapped[str] = mapped_column(String(200), default="Untitled")
+    lecture_title: Mapped[str | None] = mapped_column(String(160), nullable=True)
     body: Mapped[str] = mapped_column(Text, default="")
     body_bytes: Mapped[int] = mapped_column(Integer, default=0)
     version: Mapped[int] = mapped_column(Integer, default=1)

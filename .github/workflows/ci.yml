@@ -3,6 +3,7 @@ name: ci
 on:
   push:
     branches: [main, master]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -94,7 +95,9 @@ jobs:
   windows-installer:
     name: Windows installer
     runs-on: windows-latest
-    needs: [python, web]
+    needs: [python, web, e2e]
+    permissions:
+      contents: write
     env:
       WINDOWS_SIGNING_PFX: ${{ secrets.WINDOWS_SIGNING_PFX }}
       WINDOWS_SIGNING_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PASSWORD }}
@@ -215,3 +218,14 @@ jobs:
             dist/installer/*.exe
             dist/installer/SHA256SUMS.txt
           if-no-files-found: error
+
+      - name: Publish desktop release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $installer = Get-ChildItem dist\installer\Kivora-Setup-*.exe | Select-Object -First 1
+          if (-not $installer) { throw "Installer was not built" }
+          gh release create $env:GITHUB_REF_NAME $installer.FullName `
+            dist/installer/SHA256SUMS.txt --generate-notes --verify-tag

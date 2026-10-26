@@ -8,7 +8,7 @@ worker must not overwrite ``cancelled`` or ``interrupted`` with ``completed``.
 from __future__ import annotations
 
 import logging
-from typing import Protocol
+from typing import Any, Protocol
 
 logger = logging.getLogger(__name__)
 
@@ -73,7 +73,7 @@ class InvalidRunTransition(RuntimeError):
 
 
 class _HasStatus(Protocol):
-    status: str
+    status: Any
 
 
 def can_transition(current: str, target: str) -> bool:

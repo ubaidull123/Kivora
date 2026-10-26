@@ -751,7 +751,8 @@ class EvaluationHarness:
 
         # Revoke plugin
         manager.revoke(plugin_id)
-        assert manager.get(plugin_id).status == "revoked"
+        revoked = manager.get(plugin_id)
+        assert revoked is not None and revoked.status == "revoked"
 
         duration = round((time.perf_counter() - start) * 1000, 2)
         return BenchmarkResult(

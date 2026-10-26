@@ -4,6 +4,7 @@ import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import { Toaster } from "sonner";
 import App from "./App";
+import { AppErrorBoundary } from "./components/AppErrorBoundary";
 import { ThemeProvider } from "./lib/theme";
 import "./styles/globals.css";
 
@@ -21,8 +22,10 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
         <BrowserRouter>
-          <App />
-          <Toaster position="bottom-right" richColors closeButton />
+          <AppErrorBoundary>
+            <App />
+            <Toaster position="bottom-right" richColors closeButton />
+          </AppErrorBoundary>
         </BrowserRouter>
       </ThemeProvider>
     </QueryClientProvider>

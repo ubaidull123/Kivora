@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+from typing import Any, cast
 
 from pptx import Presentation
 from pptx.util import Inches, Pt
@@ -36,10 +37,10 @@ class PptxAdapter:
             if layout_type == "title":
                 slide = presentation.slides.add_slide(presentation.slide_layouts[0])
                 if slide.shapes.title is not None:
-                    slide.shapes.title.text = plain_text(slide_data.title or plan.title)
+                    cast(Any, slide.shapes.title).text = plain_text(slide_data.title or plan.title)
                 sub_text = slide_data.subtitle or (slide_data.bullets[0] if slide_data.bullets else "")
                 if len(slide.placeholders) > 1 and sub_text:
-                    slide.placeholders[1].text = plain_text(sub_text)
+                    cast(Any, slide.placeholders[1]).text = plain_text(sub_text)
             elif layout_type == "two_column" and getattr(slide_data, "columns", None):
                 slide = presentation.slides.add_slide(presentation.slide_layouts[6])
                 # Title
