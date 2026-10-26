@@ -82,6 +82,9 @@ def provider_requires_key(provider: str) -> bool:
 
 
 REQUEST_TIMEOUT_SECONDS = 60
+# The OpenAI client backs off exponentially and honours Retry-After. One retry
+# (~0.5 s) was too short for shared-pool 429s seen on free OpenRouter models.
+PROVIDER_MAX_RETRIES = 3
 
 
 def build_model(
@@ -105,7 +108,7 @@ def build_model(
         temperature=config.temperature,
         max_completion_tokens=max(config.max_tokens, min_output_tokens or 0),
         timeout=REQUEST_TIMEOUT_SECONDS,
-        max_retries=1,
+        max_retries=PROVIDER_MAX_RETRIES,
     )
 
 

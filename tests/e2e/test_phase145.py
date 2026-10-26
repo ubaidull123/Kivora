@@ -131,11 +131,15 @@ def test_agent_streams_ask_and_work_and_persists(
 
     try:
         page.goto(f"{BASE_URL}/assistant")
-        expect(page.get_by_role("heading", name="Agent")).to_be_visible(
+        expect(page.get_by_role("heading", name="Chat")).to_be_visible(
             timeout=10_000
         )
         expect(page.get_by_text("AI is off")).to_have_count(0)
+        page.get_by_role("button", name="New chat").click()
+        expect(page.get_by_role("heading", name="New conversation")).to_be_visible()
+        expect(page.get_by_role("heading", name="Kivora Agent Workspace")).to_be_visible()
         page.get_by_role("button", name="New conversation").click()
+        expect(page.get_by_role("heading", name="Kivora Agent Workspace")).to_be_visible()
         model = page.get_by_label("Chat model")
         expect(model.locator("option")).to_have_count(2)
 
@@ -155,14 +159,14 @@ def test_agent_streams_ask_and_work_and_persists(
         expect(page.get_by_role("listbox", name="Context options")).to_be_visible()
         page.get_by_label("Search context").fill("algebra")
         expect(
-            page.get_by_role("option", name=f"Algebra notes {suffix}", exact=True)
+            page.get_by_role("option", name=f"Note · Algebra notes {suffix}", exact=True)
         ).to_be_visible()
         page.keyboard.press("Escape")
         expect(page.get_by_role("listbox", name="Context options")).to_have_count(0)
         page.get_by_label("Message the Agent").fill("Find my algebra notes.")
         page.get_by_role("button", name="Send message").click()
         expect(
-            page.get_by_text(re.compile(r"Activity · 1 tool")).first
+            page.locator("summary").filter(has_text="Task Execution").filter(has_text="1 tool").first
         ).to_be_visible(timeout=20_000)
         expect(
             page.get_by_text(
@@ -175,7 +179,7 @@ def test_agent_streams_ask_and_work_and_persists(
             timeout=10_000
         )
         expect(
-            page.get_by_text(re.compile(r"Activity · 1 tool")).first
+            page.locator("summary").filter(has_text="Task Execution").filter(has_text="1 tool").first
         ).to_be_visible(timeout=10_000)
         expect(
             page.get_by_text(
@@ -219,7 +223,7 @@ def test_conversation_rename_archive_and_delete(page: Page) -> None:
     )
     assert created.ok, created.text()
     page.goto(f"{BASE_URL}/assistant")
-    expect(page.get_by_role("heading", name="Agent")).to_be_visible(
+    expect(page.get_by_role("heading", name="Chat")).to_be_visible(
         timeout=10_000
     )
 

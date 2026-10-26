@@ -35,6 +35,8 @@ def _block_to_markdown(block: Block) -> list[str]:
         return [f"> **{block.tone.title()}:** {block.text}"]
     if block.type == "mermaid":
         return ["```mermaid", block.source, "```"]
+    if block.type == "page_break":
+        return ["---"]
     return []
 
 

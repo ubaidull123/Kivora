@@ -13,6 +13,8 @@ from reportlab.lib.units import mm
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import (
+    Image,
+    PageBreak,
     Paragraph,
     Preformatted,
     SimpleDocTemplate,
@@ -22,6 +24,7 @@ from reportlab.platypus import (
 )
 
 from kivora.artifacts.markdown_blocks import parse_inline, plain_text
+from kivora.artifacts.title_page import report_title_page, title_page_image_bytes
 from kivora.artifacts.types import Plan, ValidationResult
 
 ASSET_DIR = Path(__file__).resolve().parents[2] / "assets"
@@ -205,7 +208,13 @@ class PdfAdapter:
                 style = ParagraphStyle("CodeUnicode", parent=code_style, fontName=body_font)
             return Preformatted(wrapped, style)
 
-        story: list = [Paragraph(markup(plain_text(plan.title or "Untitled")), title_style)]
+        title_page = report_title_page(plan)
+        story: list = []
+        if title_page:
+            story.extend(self._title_page_flowables(title_page, plan.title, document.width, document.height, body_font, bold_font))
+            story.append(PageBreak())
+        else:
+            story.append(Paragraph(markup(plain_text(plan.title or "Untitled")), title_style))
         for block in plan.blocks:
             if block.type == "heading":
                 level = min(max(block.level, 1), 3)
@@ -249,18 +258,90 @@ class PdfAdapter:
                 )
             elif block.type == "mermaid":
                 story.append(code_flowable(block.source))
+            elif block.type == "page_break":
+                story.append(PageBreak())
 
         def footer(canvas, doc) -> None:  # noqa: ANN001
+            if title_page and doc.page == 1:
+                return
             canvas.saveState()
             canvas.setFont(body_font, 8)
             canvas.setFillColor(colors.HexColor("#64748B"))
             canvas.drawCentredString(
-                A4[0] / 2, 10 * mm, f"Page {doc.page}"
+                A4[0] / 2, 10 * mm, f"Page {doc.page - 1 if title_page else doc.page}"
             )
             canvas.restoreState()
 
         document.build(story, onFirstPage=footer, onLaterPages=footer)
         return strip_generator_comment(buffer.getvalue())
+
+    @staticmethod
+    def _title_page_flowables(
+        details: dict,
+        title: str,
+        width: float,
+        height: float,
+        body_font: str,
+        bold_font: str,
+    ) -> list:
+        image_bytes = title_page_image_bytes(details)
+        if image_bytes:
+            image = Image(io.BytesIO(image_bytes), width=width * 0.94, height=height * 0.94, kind="proportional")
+            image.hAlign = "CENTER"
+            return [image]
+
+        centered = details.get("style", "classic") == "classic"
+        alignment = 1 if centered else 0
+        color = colors.HexColor("#24372D")
+
+        def line(text: str, *, size: float = 11, bold: bool = False, before: float = 0, after: float = 5) -> list:
+            if not text.strip():
+                return []
+            style = ParagraphStyle(
+                f"Cover{size}{'Bold' if bold else 'Regular'}",
+                fontName=bold_font if bold else body_font,
+                fontSize=size,
+                leading=size * 1.35,
+                alignment=alignment,
+                textColor=color,
+                spaceBefore=before,
+                spaceAfter=after,
+            )
+            return [Paragraph(markup(text.strip()), style)]
+
+        flowables = [Spacer(1, 30 * mm)]
+        flowables += line(str(details.get("institution", "")), size=16, bold=True, after=5)
+        flowables += line(str(details.get("department", "")), size=11, after=44)
+        flowables += line(str(details.get("document_type", "")), size=12, bold=True, after=12)
+        flowables += line(str(title or "Untitled"), size=25, bold=True, after=8)
+        flowables += line(str(details.get("subtitle", "")), size=14, after=20)
+
+        members = [
+            member.strip()
+            for member in str(details.get("group_members", "")).splitlines()
+            if member.strip()
+        ]
+        if members:
+            flowables += line("Group members", size=11, bold=True, before=5, after=4)
+            for member in members:
+                flowables += line(member, size=10, after=2)
+
+        student_name = str(details.get("student_name", "")).strip()
+        degree_program = str(details.get("degree_program", "")).strip()
+        registration = str(details.get("registration_number", "")).strip()
+        if student_name or degree_program or registration:
+            flowables += line("Submitted by", size=11, bold=True, before=12, after=4)
+            flowables += line(student_name, size=13, after=3)
+            flowables += line(degree_program, size=10, after=3)
+            flowables += line(f"Registration No.: {registration}" if registration else "", size=10, after=10)
+        supervisor = str(details.get("supervisor", "")).strip()
+        course = str(details.get("course", "")).strip()
+        if supervisor or course:
+            flowables += line("Submitted to", size=11, bold=True, before=5, after=4)
+            flowables += line(supervisor, size=11, after=3)
+            flowables += line(f"Course: {course}" if course else "", size=10, after=10)
+        flowables += line(str(details.get("submission_date", "")), size=10, before=18)
+        return flowables
 
     @staticmethod
     def _build_table(rows, width: float, cell_style, header_style) -> Table:  # noqa: ANN001
@@ -308,11 +389,15 @@ class PdfAdapter:
         first_text = ""
         if pages:
             first_text = reader.pages[0].extract_text() or ""
+        later_text = any(
+            (reader.pages[index].extract_text() or "").strip()
+            for index in range(1, pages)
+        )
 
         if pages < 1:
             errors.append("PDF has no pages")
-        if not first_text.strip():
-            errors.append("PDF first page has no extractable text")
+        if not first_text.strip() and not later_text:
+            errors.append("PDF has no extractable text")
         if not data.startswith(b"%PDF-"):
             errors.append("PDF is missing the %PDF header")
 

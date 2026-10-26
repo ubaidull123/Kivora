@@ -60,7 +60,7 @@ def test_course_assignment_and_weekly_views(page: Page) -> None:
 
     page.get_by_role("link", name="Upcoming").first.click()
     expect(
-        page.get_by_role("heading", name="Today and the next seven days")
+        page.get_by_role("heading", name="Upcoming")
     ).to_be_visible()
     expect(page.get_by_text(assignment_title).first).to_be_visible()
 

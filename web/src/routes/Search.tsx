@@ -81,8 +81,8 @@ export default function SearchPage() {
     <div className="space-y-6">
       <PageHeader
         eyebrow="Search"
-        title="Find what you wrote"
-        description="Search notes, assignments, and courses. Results are ranked by relevance."
+        title="Search"
+        description="Find notes, assignments, courses, and files."
       />
 
       <form onSubmit={submit} className="relative">

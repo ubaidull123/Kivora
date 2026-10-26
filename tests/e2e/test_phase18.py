@@ -68,7 +68,7 @@ def test_command_k_opens_search(page: Page) -> None:
         "{ key: 'k', ctrlKey: true, bubbles: true }))"
     )
     expect(page).to_have_url(re.compile(r"/search"))
-    expect(page.get_by_role("heading", name="Find what you wrote")).to_be_visible()
+    expect(page.get_by_role("heading", name="Search")).to_be_visible()
 
 
 def test_files_categories_search_and_sort(page: Page) -> None:

@@ -2,14 +2,13 @@ import type { HTMLAttributes, ReactNode } from "react";
 import { cn } from "../../lib/utils";
 
 /**
- * A quiet panel: warm white on paper, a soft shadow, no border. Fewer
- * outlines is the point — structure comes from spacing and type.
+ * A crisp shared surface for the workspace's bright, editorial visual system.
  */
 export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-2xl bg-surface-1 shadow-[var(--k-shadow-soft)]",
+        "rounded-2xl border border-border/70 bg-surface-1 shadow-[var(--k-shadow-soft)]",
         className,
       )}
       {...props}
@@ -21,7 +20,7 @@ export function CardHeader({
   className,
   ...props
 }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn("px-5 pb-2.5 pt-5", className)} {...props} />;
+  return <div className={cn("px-4 pb-2 pt-4 sm:px-5 sm:pt-5", className)} {...props} />;
 }
 
 export function CardTitle({
@@ -45,7 +44,7 @@ export function CardDescription({
 }: HTMLAttributes<HTMLParagraphElement>) {
   return (
     <p
-      className={cn("mt-1 text-[12.5px] leading-5 text-ink-3", className)}
+      className={cn("mt-1 text-xs leading-4 text-ink-3", className)}
       {...props}
     />
   );
@@ -55,7 +54,7 @@ export function CardContent({
   className,
   ...props
 }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn("px-5 pb-5", className)} {...props} />;
+  return <div className={cn("px-4 pb-4 sm:px-5 sm:pb-5", className)} {...props} />;
 }
 
 /**

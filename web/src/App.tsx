@@ -15,6 +15,7 @@ import NotFound from "./routes/NotFound";
 import SearchPage from "./routes/Search";
 import Settings from "./routes/Settings";
 import Upcoming from "./routes/Upcoming";
+import Workspace from "./routes/Workspace";
 
 export default function App() {
   return (
@@ -31,6 +32,7 @@ export default function App() {
         <Route path="upcoming" element={<Upcoming />} />
         <Route path="calendar" element={<CalendarPage />} />
         <Route path="artifacts" element={<Artifacts />} />
+        <Route path="workspaces/:workspaceId" element={<Workspace />} />
         <Route path="assistant" element={<AssistantPage />} />
         <Route path="activity" element={<ActivityPage />} />
         <Route path="settings" element={<Settings />} />

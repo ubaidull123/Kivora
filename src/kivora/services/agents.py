@@ -1106,9 +1106,16 @@ class AgentService:
                 on_stage=on_stage,
             )
 
+        format_rules = creator_format_rules(request.format, request.request)
+        if request.report_title_page and request.report_title_page.enabled:
+            format_rules += (
+                " A separate title page will be rendered from the user's supplied details or image. "
+                "Do not create or repeat a title page in the generated body; begin the body with the "
+                "report's first substantive section."
+            )
         messages = CREATOR_PROMPT.format_messages(
             format=request.format,
-            format_rules=creator_format_rules(request.format, request.request),
+            format_rules=format_rules,
             request=redacted_request,
             source=redacted_source or "No source selected.",
         )
@@ -1301,6 +1308,10 @@ class AgentService:
             entries=parsed.entries,
             meta=parsed.meta,
         )
+        if request.report_title_page and request.report_title_page.enabled:
+            plan.meta["report_title_page"] = request.report_title_page.model_dump(
+                mode="json", exclude_none=True
+            )
         return AgentService._normalize_plan(plan)
 
     def _plan_with_retries(
@@ -1395,6 +1406,10 @@ class AgentService:
             request.request,
             request.format,
         )
+        if request.report_title_page and request.report_title_page.enabled:
+            plan.meta["report_title_page"] = request.report_title_page.model_dump(
+                mode="json", exclude_none=True
+            )
         assert_no_product_name(plan)
         artifact = ArtifactService(self.context).create_from_plan(
             plan,

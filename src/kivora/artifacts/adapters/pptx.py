@@ -3,7 +3,7 @@ from __future__ import annotations
 import io
 
 from pptx import Presentation
-from pptx.util import Inches
+from pptx.util import Inches, Pt
 
 from kivora.artifacts.markdown_blocks import parse_inline, plain_text
 from kivora.artifacts.types import Plan, Slide, ValidationResult
@@ -31,31 +31,80 @@ class PptxAdapter:
         properties.category = ""
 
         slides = plan.slides or self._fallback_slides(plan)
-        for slide_data in slides:
-            slide = presentation.slides.add_slide(presentation.slide_layouts[1])
-            title = slide.shapes.title
-            if title is not None:
-                title.text = plain_text(slide_data.title or plan.title)
+        for index, slide_data in enumerate(slides):
+            layout_type = getattr(slide_data, "layout", "content")
+            if layout_type == "title":
+                slide = presentation.slides.add_slide(presentation.slide_layouts[0])
+                if slide.shapes.title is not None:
+                    slide.shapes.title.text = plain_text(slide_data.title or plan.title)
+                sub_text = slide_data.subtitle or (slide_data.bullets[0] if slide_data.bullets else "")
+                if len(slide.placeholders) > 1 and sub_text:
+                    slide.placeholders[1].text = plain_text(sub_text)
+            elif layout_type == "two_column" and getattr(slide_data, "columns", None):
+                slide = presentation.slides.add_slide(presentation.slide_layouts[6])
+                # Title
+                tb_title = slide.shapes.add_textbox(Inches(0.8), Inches(0.6), Inches(11.6), Inches(1.0)).text_frame
+                tb_title.text = plain_text(slide_data.title or (plan.title if index == 0 else ""))
+                tb_title.paragraphs[0].font.bold = True
+                tb_title.paragraphs[0].font.size = Pt(32)
 
-            if slide_data.bullets:
-                text_frame = slide.shapes.add_textbox(
-                    Inches(0.8), Inches(1.8), Inches(11.6), Inches(4.8)
-                ).text_frame
-                text_frame.clear()
-                for index, bullet in enumerate(slide_data.bullets):
-                    paragraph = (
-                        text_frame.paragraphs[0]
-                        if index == 0
-                        else text_frame.add_paragraph()
-                    )
-                    for run in parse_inline(bullet):
-                        piece = paragraph.add_run()
-                        piece.text = run.text
-                        piece.font.bold = run.bold or None
-                        piece.font.italic = run.italic or None
-                        if run.code:
-                            piece.font.name = "Courier New"
-                    paragraph.level = 0
+                col_widths = Inches(5.5)
+                # Left column
+                left_tf = slide.shapes.add_textbox(Inches(0.8), Inches(1.8), col_widths, Inches(4.8)).text_frame
+                for idx, b in enumerate(slide_data.columns[0]):
+                    p = left_tf.paragraphs[0] if idx == 0 else left_tf.add_paragraph()
+                    p.text = plain_text(b)
+                # Right column
+                if len(slide_data.columns) > 1:
+                    right_tf = slide.shapes.add_textbox(Inches(6.8), Inches(1.8), col_widths, Inches(4.8)).text_frame
+                    for idx, b in enumerate(slide_data.columns[1]):
+                        p = right_tf.paragraphs[0] if idx == 0 else right_tf.add_paragraph()
+                        p.text = plain_text(b)
+            elif layout_type == "stat" and getattr(slide_data, "stat", None):
+                slide = presentation.slides.add_slide(presentation.slide_layouts[6])
+                # Title
+                tb_title = slide.shapes.add_textbox(Inches(0.8), Inches(0.6), Inches(11.6), Inches(1.0)).text_frame
+                tb_title.text = plain_text(slide_data.title or (plan.title if index == 0 else ""))
+                tb_title.paragraphs[0].font.bold = True
+                tb_title.paragraphs[0].font.size = Pt(32)
+
+                # Big stat
+                stat_tf = slide.shapes.add_textbox(Inches(0.8), Inches(2.2), Inches(11.6), Inches(2.2)).text_frame
+                p_stat = stat_tf.paragraphs[0]
+                p_stat.text = slide_data.stat
+                p_stat.font.size = Pt(56)
+                p_stat.font.bold = True
+
+                # Stat label / context
+                label_text = slide_data.stat_label or (slide_data.bullets[0] if slide_data.bullets else "")
+                p_label = stat_tf.add_paragraph()
+                p_label.text = plain_text(label_text)
+                p_label.font.size = Pt(18)
+            else:
+                slide = presentation.slides.add_slide(presentation.slide_layouts[1])
+                title = slide.shapes.title
+                if title is not None:
+                    title.text = plain_text(slide_data.title or (plan.title if index == 0 else ""))
+
+                if slide_data.bullets:
+                    text_frame = slide.shapes.add_textbox(
+                        Inches(0.8), Inches(1.8), Inches(11.6), Inches(4.8)
+                    ).text_frame
+                    text_frame.clear()
+                    for index, bullet in enumerate(slide_data.bullets):
+                        paragraph = (
+                            text_frame.paragraphs[0]
+                            if index == 0
+                            else text_frame.add_paragraph()
+                        )
+                        for run in parse_inline(bullet):
+                            piece = paragraph.add_run()
+                            piece.text = run.text
+                            piece.font.bold = run.bold or None
+                            piece.font.italic = run.italic or None
+                            if run.code:
+                                piece.font.name = "Courier New"
+                        paragraph.level = 0
 
             if slide_data.notes:
                 notes_frame = slide.notes_slide.notes_text_frame

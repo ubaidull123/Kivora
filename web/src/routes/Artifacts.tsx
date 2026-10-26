@@ -52,8 +52,9 @@ const CATEGORIES: Array<{
   {
     id: "documents",
     label: "Documents",
-    formats: new Set(["docx", "pdf", "md", "html", "pptx"]),
+    formats: new Set(["docx", "pdf", "md", "html"]),
   },
+  { id: "slides", label: "Slides", formats: new Set(["pptx"] ) },
   { id: "data", label: "Data", formats: new Set(["csv", "json", "xlsx"]) },
   {
     id: "code",
@@ -181,11 +182,11 @@ export default function Artifacts() {
     <div className="space-y-6">
       <PageHeader
         eyebrow="Files"
-        title="Files you have made"
+        title="Files"
         description={
           allArtifacts.length
-            ? "Generated files, validated and kept on this device."
-            : "Nothing generated yet. Create a file from the home screen."
+            ? "Created on this device."
+            : "Create your first file from Home."
         }
         actions={
           <Link to="/">

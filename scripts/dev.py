@@ -23,8 +23,8 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from kivora.desktop import wait_for_url  # noqa: E402
 
-API_PORT = 4317
-WEB_PORT = 5173
+API_PORT = int(os.environ.get("KIVORA_API_PORT", "4317"))
+WEB_PORT = int(os.environ.get("KIVORA_WEB_PORT", "5173"))
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -87,6 +87,8 @@ def main() -> int:
     env = os.environ.copy()
     env["KIVORA_DATA_DIR"] = str(data_dir)
     env["KIVORA_ENV"] = "dev"
+    env["KIVORA_API_PORT"] = str(args.port)
+    env["KIVORA_WEB_PORT"] = str(WEB_PORT)
     if args.debug:
         env["KIVORA_DEBUG"] = "1"
 

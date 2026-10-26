@@ -153,8 +153,8 @@ export default function ActivityPage() {
     <div className="space-y-7">
       <PageHeader
         eyebrow="Activity"
-        title="A local audit trail"
-        description="Agent runs store a hash of the redacted prompt, never the prompt body. Files are listed here too."
+        title="Activity"
+        description="Recent Kivora runs and created files."
         meta={
           <p className="text-[11.5px] text-ink-3">
             <span className="font-medium text-ink-2">{runs.length}</span> runs

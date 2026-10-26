@@ -48,7 +48,7 @@ export default function Courses() {
       <PageHeader
         eyebrow="Courses"
         title="Your courses"
-        description="Each course holds its assignments and notes. Keep the list short or organize a full term."
+        description="Your classes, assignments, and notes."
         actions={
           <Button onClick={() => setShowForm((value) => !value)}>
             <Plus className="h-4 w-4" />

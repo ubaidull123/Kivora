@@ -172,7 +172,7 @@ def test_assignment_vertical_slice(page: Page, mock_openai_server: str) -> None:
 
     # --- 4: the Agent creates the analysis notebook in Work mode ---------
     page.goto(f"{BASE_URL}/assistant")
-    expect(page.get_by_role("heading", name="Agent")).to_be_visible(
+    expect(page.get_by_role("heading", name="Chat")).to_be_visible(
         timeout=10_000
     )
     page.get_by_role("button", name=re.compile("^Workspace context:")).click()

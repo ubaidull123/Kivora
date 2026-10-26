@@ -24,12 +24,12 @@ export default function Upcoming() {
     <div className="space-y-6">
       <PageHeader
         eyebrow="Upcoming"
-        title="Today and the next seven days"
-        description={`${
+        title="Upcoming"
+        description={
           total
-            ? `${total} deadline${total === 1 ? "" : "s"} in this window.`
-            : "Nothing due in this window."
-        } Times are shown in ${timezone}.`}
+            ? `${total} deadline${total === 1 ? "" : "s"} · ${timezone}`
+            : `Nothing due · ${timezone}`
+        }
         actions={
           <Link to="/assignments">
             <Button>

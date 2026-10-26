@@ -7,7 +7,7 @@ from typing import Any, Literal, Protocol
 from pydantic import BaseModel, Field
 
 BlockType = Literal[
-    "heading", "paragraph", "list", "code", "table", "callout", "mermaid"
+    "heading", "paragraph", "list", "code", "table", "callout", "mermaid", "page_break"
 ]
 
 
@@ -28,12 +28,17 @@ class Slide(BaseModel):
     title: str
     bullets: list[str] = Field(default_factory=list)
     notes: str = ""
+    subtitle: str = ""
+    layout: str = "content"
+    columns: list[list[str]] = Field(default_factory=list)
+    stat: str = ""
+    stat_label: str = ""
 
 
 class Sheet(BaseModel):
     name: str = "Sheet1"
     header: list[str] = Field(default_factory=list)
-    rows: list[list[str]] = Field(default_factory=list)
+    rows: list[list[Any]] = Field(default_factory=list)
 
 
 class NotebookCell(BaseModel):

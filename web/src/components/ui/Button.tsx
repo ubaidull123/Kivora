@@ -16,8 +16,8 @@ const variants: Record<Variant, string> = {
 };
 
 const sizes: Record<Size, string> = {
-  sm: "h-8 gap-1.5 rounded-lg px-2.5 text-xs",
-  md: "h-9 gap-2 rounded-lg px-3.5 text-[13px]",
+  sm: "h-8 gap-1.5 rounded-xl px-3 text-xs",
+  md: "h-9 gap-2 rounded-xl px-3.5 text-[13px]",
 };
 
 export function Button({

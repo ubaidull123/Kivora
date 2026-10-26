@@ -3,9 +3,11 @@ from __future__ import annotations
 import contextlib
 import logging
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from threading import Event, Lock, Thread
 from typing import Any
 
+from kivora.agent.errors import classify_exception, write_diagnostic
 from kivora.core.context import AppContext
 from kivora.services.chat import FINAL_EVENTS, ChatService
 
@@ -17,6 +19,7 @@ class ChatTaskEvent:
     seq: int
     event: str
     data: dict[str, Any]
+    created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
 
 @dataclass
@@ -137,6 +140,10 @@ class ChatRunRegistry:
     ) -> None:
         task.status = "running"
         service = ChatService(context)
+        # A resumed run continues the journal's numbering, so ``event_id`` stays
+        # monotonic for the run and ``Last-Event-ID`` is never ambiguous.
+        with contextlib.suppress(Exception):
+            task.next_seq = max(task.next_seq, service.last_event_seq(task.run_id) + 1)
 
         def emit(event: str, data: dict[str, Any]) -> None:
             seq = task.add_event(event, data)
@@ -156,12 +163,16 @@ class ChatRunRegistry:
                 service.mark_run_failed(
                     task.run_id, "The Agent run could not be loaded."
                 )
-        except Exception:  # noqa: BLE001
-            logger.exception("Chat run worker failed")
+        except Exception as exc:  # noqa: BLE001
+            failure = classify_exception(exc)
+            logger.exception("Chat run worker failed (trace %s)", failure.trace_id)
             task.status = "failed"
             with contextlib.suppress(Exception):
+                write_diagnostic(
+                    context.paths.logs, failure, exc, run_id=task.run_id
+                )
                 service.mark_run_failed(
-                    task.run_id, "The Agent failed unexpectedly. Check the local log."
+                    task.run_id, failure.user_message, failure=failure
                 )
 
 

@@ -41,6 +41,10 @@ class ArtifactService:
                 request.format,
             )
             plan.meta.update(request.options)
+        if request.report_title_page and request.report_title_page.enabled:
+            plan.meta["report_title_page"] = request.report_title_page.model_dump(
+                mode="json", exclude_none=True
+            )
 
         return self.create_from_plan(
             plan,

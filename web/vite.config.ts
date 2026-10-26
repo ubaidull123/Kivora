@@ -6,6 +6,8 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const configDir = dirname(fileURLToPath(import.meta.url));
+const webPort = Number(process.env.KIVORA_WEB_PORT ?? 5173);
+const apiPort = Number(process.env.KIVORA_API_PORT ?? 4317);
 
 /**
  * Copy the Pyodide runtime files (the WASM Python sandbox) into
@@ -66,11 +68,11 @@ export default defineConfig({
   plugins: [react(), tailwindcss(), copyPyodide(), sandboxWorkerCsp()],
   server: {
     host: "127.0.0.1",
-    port: 5173,
+    port: webPort,
     strictPort: true,
     proxy: {
       "/api": {
-        target: "http://127.0.0.1:4317",
+        target: `http://127.0.0.1:${apiPort}`,
         changeOrigin: false,
       },
     },

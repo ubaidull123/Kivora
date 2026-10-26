@@ -13,8 +13,21 @@ from typing import Any
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import object_session
 
 from kivora.agent.config import delete_thread
+from kivora.agent.errors import (
+    AgentFailure,
+    AgentFailureError,
+    classify_exception,
+    failure_for_code,
+    make_failure,
+    write_diagnostic,
+)
+from kivora.agent.event_adapter import envelope
+from kivora.agent.receipts import reconcile_interrupted
+from kivora.agent.run_states import transition
 from kivora.agent.runtime import (
     WorkAgentCancelled,
     WorkAgentRuntime,
@@ -39,6 +52,8 @@ from kivora.models import (
     ChatRun,
     Course,
     Note,
+    RunEvent,
+    ToolReceipt,
     utcnow,
 )
 from kivora.schemas import (
@@ -252,6 +267,22 @@ def _message_out(message: ChatMessage) -> ChatMessageOut:
     )
 
 
+def _journal_events(run: ChatRun) -> list[dict[str, Any]]:
+    """The latest journaled events; legacy runs fall back to ``events_json``."""
+    session = object_session(run)
+    if session is None:
+        return list(run.events_json or [])
+    rows = session.execute(
+        select(RunEvent.seq, RunEvent.event, RunEvent.data)
+        .where(RunEvent.run_id == run.id)
+        .order_by(RunEvent.seq.desc())
+        .limit(MAX_EVENTS)
+    ).all()
+    if not rows:
+        return list(run.events_json or [])
+    return [{"seq": seq, "event": event, "data": data} for seq, event, data in reversed(rows)]
+
+
 def _run_out(run: ChatRun) -> ChatRunOut:
     return ChatRunOut(
         id=run.id,
@@ -265,7 +296,7 @@ def _run_out(run: ChatRun) -> ChatRunOut:
         model=run.model,
         status=run.status,
         plan=[str(item) for item in (run.plan_json or [])],
-        events=list(run.events_json or []),
+        events=_journal_events(run),
         result=dict(run.result_json or {}),
         input_tokens=run.input_tokens,
         output_tokens=run.output_tokens,
@@ -716,16 +747,81 @@ class ChatService:
     def append_event(
         self, run_id: str, seq: int, event: str, data: dict[str, Any]
     ) -> None:
+        """Journal one typed event. Text deltas are not journaled (message rows
+        hold the saved content); everything else is durable and ordered."""
         if event == "message_delta":
             return
-        with contextlib.suppress(Exception), self.context.db.session() as session:
-            run = session.get(ChatRun, run_id)
-            if run is None:
-                return
-            events = list(run.events_json or [])
-            events.append({"seq": seq, "event": event, "data": data})
-            run.events_json = events[-MAX_EVENTS:]
-            session.commit()
+        try:
+            with self.context.db.session() as session:
+                session.add(
+                    RunEvent(
+                        run_id=run_id,
+                        seq=seq,
+                        event=event[:48],
+                        data=data,
+                        created_at=utcnow(),
+                    )
+                )
+                session.commit()
+        except IntegrityError:
+            # The same (run, seq) was journaled already; the journal is
+            # append-only, so the first write stands.
+            logger.warning("Duplicate run event %s/%s ignored", run_id, seq)
+        except Exception:  # noqa: BLE001 - journaling must never fail a run
+            logger.warning("Could not journal run event", exc_info=True)
+
+    def last_event_seq(self, run_id: str) -> int:
+        """Highest journaled ``seq``; a resumed run continues numbering after it."""
+        with self.context.db.session() as session:
+            value = session.scalar(
+                select(func.max(RunEvent.seq)).where(RunEvent.run_id == run_id)
+            )
+            return int(value or 0)
+
+    def journal_after(self, run_id: str, after: int, limit: int = 1_000) -> list[dict[str, Any]]:
+        """Durable replay source used when the live task is gone (after restart)."""
+        with self.context.db.session() as session:
+            rows = session.execute(
+                select(RunEvent.seq, RunEvent.event, RunEvent.data, RunEvent.created_at)
+                .where(RunEvent.run_id == run_id, RunEvent.seq > after)
+                .order_by(RunEvent.seq)
+                .limit(limit)
+            ).all()
+            return [
+                envelope(
+                    run_id=run_id,
+                    seq=seq,
+                    event=event,
+                    data=data or {},
+                    timestamp=created_at,
+                )
+                | {"event": event}
+                for seq, event, data, created_at in rows
+            ]
+
+    def list_receipts(self, run_id: str) -> list[dict[str, Any]]:
+        with self.context.db.session() as session:
+            if session.get(ChatRun, run_id) is None:
+                raise ChatNotFoundError("Run not found.")
+            rows = session.scalars(
+                select(ToolReceipt)
+                .where(ToolReceipt.run_id == run_id)
+                .order_by(ToolReceipt.started_at, ToolReceipt.id)
+            ).all()
+            return [
+                {
+                    "id": row.id,
+                    "tool": row.tool,
+                    "side_effect": row.side_effect,
+                    "status": row.status,
+                    "args": row.args_summary,
+                    "result_summary": row.result_summary,
+                    "error": row.error,
+                    "started_at": row.started_at.isoformat(),
+                    "finished_at": row.finished_at.isoformat() if row.finished_at else None,
+                }
+                for row in rows
+            ]
 
     # ------------------------------------------------------------------
     # Message creation and limits
@@ -819,6 +915,11 @@ class ChatService:
         # Limits and the one-active-run rule are check-then-insert; serialise
         # them so a double click cannot start two runs.
         with _START_LOCK:
+            existing = self._started_for_request(
+                conversation_id, payload.client_request_id
+            )
+            if existing is not None:
+                return existing
             self._check_limits()
             return self._insert_run(
                 conversation_id,
@@ -827,6 +928,46 @@ class ChatService:
                 bundle,
                 content,
                 retry_assistant_message_id,
+            )
+
+    def _started_for_request(
+        self, conversation_id: str, client_request_id: str | None
+    ) -> ChatMessageStarted | None:
+        """Return the original start result for a repeated ``client_request_id``.
+
+        A refresh or double submit that re-sends the same key must not create a
+        second user message, run, or side effect.
+        """
+        if not client_request_id:
+            return None
+        with self.context.db.session() as session:
+            user_message = session.scalar(
+                select(ChatMessage).where(
+                    ChatMessage.conversation_id == conversation_id,
+                    ChatMessage.client_request_id == client_request_id,
+                    ChatMessage.role == "user",
+                )
+            )
+            if user_message is None:
+                return None
+            run = session.scalar(
+                select(ChatRun)
+                .where(ChatRun.user_message_id == user_message.id)
+                .order_by(ChatRun.started_at.desc())
+                .limit(1)
+            )
+            if run is None or run.assistant_message_id is None:
+                return None
+            assistant = session.get(ChatMessage, run.assistant_message_id)
+            conversation = session.get(ChatConversation, conversation_id)
+            if assistant is None or conversation is None:
+                return None
+            return ChatMessageStarted(
+                conversation=self._summary(session, conversation),
+                user_message=_message_out(user_message),
+                assistant_message=_message_out(assistant),
+                run=_run_out(run),
+                duplicate=True,
             )
 
     def _insert_run(
@@ -874,6 +1015,7 @@ class ChatService:
                     role="user",
                     content=content,
                     status="completed",
+                    client_request_id=payload.client_request_id,
                     mode=payload.mode,
                     provider=resolved.provider,
                     model_id=resolved.id,
@@ -1081,21 +1223,30 @@ class ChatService:
         except Exception:  # noqa: BLE001 - step bookkeeping must never fail a run
             logger.exception("Could not complete plan step %s", step_id)
 
-    def mark_run_failed(self, run_id: str, message: str) -> None:
+    def mark_run_failed(
+        self,
+        run_id: str,
+        message: str,
+        *,
+        failure: AgentFailure | None = None,
+    ) -> None:
         """Last resort: a worker died, so the run must not stay active forever."""
+        failure = failure or make_failure("unknown", user_message=message)
+        code = failure.category if failure.category != "unknown" else "internal_error"
         with self.context.db.session() as session:
             run = session.get(ChatRun, run_id)
             if run is None or run.status not in INTERRUPTIBLE_STATUSES:
                 return
-            run.status = "failed"
-            run.error_code = "internal_error"
+            transition(run, "failed")
+            run.error_code = code
             run.error_message = message
+            run.result_json = {**(run.result_json or {}), "failure": failure.public()}
             run.finished_at = utcnow()
             if run.assistant_message_id:
                 assistant = session.get(ChatMessage, run.assistant_message_id)
                 if assistant is not None and assistant.status == "streaming":
                     assistant.status = "failed"
-                    assistant.error_code = "internal_error"
+                    assistant.error_code = code
                     assistant.error_message = message
                     assistant.updated_at = utcnow()
             session.commit()
@@ -1108,7 +1259,7 @@ class ChatService:
                 ).all()
             )
             for run in runs:
-                run.status = "interrupted"
+                transition(run, "interrupted")
                 run.error_code = "interrupted"
                 run.error_message = "Generation was interrupted when Kivora closed."
                 run.finished_at = utcnow()
@@ -1123,7 +1274,9 @@ class ChatService:
                         message.updated_at = utcnow()
             if runs:
                 session.commit()
-            return len(runs)
+        # Writes that never reported a result have an unknown outcome.
+        reconcile_interrupted(self.context)
+        return len(runs)
 
     # ------------------------------------------------------------------
     # Prompt construction and streaming
@@ -1235,9 +1388,16 @@ class ChatService:
             logger.warning(
                 "Chat stream failed: %s", redact(f"{type(exc).__name__}: {exc}")[:500]
             )
-            raise ChatProviderError(
-                "The provider stopped before the reply was complete."
-            ) from None
+            failure = classify_exception(exc)
+            if failure.category == "unknown":
+                failure = make_failure(
+                    "provider_unavailable",
+                    user_message="The provider stopped before the reply was complete.",
+                    exception_type=failure.exception_type,
+                    detail=failure.detail,
+                    trace_id=failure.trace_id,
+                )
+            raise AgentFailureError(failure) from exc
         finally:
             with contextlib.suppress(Exception):
                 stream.close()
@@ -1272,12 +1432,13 @@ class ChatService:
             run = session.get(ChatRun, run_id)
             if message is None or run is None:
                 return
+            if not transition(run, "completed", strict=False):
+                return  # cancelled/interrupted first: that terminal state stands
             message.content = final_content
             message.status = "completed"
             message.error_code = None
             message.error_message = None
             message.updated_at = utcnow()
-            run.status = "completed"
             run.result_json = result
             run.input_tokens += input_tokens
             run.output_tokens += output_tokens
@@ -1307,20 +1468,45 @@ class ChatService:
         message: str,
         started: float,
         emit: Emit,
+        *,
+        failure: AgentFailure | None = None,
+        exc: BaseException | None = None,
     ) -> None:
+        """Persist a failed run with a categorised, actionable failure.
+
+        ``failure`` comes from :func:`classify_exception` for unexpected
+        exceptions; legacy service codes are wrapped by ``failure_for_code`` so
+        every failure carries a category, next step and trace id. The real
+        traceback goes to the redacted diagnostics log, keyed by the trace id.
+        """
+        legacy_code = code
+        if failure is None:
+            failure = failure_for_code(code, message)
+        else:
+            code = failure.category
+            message = failure.user_message
+        write_diagnostic(
+            self.context.paths.logs,
+            failure,
+            exc,
+            run_id=run_id,
+            context={"legacy_code": legacy_code, "message_id": assistant_id},
+        )
         safe_message = redact(message)[:500]
         with self.context.db.session() as session:
             chat_message = session.get(ChatMessage, assistant_id)
             run = session.get(ChatRun, run_id)
             if chat_message is None or run is None:
                 return
+            if not transition(run, "failed", strict=False):
+                return
             chat_message.status = "failed"
             chat_message.error_code = code
             chat_message.error_message = safe_message
             chat_message.updated_at = utcnow()
-            run.status = "failed"
             run.error_code = code
             run.error_message = safe_message
+            run.result_json = {**(run.result_json or {}), "failure": failure.public()}
             run.duration_ms = int((time.perf_counter() - started) * 1000)
             run.finished_at = utcnow()
             session.commit()
@@ -1334,6 +1520,10 @@ class ChatService:
                 "code": code,
                 "message": safe_message,
                 "status": "failed",
+                "category": failure.category,
+                "next_step": failure.next_step,
+                "recoverable": failure.recoverable,
+                "trace_id": failure.trace_id,
             },
         )
 
@@ -1345,11 +1535,14 @@ class ChatService:
             run = session.get(ChatRun, run_id)
             if chat_message is None or run is None:
                 return
+            if run.status in {"running", "queued", "awaiting_approval"}:
+                transition(run, "cancelling", strict=False)
+            if not transition(run, "cancelled", strict=False):
+                return
             chat_message.status = "cancelled"
             chat_message.error_code = "cancelled"
             chat_message.error_message = "Generation cancelled."
             chat_message.updated_at = utcnow()
-            run.status = "cancelled"
             run.error_code = "cancelled"
             run.error_message = "Generation cancelled."
             run.duration_ms = int((time.perf_counter() - started) * 1000)
@@ -1413,12 +1606,13 @@ class ChatService:
             run = session.get(ChatRun, run_id)
             if message is None or run is None:
                 return
+            if not transition(run, "awaiting_approval", strict=False):
+                return
             message.content = outcome.content
             message.status = "awaiting_approval"
             message.error_code = None
             message.error_message = None
             message.updated_at = utcnow()
-            run.status = "awaiting_approval"
             run.plan_json = outcome.plan
             run.result_json = outcome.result
             run.duration_ms = int((time.perf_counter() - started) * 1000)
@@ -1455,18 +1649,31 @@ class ChatService:
             assistant = session.get(ChatMessage, run.assistant_message_id)
             if assistant is None:
                 raise ChatNotFoundError("Run message not found.")
-            run.status = "running"
+            transition(run, "running")
             assistant.status = "streaming"
             assistant.updated_at = utcnow()
             session.commit()
             return run.conversation_id, assistant.id
+
+    def mark_cancelling(self, run_id: str) -> bool:
+        """Persist ``cancelling`` so a refresh or restart sees the stop request."""
+        with self.context.db.session() as session:
+            run = session.get(ChatRun, run_id)
+            if run is None:
+                raise ChatNotFoundError("Run not found.")
+            if run.status not in {"queued", "planning", "running"}:
+                return False
+            transition(run, "cancelling")
+            session.commit()
+            return True
 
     def cancel_awaiting_run(self, run_id: str) -> bool:
         with self.context.db.session() as session:
             run = session.get(ChatRun, run_id)
             if run is None or run.status != "awaiting_approval":
                 return False
-            run.status = "cancelled"
+            transition(run, "cancelling")
+            transition(run, "cancelled")
             run.error_code = "cancelled"
             run.error_message = "Generation cancelled."
             run.finished_at = utcnow()
@@ -1505,7 +1712,8 @@ class ChatService:
             resuming = resume_decisions is not None or run.status in PAUSED_STATUSES
             if not resuming and run.status not in {"queued", "running"}:
                 return run.status
-            run.status = "running"
+            if run.status != "cancelling":
+                transition(run, "running")
             if run.assistant_message_id:
                 assistant_record = session.get(ChatMessage, run.assistant_message_id)
                 if assistant_record is not None:
@@ -1560,6 +1768,8 @@ class ChatService:
                 },
             )
 
+        if resuming:
+            reconcile_interrupted(self.context, run_id)
         if context_error is not None:
             # Never leave the run "running": that would block the whole
             # conversation until Kivora restarts.
@@ -1733,15 +1943,30 @@ class ChatService:
                 emit,
             )
             return "failed"
-        except Exception:  # noqa: BLE001
-            logger.exception("Chat run failed")
+        except AgentFailureError as exc:
             self._finish_failed(
                 run_id,
                 assistant_id,
-                "internal_error",
-                "The Agent failed unexpectedly. Check the local log.",
+                exc.failure.category,
+                exc.failure.user_message,
                 started,
                 emit,
+                failure=exc.failure,
+                exc=exc.__cause__ or exc,
+            )
+            return "failed"
+        except Exception as exc:  # noqa: BLE001
+            failure = classify_exception(exc)
+            logger.exception("Chat run failed (trace %s)", failure.trace_id)
+            self._finish_failed(
+                run_id,
+                assistant_id,
+                failure.category,
+                failure.user_message,
+                started,
+                emit,
+                failure=failure,
+                exc=exc,
             )
             return "failed"
 

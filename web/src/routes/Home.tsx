@@ -2,14 +2,20 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowDownToLine,
   ArrowRight,
+  ArrowUpRight,
   BookOpen,
   CalendarClock,
   CheckCircle2,
+  Code2,
   FilePlus2,
+  FileText,
+  ImagePlus,
   ListChecks,
+  Presentation,
   Sparkles,
+  Table2,
 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { AssignmentList } from "../components/AssignmentRow";
@@ -30,6 +36,7 @@ import {
   api,
   inlineDownloadUrl,
   type Artifact,
+  type ReportTitlePagePayload,
 } from "../lib/api";
 import { renderMermaid } from "../lib/mermaid";
 import { dayLabel, formatNoteDate } from "../lib/time";
@@ -112,6 +119,25 @@ export default function Home() {
   const [lastArtifact, setLastArtifact] = useState<Artifact | null>(null);
   const [useAi, setUseAi] = useState(true);
   const [sourceNoteId, setSourceNoteId] = useState("");
+  const [addTitlePage, setAddTitlePage] = useState(false);
+  const [titlePageMode, setTitlePageMode] = useState<"details" | "image">("details");
+  const [titlePageStyle, setTitlePageStyle] = useState<"classic" | "minimal">("classic");
+  const [coverImage, setCoverImage] = useState("");
+  const [coverImageName, setCoverImageName] = useState("");
+  const titlePageFileRef = useRef<HTMLInputElement | null>(null);
+  const [titlePageDetails, setTitlePageDetails] = useState({
+    institution: "",
+    department: "",
+    document_type: "",
+    subtitle: "",
+    group_members: "",
+    student_name: "",
+    degree_program: "",
+    registration_number: "",
+    supervisor: "",
+    course: "",
+    submission_date: "",
+  });
 
   const config = useQuery({ queryKey: ["config"], queryFn: api.config });
   const formats = useQuery({ queryKey: ["formats"], queryFn: api.formats });
@@ -147,11 +173,26 @@ export default function Home() {
         }
       }
 
+      if (addTitlePage && titlePageMode === "image" && !coverImage) {
+        throw new Error("Choose a PNG or JPEG image for your title page.");
+      }
+      const reportTitlePage: ReportTitlePagePayload | undefined =
+        addTitlePage && ["docx", "pdf"].includes(activeFormat)
+          ? {
+              enabled: true,
+              mode: titlePageMode,
+              style: titlePageStyle,
+              ...titlePageDetails,
+              image_data: titlePageMode === "image" ? coverImage : undefined,
+            }
+          : undefined;
+
       const payload = {
         title: title.trim() || "Untitled",
         format: activeFormat,
         prompt: prompt.trim(),
         options,
+        report_title_page: reportTitlePage,
         source_note_id: sourceNoteId || null,
       };
 
@@ -165,6 +206,7 @@ export default function Home() {
             format: activeFormat,
             title: title.trim() || undefined,
             note_id: sourceNoteId || undefined,
+            report_title_page: reportTitlePage,
           });
           return { artifact: result.artifact, notice: result.notice };
         } catch (error) {
@@ -204,32 +246,83 @@ export default function Home() {
   const recentNotes = dashboard.data?.recent_notes ?? [];
   const counts = dashboard.data?.counts;
   const weekCount = nextDays.reduce((sum, day) => sum + day.items.length, 0) + today.length;
+  const weekAssignments = [...today, ...nextDays.flatMap((day) => day.items)];
+  const nextAssignment = weekAssignments[0];
+  const nextDay = nextDays.find((day) => day.items.length > 0);
+  const nextDeadlineLabel = today.length
+    ? "Due today"
+    : nextDay
+      ? dayLabel(nextDay.date, timezone)
+      : "No deadlines this week";
 
   return (
-    <div className="space-y-7">
+    <div className="space-y-5">
       <PageHeader
         eyebrow="Overview"
         title={`Good to see you, ${firstName}.`}
-        description="A quiet place for the work ahead. Your courses, notes, and files stay on this device."
+        description="Your courses, work, and next deadline."
         actions={
           <>
-            <Link to="/notes">
-              <Button variant="secondary">
-                <BookOpen className="h-3.5 w-3.5" />
-                Open notes
-              </Button>
-            </Link>
             <Link to="/assistant">
               <Button>
                 <Sparkles className="h-3.5 w-3.5" />
-                Open the Agent
+                Chat with Kivora
               </Button>
             </Link>
           </>
         }
       />
 
-      <section className="grid grid-cols-3 divide-x divide-border rounded-xl border border-border bg-surface-1">
+      <section className="relative isolate grid min-h-[208px] overflow-hidden rounded-[26px] bg-[#5547f5] p-6 text-white shadow-[var(--k-shadow)] sm:grid-cols-[minmax(0,1fr)_180px] sm:items-center sm:px-8">
+        <div aria-hidden className="pointer-events-none absolute -right-12 -top-28 -z-10 h-64 w-64 rounded-[42%] border border-white/20 rotate-12" />
+        <div aria-hidden className="pointer-events-none absolute -bottom-24 right-24 -z-10 h-48 w-48 rounded-full bg-pop/90" />
+        <div className="relative z-10 max-w-2xl">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-lime px-2.5 py-1 text-[11px] font-bold text-[#282b18]">
+            <Sparkles className="h-3.5 w-3.5" />
+            {nextAssignment ? "Your next big thing" : "A fresh start"}
+          </span>
+          <h2 className="mt-4 max-w-xl text-2xl font-semibold leading-tight tracking-[-0.05em] sm:text-[32px]">
+            {nextAssignment?.title ?? "Make room for good work."}
+          </h2>
+          <p className="mt-2 max-w-lg text-sm text-white">
+            {nextAssignment
+              ? `${nextAssignment.course_name} · ${nextDeadlineLabel}`
+              : "Pick a workspace and turn your next idea into something real."}
+          </p>
+          <div className="mt-5 flex flex-wrap gap-2">
+            {nextAssignment ? (
+              <Link
+                to={`/assignments/${nextAssignment.id}`}
+                className="inline-flex h-9 items-center gap-2 rounded-xl bg-lime px-3.5 text-xs font-semibold text-[#282b18] transition-transform hover:-translate-y-0.5"
+              >
+                Open assignment <ArrowUpRight className="h-3.5 w-3.5" />
+              </Link>
+            ) : (
+              <Link
+                to="/workspaces/documents"
+                className="inline-flex h-9 items-center gap-2 rounded-xl bg-lime px-3.5 text-xs font-semibold text-[#282b18] transition-transform hover:-translate-y-0.5"
+              >
+                Start a document <ArrowUpRight className="h-3.5 w-3.5" />
+              </Link>
+            )}
+            <Link
+              to="/upcoming"
+              className="inline-flex h-9 items-center gap-2 rounded-xl px-3 text-xs font-semibold text-white transition-colors hover:bg-white/10"
+            >
+              See your week <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        </div>
+        <div className="relative z-10 mt-5 hidden h-36 w-36 rotate-[-8deg] place-items-center rounded-full bg-lime text-center text-[#282b18] sm:mt-0 sm:justify-self-center sm:grid">
+          <div aria-hidden className="absolute inset-2.5 rounded-full border border-dashed border-[#282b18]/40" />
+          <div>
+            <strong className="block text-3xl font-bold tracking-[-0.06em]">{weekCount}</strong>
+            <span className="text-[10px] font-bold uppercase tracking-[0.1em]">things this week</span>
+          </div>
+        </div>
+      </section>
+
+      <section className="grid gap-3 sm:grid-cols-3">
         {[
           {
             label: "Due this week",
@@ -255,11 +348,13 @@ export default function Home() {
             <Link
               key={item.label}
               to={item.to}
-              className="flex min-w-0 items-center gap-3 px-4 py-3 transition-colors first:rounded-l-xl last:rounded-r-xl hover:bg-surface-2"
+              className="group flex min-w-0 items-center gap-3 rounded-2xl border border-border/70 bg-surface-1 px-4 py-3.5 shadow-[var(--k-shadow-soft)] transition-all hover:-translate-y-0.5 hover:border-accent/30 hover:shadow-[var(--k-shadow)]"
             >
-              <Icon className="hidden h-4 w-4 shrink-0 text-ink-3 sm:block" />
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent transition-transform group-hover:scale-105">
+                <Icon className="h-4 w-4" />
+              </span>
               <div className="min-w-0">
-                <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-ink-3">
+                <p className="text-[11px] font-medium text-ink-3">
                   {item.label}
                 </p>
                 <p className="mt-0.5 text-xl font-semibold tracking-tight text-ink-1">
@@ -277,17 +372,34 @@ export default function Home() {
         </p>
       ) : null}
 
+      <section aria-label="Workspaces" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {[
+          { label: "Slides", to: "/workspaces/slides", icon: Presentation, tone: "text-pop" },
+          { label: "Documents", to: "/workspaces/documents", icon: FileText, tone: "text-accent" },
+          { label: "Data", to: "/workspaces/data", icon: Table2, tone: "text-success" },
+          { label: "Code", to: "/workspaces/code", icon: Code2, tone: "text-ink-1" },
+        ].map((item) => {
+          const Icon = item.icon;
+          return (
+            <Link
+              key={item.label}
+              to={item.to}
+              className="group flex items-center gap-2.5 rounded-xl border border-border/70 bg-surface-1 px-3 py-2.5 text-xs font-semibold text-ink-2 transition-all hover:-translate-y-0.5 hover:border-accent/30 hover:text-ink-1"
+            >
+              <Icon className={`h-4 w-4 ${item.tone}`} />
+              {item.label}
+              <ArrowUpRight className="ml-auto h-3.5 w-3.5 text-ink-3 opacity-0 transition-opacity group-hover:opacity-100" />
+            </Link>
+          );
+        })}
+      </section>
+
       <section className="grid items-start gap-5 lg:grid-cols-[1.55fr_1fr]">
         <Card>
           <CardHeader>
             <div className="flex items-start justify-between gap-3">
               <div>
                 <CardTitle>Coming up</CardTitle>
-                <CardDescription>
-                  {today.length || weekCount
-                    ? "Deadlines from today through the next seven days."
-                    : "Nothing due in the next week."}
-                </CardDescription>
               </div>
               <Link
                 to="/upcoming"
@@ -343,7 +455,6 @@ export default function Home() {
             <div className="flex items-start justify-between gap-3">
               <div>
                 <CardTitle>Recent notes</CardTitle>
-                <CardDescription>Pick up where you left off.</CardDescription>
               </div>
               <Link
                 to="/notes"
@@ -392,8 +503,7 @@ export default function Home() {
                 <CardTitle>Create a real file</CardTitle>
               </div>
               <CardDescription>
-                Describe the deliverable. Kivora builds and validates a real file
-                on this device.
+                Describe it once. Kivora creates and checks the file on this device.
               </CardDescription>
             </div>
             <Link
@@ -512,6 +622,91 @@ export default function Home() {
                 Settings for a tailored plan.
               </p>
             )
+          ) : null}
+
+          {["docx", "pdf"].includes(activeFormat) ? (
+            <section className="space-y-3 rounded-xl border border-border bg-surface-2/40 p-3.5">
+              <label className="flex cursor-pointer items-start gap-2.5 text-sm text-ink-1">
+                <input
+                  type="checkbox"
+                  checked={addTitlePage}
+                  onChange={(event) => setAddTitlePage(event.target.checked)}
+                  className="mt-0.5 h-4 w-4 accent-[var(--k-accent)]"
+                />
+                <span>
+                  <span className="font-medium">Add a title page</span>
+                  <span className="mt-0.5 block text-xs text-ink-3">
+                    Optional for reports. Leave it off to start the document with its title and content.
+                  </span>
+                </span>
+              </label>
+
+              {addTitlePage ? (
+                <div className="space-y-4 border-t border-border pt-3">
+                  <Field label="How would you like to make the title page?" htmlFor="title-page-mode">
+                    <Select
+                      id="title-page-mode"
+                      value={titlePageMode}
+                      onChange={(event) => setTitlePageMode(event.target.value as "details" | "image")}
+                    >
+                      <option value="details">Build one from my details</option>
+                      <option value="image">Use my own title-page image</option>
+                    </Select>
+                  </Field>
+
+                  {titlePageMode === "details" ? (
+                    <>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <Field label="University or institution" htmlFor="title-institution"><Input id="title-institution" value={titlePageDetails.institution} onChange={(event) => setTitlePageDetails((current) => ({ ...current, institution: event.target.value }))} maxLength={160} placeholder="University name" /></Field>
+                        <Field label="School or department" htmlFor="title-department"><Input id="title-department" value={titlePageDetails.department} onChange={(event) => setTitlePageDetails((current) => ({ ...current, department: event.target.value }))} maxLength={160} placeholder="Department name" /></Field>
+                        <Field label="Document type" htmlFor="title-document-type"><Input id="title-document-type" value={titlePageDetails.document_type} onChange={(event) => setTitlePageDetails((current) => ({ ...current, document_type: event.target.value }))} maxLength={100} placeholder="Project proposal, report, thesis…" /></Field>
+                        <Field label="Subtitle (optional)" htmlFor="title-subtitle"><Input id="title-subtitle" value={titlePageDetails.subtitle} onChange={(event) => setTitlePageDetails((current) => ({ ...current, subtitle: event.target.value }))} maxLength={240} placeholder="A short descriptive subtitle" /></Field>
+                        <Field label="Student name" htmlFor="title-student"><Input id="title-student" value={titlePageDetails.student_name} onChange={(event) => setTitlePageDetails((current) => ({ ...current, student_name: event.target.value }))} maxLength={160} /></Field>
+                        <Field label="Degree or program" htmlFor="title-program"><Input id="title-program" value={titlePageDetails.degree_program} onChange={(event) => setTitlePageDetails((current) => ({ ...current, degree_program: event.target.value }))} maxLength={160} placeholder="e.g. BS Computer Science" /></Field>
+                        <Field label="Registration number" htmlFor="title-registration"><Input id="title-registration" value={titlePageDetails.registration_number} onChange={(event) => setTitlePageDetails((current) => ({ ...current, registration_number: event.target.value }))} maxLength={100} /></Field>
+                        <Field label="Course" htmlFor="title-course"><Input id="title-course" value={titlePageDetails.course} onChange={(event) => setTitlePageDetails((current) => ({ ...current, course: event.target.value }))} maxLength={160} /></Field>
+                        <Field label="Supervisor or instructor" htmlFor="title-supervisor"><Input id="title-supervisor" value={titlePageDetails.supervisor} onChange={(event) => setTitlePageDetails((current) => ({ ...current, supervisor: event.target.value }))} maxLength={160} /></Field>
+                        <Field label="Submission date" htmlFor="title-date"><Input id="title-date" value={titlePageDetails.submission_date} onChange={(event) => setTitlePageDetails((current) => ({ ...current, submission_date: event.target.value }))} maxLength={100} placeholder="Month and year" /></Field>
+                      </div>
+                      <Field label="Group members (optional)" htmlFor="title-members" hint="Enter one person per line. Add student IDs if you want them printed.">
+                        <Textarea id="title-members" value={titlePageDetails.group_members} onChange={(event) => setTitlePageDetails((current) => ({ ...current, group_members: event.target.value }))} rows={3} maxLength={1200} placeholder={"Name (student ID)\nName (student ID)"} />
+                      </Field>
+                      <Field label="Title page layout" htmlFor="title-page-style">
+                        <Select id="title-page-style" value={titlePageStyle} onChange={(event) => setTitlePageStyle(event.target.value as "classic" | "minimal")}>
+                          <option value="classic">Classic centered</option>
+                          <option value="minimal">Minimal left-aligned</option>
+                        </Select>
+                      </Field>
+                    </>
+                  ) : (
+                    <Field label="Upload a title-page image" htmlFor="title-page-image" hint="PNG or JPEG, up to 2 MB. This image becomes the first page of the DOCX or PDF.">
+                      <div className="flex flex-wrap items-center gap-3">
+                      <Input ref={titlePageFileRef} id="title-page-image" type="file" accept="image/png,image/jpeg" className="h-auto min-h-9 max-w-xl py-1.5" onChange={(event) => {
+                          const file = event.target.files?.[0];
+                          if (!file) return;
+                          if (!['image/png', 'image/jpeg'].includes(file.type) || file.size > 2_000_000) {
+                            toast.error("Choose a PNG or JPEG image no larger than 2 MB.");
+                            event.target.value = "";
+                            return;
+                          }
+                          const reader = new FileReader();
+                          reader.onload = () => {
+                            if (typeof reader.result === "string") {
+                              setCoverImage(reader.result);
+                              setCoverImageName(file.name);
+                            }
+                          };
+                          reader.onerror = () => toast.error("Could not read that image.");
+                          reader.readAsDataURL(file);
+                        }} />
+                        {coverImage ? <button type="button" onClick={() => { setCoverImage(""); setCoverImageName(""); if (titlePageFileRef.current) titlePageFileRef.current.value = ""; }} className="text-xs font-medium text-danger hover:underline">Remove image</button> : null}
+                      </div>
+                      {coverImage ? <div className="flex items-center gap-3 rounded-lg bg-surface-1 p-2.5"><img src={coverImage} alt="Uploaded title page preview" className="h-20 w-16 rounded border border-border object-cover" /><span className="inline-flex items-center gap-1.5 text-xs text-ink-2"><ImagePlus className="h-3.5 w-3.5" />{coverImageName}</span></div> : null}
+                    </Field>
+                  )}
+                </div>
+              ) : null}
+            </section>
           ) : null}
 
           <div className="flex flex-wrap items-center gap-3">

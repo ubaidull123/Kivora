@@ -7,15 +7,23 @@ import {
   CheckCircle2,
   ChevronDown,
   CircleAlert,
+  Copy,
   ExternalLink,
+  FileCode2,
   FileText,
   History,
+  Layers,
+  ListTodo,
   Loader2,
+  PanelLeftClose,
+  PanelLeftOpen,
   Pencil,
   Plus,
+  RefreshCw,
   RotateCcw,
   Search,
   Send,
+  ShieldCheck,
   Sparkles,
   Square,
   Trash2,
@@ -31,7 +39,7 @@ import {
   useState,
   type FormEvent,
 } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { ChatMarkdown } from "../components/ChatMarkdown";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -44,7 +52,8 @@ import {
   ApiError,
   api,
   inlineDownloadUrl,
-  streamChatRun,
+  streamChatRunResumable,
+  type AgentFailure,
   type Artifact,
   type ChatApprovalDecision,
   type ChatContextType,
@@ -72,7 +81,6 @@ const PREVIEWABLE = new Set([
   "sql",
 ]);
 
-
 function contextPayload(value: string): {
   context_type?: ChatContextType;
   context_id?: string;
@@ -96,6 +104,16 @@ function runForMessage(runs: ChatRun[], messageId: string): ChatRun | undefined 
 
 function toolLabel(value: unknown): string {
   return typeof value === "string" ? value.replaceAll("_", " ") : "Tool";
+}
+
+function formatCategory(category: string): string {
+  return category
+    .replaceAll("_", " ")
+    .replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+function generateRequestId(): string {
+  return "req_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 10);
 }
 
 function runEventRun(run: ChatRun, event: ChatRunEvent): ChatRun {
@@ -140,22 +158,32 @@ function updateConversationRun(
 
 function ArtifactCard({ artifact }: { artifact: Artifact }) {
   return (
-    <div className="mt-3 rounded-lg border border-accent/25 bg-accent-soft/35 p-3">
+    <div className="mt-3 rounded-xl border border-accent/25 bg-accent-soft/30 p-3.5 transition-colors hover:border-accent/40">
       <div className="flex flex-wrap items-center gap-2">
-        <FileText className="h-4 w-4 text-accent" />
-        <p className="min-w-0 flex-1 truncate text-sm font-medium text-ink-1">
-          {artifact.title}
-        </p>
-        <Badge variant="success">{artifact.format.toUpperCase()}</Badge>
+        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-accent/15 text-accent">
+          <FileText className="h-4 w-4" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[13px] font-medium text-ink-1">
+            {artifact.title}
+          </p>
+          <p className="text-[11px] text-ink-3">
+            {formatBytes(artifact.size_bytes)} ·{" "}
+            {artifact.validation?.ok === false ? (
+              <span className="text-danger">validation needs review</span>
+            ) : (
+              <span className="text-success">verified format</span>
+            )}
+          </p>
+        </div>
+        <Badge variant={artifact.validation?.ok === false ? "danger" : "accent"}>
+          {artifact.format.toUpperCase()}
+        </Badge>
       </div>
-      <p className="mt-1 text-xs text-ink-3">
-        {formatBytes(artifact.size_bytes)} ·{" "}
-        {artifact.validation?.ok === false ? "validation needs attention" : "validated"}
-      </p>
-      <div className="mt-2 flex flex-wrap gap-2">
+      <div className="mt-2.5 flex flex-wrap gap-2">
         <a
           href={artifact.download_url}
-          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-accent px-2.5 text-xs font-medium text-paper hover:opacity-90"
+          className="inline-flex h-7 items-center gap-1.5 rounded-lg bg-accent px-2.5 text-xs font-medium text-paper hover:opacity-90 transition-opacity"
         >
           <ArrowDownToLine className="h-3.5 w-3.5" />
           Download
@@ -165,7 +193,7 @@ function ArtifactCard({ artifact }: { artifact: Artifact }) {
             href={inlineDownloadUrl(artifact)}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface-1 px-2.5 text-xs font-medium text-ink-2 hover:bg-surface-2"
+            className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-border bg-surface-1 px-2.5 text-xs font-medium text-ink-2 hover:bg-surface-2 transition-colors"
           >
             <ExternalLink className="h-3.5 w-3.5" />
             Preview
@@ -176,7 +204,200 @@ function ArtifactCard({ artifact }: { artifact: Artifact }) {
   );
 }
 
-function RunActivity({
+function ActionableErrorCard({
+  failure,
+  legacyMessage,
+  onRetry,
+  retrying,
+}: {
+  failure?: AgentFailure | null;
+  legacyMessage?: string | null;
+  onRetry?: () => void;
+  retrying: boolean;
+}) {
+  const [copied, setCopied] = useState(false);
+  const category = failure?.category || "internal_error";
+  const userMessage =
+    failure?.message || legacyMessage || "The Agent failed unexpectedly.";
+  const nextStep =
+    failure?.next_step ||
+    "Check Settings to confirm your model and API key, then retry.";
+  const traceId = failure?.trace_id;
+  const recoverable = failure?.recoverable !== false;
+
+  function copyTrace() {
+    if (!traceId) return;
+    void navigator.clipboard.writeText(traceId);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+    toast.success("Trace ID copied to clipboard");
+  }
+
+  return (
+    <div className="mt-3 rounded-xl border border-danger/25 bg-danger-soft/40 p-3.5 text-ink-1">
+      <div className="flex items-start gap-2.5">
+        <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-danger" />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-xs font-semibold text-danger">
+              {formatCategory(category)}
+            </span>
+            {traceId ? (
+              <button
+                type="button"
+                onClick={copyTrace}
+                title="Copy trace ID for diagnostics"
+                className="inline-flex items-center gap-1 rounded bg-surface-1/80 px-1.5 py-0.5 font-mono text-[10px] text-ink-3 hover:text-ink-1"
+              >
+                <span>trace:{traceId.slice(0, 8)}</span>
+                {copied ? (
+                  <Check className="h-2.5 w-2.5 text-success" />
+                ) : (
+                  <Copy className="h-2.5 w-2.5" />
+                )}
+              </button>
+            ) : null}
+          </div>
+          <p className="mt-1 text-[13px] leading-snug text-ink-1">{userMessage}</p>
+          <div className="mt-2 rounded-lg bg-surface-1/70 px-2.5 py-2 text-xs text-ink-2">
+            <span className="font-medium text-ink-1">Action: </span>
+            {nextStep}
+          </div>
+        </div>
+      </div>
+      {recoverable && onRetry ? (
+        <div className="mt-3 flex justify-end">
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={onRetry}
+            disabled={retrying}
+            className="gap-1.5"
+          >
+            {retrying ? (
+              <Spinner />
+            ) : (
+              <RotateCcw className="h-3.5 w-3.5 text-accent" />
+            )}
+            Retry step
+          </Button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function ReceiptsDrawer({
+  runId,
+  open,
+  onClose,
+}: {
+  runId: string | null;
+  open: boolean;
+  onClose: () => void;
+}) {
+  const query = useQuery({
+    queryKey: ["agent-run-receipts", runId],
+    queryFn: () => (runId ? api.agentRunReceipts(runId) : null),
+    enabled: Boolean(runId && open),
+  });
+
+  if (!open || !runId) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink-1/30 backdrop-blur-[2px]">
+      <div className="relative flex max-h-[85vh] w-full max-w-2xl flex-col rounded-2xl border border-border bg-surface-1 shadow-2xl overflow-hidden">
+        <header className="flex items-center justify-between border-b border-border px-5 py-3.5">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="h-4 w-4 text-accent" />
+            <h3 className="text-sm font-semibold text-ink-1">
+              Audit Tool Receipts
+            </h3>
+            <span className="font-mono text-xs text-ink-3">run:{runId.slice(0, 8)}</span>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close receipts"
+            className="rounded-lg p-1 text-ink-3 hover:bg-surface-2 hover:text-ink-1"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </header>
+
+        <div className="flex-1 overflow-y-auto p-5 space-y-3">
+          {query.isPending ? (
+            <div className="flex items-center justify-center py-10 gap-2 text-xs text-ink-3">
+              <Spinner /> Loading audit trail
+            </div>
+          ) : query.data?.receipts.length ? (
+            query.data.receipts.map((receipt) => (
+              <div
+                key={receipt.id}
+                className="rounded-xl border border-border bg-surface-2/40 p-3 text-xs space-y-1.5"
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono font-medium text-ink-1">
+                      {receipt.tool}
+                    </span>
+                    <Badge
+                      variant={
+                        receipt.status === "completed"
+                          ? "success"
+                          : receipt.status === "failed"
+                            ? "danger"
+                            : "warn"
+                      }
+                    >
+                      {receipt.status}
+                    </Badge>
+                    <Badge variant="neutral">
+                      {receipt.side_effect.toUpperCase()}
+                    </Badge>
+                  </div>
+                  <span className="text-[10px] text-ink-3">
+                    {formatRelative(receipt.started_at)}
+                  </span>
+                </div>
+                {receipt.args && Object.keys(receipt.args).length > 0 ? (
+                  <div className="rounded bg-surface-1 px-2.5 py-1.5 font-mono text-[11px] text-ink-2 overflow-x-auto">
+                    {JSON.stringify(receipt.args, null, 2)}
+                  </div>
+                ) : null}
+                {receipt.result_summary ? (
+                  <p className="text-ink-2 truncate">
+                    <span className="font-medium">Output: </span>
+                    {receipt.result_summary}
+                  </p>
+                ) : null}
+                {receipt.error ? (
+                  <p className="text-danger">
+                    <span className="font-medium">Error: </span>
+                    {receipt.error}
+                  </p>
+                ) : null}
+              </div>
+            ))
+          ) : (
+            <p className="py-8 text-center text-xs text-ink-3">
+              No tool receipts recorded for this run.
+            </p>
+          )}
+        </div>
+
+        <footer className="border-t border-border px-5 py-3 flex justify-between items-center text-xs text-ink-3">
+          <span>Idempotent execution ledger (spec §3, §4).</span>
+          <Button size="sm" variant="secondary" onClick={onClose}>
+            Close
+          </Button>
+        </footer>
+      </div>
+    </div>
+  );
+}
+
+function TaskTimeline({
   run,
   streaming,
 }: {
@@ -186,9 +407,10 @@ function RunActivity({
   if (!run) return null;
   const tools = new Map<
     string,
-    { label: string; status: string; detail: string }
+    { label: string; status: string; detail: string; args?: Record<string, unknown> }
   >();
   const artifacts: Artifact[] = [];
+
   for (const item of run.events) {
     if (item.event === "artifact_created") {
       const artifact = item.data.artifact as Artifact | undefined;
@@ -207,6 +429,7 @@ function RunActivity({
       label: toolLabel(tool),
       status: "running",
       detail: "",
+      args: typeof item.data.args === "object" ? (item.data.args as Record<string, unknown>) : undefined,
     };
     const message =
       typeof item.data.summary === "string"
@@ -226,51 +449,111 @@ function RunActivity({
     tools.set(tool, current);
   }
 
-  const hasActivity = run.plan.length > 0 || tools.size > 0 || artifacts.length > 0;
-  if (!hasActivity) return null;
+  const hasPlan = run.plan && run.plan.length > 0;
+  const hasTools = tools.size > 0;
+  const hasArtifacts = artifacts.length > 0;
+  if (!hasPlan && !hasTools && !hasArtifacts) return null;
 
   return (
     <div className="mt-3 space-y-2">
       <details
         open={streaming ? true : undefined}
-        className="mt-3 border-t border-border pt-2"
+        className="group rounded-xl border border-border/80 bg-surface-2/30 p-2.5 transition-all"
       >
-        <summary className="cursor-pointer select-none text-xs font-medium text-ink-2">
-          Activity
-          {run.plan.length ? ` · ${run.plan.length} step${run.plan.length === 1 ? "" : "s"}` : ""}
-          {tools.size ? ` · ${tools.size} tool${tools.size === 1 ? "" : "s"}` : ""}
-        </summary>
-        <div className="mt-2 space-y-2">
-          {run.plan.length ? (
-            <ol className="space-y-1 text-xs text-ink-3">
-              {run.plan.map((step, index) => (
-                <li key={`${run.id}-plan-${index}`} className="flex gap-2">
-                  <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-accent/70" />
-                  {step}
-                </li>
-              ))}
-            </ol>
-          ) : null}
-          {[...tools.entries()].map(([key, tool]) => (
-            <div
-              key={`${run.id}-${key}`}
-              className="flex items-start gap-2 text-xs text-ink-3"
-            >
-              {tool.status === "running" ? (
-                <Loader2 className="mt-0.5 h-3 w-3 shrink-0 animate-spin text-accent" />
-              ) : tool.status === "failed" ? (
-                <CircleAlert className="mt-0.5 h-3 w-3 shrink-0 text-danger" />
-              ) : (
-                <CheckCircle2 className="mt-0.5 h-3 w-3 shrink-0 text-success" />
-              )}
-              <span>
-                <span className="font-medium text-ink-2">{tool.label}</span>
-                {tool.detail ? <span> · {tool.detail}</span> : null}
+        <summary className="flex cursor-pointer select-none items-center justify-between text-xs font-medium text-ink-2">
+          <div className="flex items-center gap-1.5">
+            <Layers className="h-3.5 w-3.5 text-accent" />
+            <span>Task Execution</span>
+            {hasPlan ? (
+              <span className="text-[11px] text-ink-3">
+                · {run.plan.length} plan step{run.plan.length === 1 ? "" : "s"}
               </span>
+            ) : null}
+            {hasTools ? (
+              <span className="text-[11px] text-ink-3">
+                · {tools.size} tool{tools.size === 1 ? "" : "s"}
+              </span>
+            ) : null}
+          </div>
+          <div className="flex items-center gap-2">
+            <ChevronDown className="h-3 w-3 text-ink-3 transition-transform group-open:rotate-180" />
+          </div>
+        </summary>
+
+        <div className="mt-3 space-y-2.5 border-t border-border/60 pt-2.5">
+          {hasPlan ? (
+            <div className="space-y-1">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-3">
+                Structured Plan
+              </p>
+              <div className="space-y-1">
+                {run.plan.map((step, index) => {
+                  const isDone = step.startsWith("✓");
+                  const inProgress = step.startsWith("→");
+                  const text = step.replace(/^[✓→]\s*/, "");
+                  return (
+                    <div
+                      key={`${run.id}-plan-${index}`}
+                      className="flex items-start gap-2 text-xs text-ink-2"
+                    >
+                      {isDone ? (
+                        <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" />
+                      ) : inProgress ? (
+                        <Loader2 className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin text-accent" />
+                      ) : (
+                        <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-ink-3/40" />
+                      )}
+                      <span className={cn(isDone && "line-through opacity-70")}>
+                        {text}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
-          ))}
+          ) : null}
+
+          {hasTools ? (
+            <div className="space-y-1">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-3">
+                Tools Used
+              </p>
+              <div className="space-y-1.5">
+                {[...tools.entries()].map(([key, tool]) => (
+                  <div
+                    key={`${run.id}-${key}`}
+                    className="flex items-start gap-2 rounded-lg bg-surface-1/70 px-2 py-1.5 text-xs text-ink-2"
+                  >
+                    {tool.status === "running" ? (
+                      <Loader2 className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin text-accent" />
+                    ) : tool.status === "failed" ? (
+                      <CircleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-danger" />
+                    ) : (
+                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-medium text-ink-1 font-mono text-[11px]">
+                          {tool.label}
+                        </span>
+                        {tool.status === "completed" ? (
+                          <span className="text-[10px] text-success">✓ done</span>
+                        ) : null}
+                      </div>
+                      {tool.detail ? (
+                        <p className="text-[11px] text-ink-3 truncate mt-0.5">
+                          {tool.detail}
+                        </p>
+                      ) : null}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
         </div>
       </details>
+
       {artifacts.map((artifact) => (
         <ArtifactCard key={artifact.id} artifact={artifact} />
       ))}
@@ -301,42 +584,47 @@ function ApprovalCard({
   const actions = pendingApprovalActions(run);
   if (!actions.length) return null;
   return (
-    <div className="mt-3 rounded-xl bg-warn-soft p-3">
+    <div className="mt-3 rounded-xl border border-warn/30 bg-warn-soft/60 p-3.5">
       <div className="flex items-start gap-2">
         <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-warn" />
-        <div className="min-w-0">
-          <p className="text-xs font-semibold text-ink-1">Approval needed</p>
-          <p className="mt-1 text-xs leading-5 text-ink-2">
-            The Agent wants to change your workspace or create a file.
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-semibold text-ink-1">
+            Permission approval required
+          </p>
+          <p className="mt-0.5 text-xs text-ink-2">
+            The Agent wants to perform workspace modifications or generate files.
           </p>
         </div>
       </div>
-      <div className="mt-2 space-y-1.5">
+      <div className="mt-2.5 space-y-1.5">
         {actions.map((action, index) => {
           const args =
             typeof action.args === "object" && action.args !== null
-              ? JSON.stringify(action.args)
+              ? JSON.stringify(action.args, null, 1)
               : "";
           return (
             <div
               key={`${run.id}-approval-${index}`}
-              className="rounded-md bg-surface-1/70 px-2.5 py-2"
+              className="rounded-lg bg-surface-1/90 p-2.5 border border-border/50 text-xs"
             >
-              <p className="text-xs font-medium text-ink-1">
-                {typeof action.label === "string"
-                  ? action.label
-                  : String(action.name ?? "Tool")}
-              </p>
+              <div className="flex items-center gap-1.5">
+                <Wrench className="h-3 w-3 text-accent" />
+                <span className="font-semibold text-ink-1">
+                  {typeof action.label === "string"
+                    ? action.label
+                    : String(action.name ?? "Tool")}
+                </span>
+              </div>
               {args ? (
-                <p className="mt-0.5 break-words font-mono text-[10px] leading-4 text-ink-3">
-                  {args.slice(0, 280)}
-                </p>
+                <pre className="mt-1 max-h-32 overflow-y-auto whitespace-pre-wrap break-words rounded bg-surface-2/60 p-1.5 font-mono text-[10px] text-ink-3">
+                  {args.slice(0, 1500)}
+                </pre>
               ) : null}
             </div>
           );
         })}
       </div>
-      <div className="mt-2 flex flex-wrap gap-2">
+      <div className="mt-3 flex flex-wrap gap-2">
         <Button
           size="sm"
           onClick={() => onDecision(actions.map(() => ({ type: "approve" })))}
@@ -374,6 +662,7 @@ function MessageBubble({
   retrying,
   onApproval,
   approving,
+  onInspectReceipts,
 }: {
   message: ChatMessage;
   run?: ChatRun;
@@ -382,67 +671,105 @@ function MessageBubble({
   retrying: boolean;
   onApproval?: (decisions: ChatApprovalDecision[]) => void;
   approving: boolean;
+  onInspectReceipts: (runId: string) => void;
 }) {
   const isAssistant = message.role === "assistant";
   const failed = ["failed", "interrupted"].includes(message.status);
+  const failure = (run?.result?.failure as AgentFailure | undefined) || null;
+
   return (
     <article
       className={cn(
-        "min-w-0",
-        isAssistant ? "mr-auto max-w-[94%] sm:max-w-[88%]" : "ml-auto max-w-[92%] sm:max-w-[80%]",
+        "min-w-0 transition-opacity",
+        isAssistant
+          ? "mr-auto max-w-[96%] sm:max-w-[90%]"
+          : "ml-auto max-w-[92%] sm:max-w-[82%]",
       )}
     >
       <div
         className={cn(
-          isAssistant ? "py-1" : "rounded-2xl bg-accent-soft/55 px-3.5 py-3 text-ink-1",
+          isAssistant
+            ? "py-1"
+          : "rounded-2xl bg-accent px-4 py-3 text-paper shadow-sm",
         )}
       >
         {!isAssistant ? (
-          <p className="whitespace-pre-wrap text-[13px] leading-6">{message.content}</p>
+          <p className="whitespace-pre-wrap text-[13px] leading-6">
+            {message.content}
+          </p>
         ) : message.content ? (
           <ChatMarkdown>{message.content}</ChatMarkdown>
         ) : streaming ? (
-          <p className="flex items-center gap-2 text-xs text-ink-3">
-            <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />
-            Thinking
-          </p>
+          <div className="flex items-center gap-2 text-xs text-ink-3 py-2">
+            <Loader2 className="h-4 w-4 animate-spin text-accent" />
+            <span>Thinking and gathering context...</span>
+          </div>
         ) : failed ? (
-          <p className="text-xs text-danger">
-            {message.error_message ?? "This reply did not complete."}
-          </p>
+          <ActionableErrorCard
+            failure={failure}
+            legacyMessage={message.error_message}
+            onRetry={onRetry}
+            retrying={retrying}
+          />
         ) : null}
+
         {isAssistant && failed && message.content ? (
-          <p className="mt-3 border-t border-danger/20 pt-2 text-xs text-danger">
-            {message.error_message ?? "This reply did not complete."}
-          </p>
+          <ActionableErrorCard
+            failure={failure}
+            legacyMessage={message.error_message}
+            onRetry={onRetry}
+            retrying={retrying}
+          />
         ) : null}
+
         {isAssistant ? (
-          <RunActivity run={run} streaming={streaming} />
+          <TaskTimeline
+            run={run}
+            streaming={streaming}
+          />
         ) : null}
+
         {isAssistant && run && onApproval ? (
           <ApprovalCard run={run} onDecision={onApproval} busy={approving} />
         ) : null}
       </div>
+
       <div
         className={cn(
           "mt-1.5 flex flex-wrap items-center gap-2 text-[10px] text-ink-3",
-          isAssistant ? "justify-start" : "justify-end",
+          isAssistant ? "justify-start px-1" : "justify-end px-1",
         )}
       >
         {!isAssistant ? (
           <>
-            <span>{message.mode === "work" ? "Work" : "Ask"}</span>
-            {message.context_label ? <span>· {message.context_label}</span> : null}
+            <span className="font-medium text-ink-2">
+              {message.mode === "work" ? "Work" : "Ask"}
+            </span>
+            {message.context_label ? (
+              <span>· {message.context_label}</span>
+            ) : null}
           </>
         ) : (
           <>
-            <span>{modelName(message)}</span>
+            <span className="font-medium text-ink-2">{modelName(message)}</span>
             <span>·</span>
             <span>{message.status}</span>
-            {message.error_code === "cancelled" ? <span>· cancelled</span> : null}
+            {message.error_code === "cancelled" ? (
+              <span className="text-warn">· cancelled</span>
+            ) : null}
+            {run?.id ? (
+              <button
+                type="button"
+                onClick={() => onInspectReceipts(run.id)}
+                className="hover:underline text-ink-3 ml-1"
+                title="View audit receipts"
+              >
+                receipts
+              </button>
+            ) : null}
           </>
         )}
-        {isAssistant && failed && onRetry ? (
+        {isAssistant && failed && onRetry && !failure ? (
           <button
             type="button"
             onClick={onRetry}
@@ -457,7 +784,6 @@ function MessageBubble({
     </article>
   );
 }
-
 
 interface ContextOption {
   value: string;
@@ -527,15 +853,15 @@ function ContextPicker({
         aria-expanded={open}
         disabled={disabled}
         onClick={() => setOpen((current) => !current)}
-        className="inline-flex h-7 max-w-52 items-center gap-1.5 rounded-lg border border-border bg-surface-1 px-2 text-[11px] text-ink-2 hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50"
+        className="inline-flex h-8 max-w-56 items-center gap-1.5 rounded-lg border border-border bg-surface-1 px-2.5 text-[11px] text-ink-2 hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
       >
-        <span className="max-w-40 truncate">
+        <span className="max-w-44 truncate font-medium">
           {selectedLabel ?? "No context"}
         </span>
         <ChevronDown className="h-3 w-3 shrink-0 text-ink-3" />
       </button>
       {open ? (
-        <div className="absolute bottom-full left-0 z-40 mb-2 w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-xl border border-border bg-surface-1 shadow-xl">
+        <div className="absolute bottom-full left-0 z-40 mb-2 w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-xl border border-border bg-surface-1 shadow-2xl">
           <div className="border-b border-border p-2">
             <div className="relative">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-3" />
@@ -573,16 +899,18 @@ function ContextPicker({
                         aria-selected={selected}
                         onClick={() => choose(item.value)}
                         className={cn(
-                          "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px]",
+                          "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] transition-colors",
                           selected
-                            ? "bg-accent-soft text-accent"
+                            ? "bg-accent-soft text-accent font-medium"
                             : "text-ink-2 hover:bg-surface-2 hover:text-ink-1",
                         )}
                       >
                         <span className="min-w-0 flex-1 truncate">
                           {item.label}
                         </span>
-                        {selected ? <Check className="h-3 w-3 shrink-0" /> : null}
+                        {selected ? (
+                          <Check className="h-3 w-3 shrink-0" />
+                        ) : null}
                       </button>
                     );
                   })}
@@ -601,6 +929,18 @@ function ContextPicker({
 }
 
 export default function AssistantPage() {
+  const [searchParams] = useSearchParams();
+  const workspaceContext = searchParams.get("workspace");
+  const workspaceWorkflow = searchParams.get("workflow");
+  const workspaceStarters: Record<string, string> = {
+    slides: "Help me create a presentation. Start by asking about the audience and goal.",
+    documents: "Help me create a document. Ask what it should accomplish and who will read it.",
+    data: "Help me analyze data. Ask what file or question I want to start with.",
+    code: "Help me with a coding task. Ask about the goal and language if it is not clear.",
+  };
+  const hasWorkspaceContext = Boolean(
+    workspaceContext && Object.hasOwn(workspaceStarters, workspaceContext),
+  );
   const queryClient = useQueryClient();
   const config = useQuery({ queryKey: ["config"], queryFn: api.config });
   const courses = useQuery({ queryKey: ["courses"], queryFn: api.courses });
@@ -612,26 +952,39 @@ export default function AssistantPage() {
     queryKey: ["notes", { limit: 100 }],
     queryFn: () => api.notes({ limit: 100 }),
   });
-  const [activeId, setActiveId] = useState<string | null>(null);
-  const [newDraft, setNewDraft] = useState(false);
+
+  // undefined means "use the first conversation"; null is an intentional blank chat.
+  const [activeId, setActiveId] = useState<string | null | undefined>(undefined);
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search);
   const [archived, setArchived] = useState(false);
-  const [showHistory, setShowHistory] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(() =>
+    typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches,
+  );
   const [modeOverride, setModeOverride] = useState<ChatMode | null>(null);
   const [requestedModelId, setRequestedModelId] = useState("");
-  const [contextValueState, setContextValueState] = useState("");
-  const [draft, setDraft] = useState("");
+  const [contextValueState, setContextValueState] = useState(
+    hasWorkspaceContext ? "workspace" : "",
+  );
+  const [draft, setDraft] = useState(() =>
+    hasWorkspaceContext && workspaceContext
+      ? `${workspaceStarters[workspaceContext]} ${workspaceWorkflow ? `Use this preference: ${workspaceWorkflow}.` : ""}`
+      : "",
+  );
   const [renaming, setRenaming] = useState(false);
   const [titleDraft, setTitleDraft] = useState("");
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [requesting, setRequesting] = useState(false);
   const [activeRunId, setActiveRunId] = useState<string | null>(null);
+  const [reconnectingAttempt, setReconnectingAttempt] = useState<number>(0);
   const [retryingId, setRetryingId] = useState<string | null>(null);
   const [approvingRunId, setApprovingRunId] = useState<string | null>(null);
+  const [receiptsRunId, setReceiptsRunId] = useState<string | null>(null);
+
   const streamControllerRef = useRef<AbortController | null>(null);
   const connectedRunRef = useRef<string | null>(null);
   const failedRunsRef = useRef<Set<string>>(new Set());
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
   const conversations = useQuery({
     queryKey: ["agent-conversations", { q: deferredSearch, archived }],
@@ -639,113 +992,111 @@ export default function AssistantPage() {
       api.agentConversations({
         q: deferredSearch.trim() || undefined,
         archived,
+        limit: 50,
       }),
   });
+
   const rows = conversations.data?.conversations ?? [];
-  const selectedId =
-    activeId ?? (newDraft ? null : (rows[0]?.id ?? null));
+  const selectedId = activeId === undefined ? rows[0]?.id ?? null : activeId;
+
   const conversation = useQuery({
     queryKey: ["agent-conversation", selectedId],
     queryFn: () => api.agentConversation(selectedId as string),
     enabled: Boolean(selectedId),
   });
+
   const capabilities = useQuery({
     queryKey: ["agent-capabilities"],
     queryFn: api.agentCapabilities,
   });
 
-  const models = useMemo(() => {
-    const configured = config.data?.ai.chat_models ?? [];
-    if (configured.length) return configured;
-    const fallback = config.data?.ai.model;
-    return fallback
-      ? [{ id: "default", label: fallback, model: fallback }]
-      : [];
-  }, [config.data]);
-  const preferredModelId = config.data?.ai.default_chat_model;
-  const modelId =
-    requestedModelId && models.some((item) => item.id === requestedModelId)
-      ? requestedModelId
-      : preferredModelId &&
-          models.some((item) => item.id === preferredModelId)
-        ? preferredModelId
-        : (models[0]?.id ?? "");
-  const selectedModel = models.find((item) => item.id === modelId) ?? models[0];
-  const selectedContextLabel =
-    contextValueState === "workspace"
-      ? "Workspace overview"
-      : contextValueState.startsWith("course:")
-        ? courses.data?.find((item) => item.id === contextValueState.slice(7))?.name
-        : contextValueState.startsWith("assignment:")
-          ? assignments.data?.find(
-              (item) => item.id === contextValueState.slice(11),
-            )?.title
-          : contextValueState.startsWith("note:")
-            ? notes.data?.find((item) => item.id === contextValueState.slice(5))
-                ?.title
-            : null;
-  const contextGroups = useMemo<ContextGroup[]>(
-    () =>
-      [
-        {
-          label: "Global",
-          items: [
-            { value: "", label: "No context" },
-            { value: "workspace", label: "Workspace overview" },
-          ],
-        },
-        {
-          label: "Courses",
-          items: (courses.data ?? []).map((course) => ({
-            value: `course:${course.id}`,
-            label: course.name,
-          })),
-        },
-        {
-          label: "Assignments",
-          items: (assignments.data ?? []).map((assignment) => ({
-            value: `assignment:${assignment.id}`,
-            label: `${assignment.course_name} · ${assignment.title}`,
-          })),
-        },
-        {
-          label: "Notes",
-          items: (notes.data ?? []).map((note) => ({
-            value: `note:${note.id}`,
-            label: note.title,
-          })),
-        },
-      ].filter((group) => group.items.length > 0),
-    [assignments.data, courses.data, notes.data],
+  const aiConfig = config.data?.ai;
+  const aiEnabled = Boolean(aiConfig?.enabled && aiConfig.base_url?.trim());
+  const models = useMemo(
+    () => aiConfig?.chat_models ?? [],
+    [aiConfig?.chat_models],
   );
-  const aiEnabled = Boolean(config.data?.ai.enabled);
-  const streaming = Boolean(activeRunId);
+  const defaultModelId =
+    aiConfig?.default_chat_model || models[0]?.id || "";
+  const selectedModelId = requestedModelId || defaultModelId;
+  const selectedModel =
+    models.find((item) => item.id === selectedModelId) ?? models[0];
+
+  const mode: ChatMode =
+    modeOverride ??
+    (conversation.data?.messages.at(-1)?.mode === "work" ? "work" : "ask");
+
+  const contextGroups: ContextGroup[] = useMemo(() => {
+    const list: ContextGroup[] = [
+      {
+        label: "Workspace",
+        items: [
+          { value: "", label: "No context (general knowledge)" },
+          { value: "workspace", label: "Workspace overview" },
+        ],
+      },
+    ];
+    const courseItems = (courses.data ?? []).map((item) => ({
+      value: `course:${item.id}`,
+      label: `Course · ${item.name}`,
+    }));
+    if (courseItems.length) list.push({ label: "Courses", items: courseItems });
+
+    const assignmentItems = (assignments.data ?? []).map((item) => ({
+      value: `assignment:${item.id}`,
+      label: `Assignment · ${item.title}`,
+    }));
+    if (assignmentItems.length) {
+      list.push({ label: "Assignments", items: assignmentItems });
+    }
+
+    const noteItems = (notes.data ?? []).map((item) => ({
+      value: `note:${item.id}`,
+      label: `Note · ${item.title}`,
+    }));
+    if (noteItems.length) list.push({ label: "Notes", items: noteItems });
+
+    return list;
+  }, [assignments.data, courses.data, notes.data]);
+
+  const selectedContextLabel = useMemo(() => {
+    if (!contextValueState) return null;
+    for (const group of contextGroups) {
+      const match = group.items.find((item) => item.value === contextValueState);
+      if (match) return match.label;
+    }
+    return null;
+  }, [contextGroups, contextValueState]);
+
   const messages = conversation.data?.messages ?? [];
   const runs = conversation.data?.runs ?? [];
-  const lastUserMessage = [...messages]
-    .reverse()
-    .find((message) => message.role === "user");
-  const mode = modeOverride ?? lastUserMessage?.mode ?? "ask";
-  const headerContextLabel =
-    selectedContextLabel ?? lastUserMessage?.context_label ?? null;
+  const streaming = Boolean(activeRunId);
+  const lastMessageContent = messages.at(-1)?.content;
+
+  // Auto-scroll to bottom as messages stream
+  useEffect(() => {
+    if (messages.length) {
+      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    }
+  }, [messages.length, lastMessageContent]);
 
   const patchAssistant = useCallback(
     (
       conversationId: string,
       messageId: string,
-      update: (message: ChatMessage) => ChatMessage,
+      updater: (message: ChatMessage) => ChatMessage,
     ) => {
       queryClient.setQueryData<ChatConversation>(
         ["agent-conversation", conversationId],
-        (current) =>
-          current
-            ? {
-                ...current,
-                messages: current.messages.map((message) =>
-                  message.id === messageId ? update(message) : message,
-                ),
-              }
-            : current,
+        (current) => {
+          if (!current) return current;
+          return {
+            ...current,
+            messages: current.messages.map((message) =>
+              message.id === messageId ? updater(message) : message,
+            ),
+          };
+        },
       );
     },
     [queryClient],
@@ -756,23 +1107,32 @@ export default function AssistantPage() {
       const data = event.data;
       const runId = String(data.run_id ?? "");
       const assistantId = String(data.message_id ?? "");
-      if (event.event === "message_started" && assistantId) {
-        patchAssistant(conversationId, assistantId, (message) => ({
-          ...message,
-          content: "",
-          status: "streaming",
-        }));
+
+      if (event.event === "message_started") {
+        if (assistantId) {
+          patchAssistant(conversationId, assistantId, (message) => ({
+            ...message,
+            status: "streaming",
+            content: data.reset ? "" : message.content,
+            error_code: null,
+            error_message: null,
+          }));
+        }
         return;
       }
-      if (event.event === "message_delta" && assistantId) {
+
+      if (event.event === "message_delta") {
         const text = String(data.text ?? "");
-        patchAssistant(conversationId, assistantId, (message) => ({
-          ...message,
-          content: `${message.content}${text}`,
-          status: "streaming",
-        }));
+        if (assistantId && text) {
+          patchAssistant(conversationId, assistantId, (message) => ({
+            ...message,
+            content: message.content + text,
+            status: "streaming",
+          }));
+        }
         return;
       }
+
       if (event.event === "status_changed" && runId) {
         queryClient.setQueryData<ChatConversation>(
           ["agent-conversation", conversationId],
@@ -789,6 +1149,7 @@ export default function AssistantPage() {
         );
         return;
       }
+
       if (
         [
           "tool_started",
@@ -811,6 +1172,7 @@ export default function AssistantPage() {
         );
         return;
       }
+
       if (event.event === "approval_required") {
         if (runId) {
           const actions = Array.isArray(data.actions)
@@ -842,6 +1204,7 @@ export default function AssistantPage() {
         toast.info("The Agent is waiting for approval");
         return;
       }
+
       if (event.event === "message_completed") {
         const content = String(data.content ?? "");
         if (assistantId) {
@@ -880,18 +1243,30 @@ export default function AssistantPage() {
         void queryClient.invalidateQueries({ queryKey: ["agent-conversations"] });
         return;
       }
+
       if (event.event === "message_failed") {
         const content = String(data.content ?? "");
+        const category = String(data.category ?? data.code ?? "failed");
+        const userMsg = String(data.message ?? "The reply did not complete.");
         if (assistantId) {
           patchAssistant(conversationId, assistantId, (message) => ({
             ...message,
             content,
             status: "failed",
-            error_code: String(data.code ?? "failed"),
-            error_message: String(data.message ?? "The reply did not complete."),
+            error_code: category,
+            error_message: userMsg,
           }));
         }
         if (runId) {
+          const failureObj: AgentFailure = {
+            category,
+            message: userMsg,
+            next_step: String(
+              data.next_step ?? "Check Settings or retry the request.",
+            ),
+            recoverable: data.recoverable !== false,
+            trace_id: String(data.trace_id ?? ""),
+          };
           queryClient.setQueryData<ChatConversation>(
             ["agent-conversation", conversationId],
             (current) =>
@@ -900,8 +1275,12 @@ export default function AssistantPage() {
                     ...updateConversationRun(current, runId, (run) => ({
                       ...run,
                       status: "failed",
-                      error_code: String(data.code ?? "failed"),
-                      error_message: String(data.message ?? "The reply did not complete."),
+                      error_code: category,
+                      error_message: userMsg,
+                      result: {
+                        ...run.result,
+                        failure: failureObj,
+                      },
                     })),
                     active_run: null,
                   }
@@ -910,11 +1289,12 @@ export default function AssistantPage() {
         }
         connectedRunRef.current = null;
         setActiveRunId(null);
-        toast.error("The Agent could not complete that reply", {
-          description: String(data.message ?? "Try again or change the model."),
+        toast.error("The Agent encountered an issue", {
+          description: userMsg,
         });
         return;
       }
+
       if (event.event === "generation_cancelled") {
         const content = String(data.content ?? "");
         if (assistantId) {
@@ -957,12 +1337,17 @@ export default function AssistantPage() {
       const controller = new AbortController();
       streamControllerRef.current = controller;
       setActiveRunId(runId);
+      setReconnectingAttempt(0);
+
       try {
-        await streamChatRun(
+        await streamChatRunResumable(
           runId,
           (event) => handleRunEvent(conversationId, event),
           controller.signal,
-          0,
+          {
+            after: 0,
+            onReconnecting: (attempt) => setReconnectingAttempt(attempt),
+          },
         );
       } catch (error) {
         if (controller.signal.aborted) return;
@@ -970,15 +1355,16 @@ export default function AssistantPage() {
           failedRunsRef.current.add(runId);
           connectedRunRef.current = null;
           setActiveRunId(null);
+          setReconnectingAttempt(0);
           patchAssistant(conversationId, assistantId, (message) => ({
             ...message,
             status: "failed",
             error_code: "connection_lost",
             error_message:
-              "The live connection was lost. Reopen the conversation to check the saved result.",
+              "The connection was interrupted. Reopen the conversation to inspect the durable result.",
           }));
           toast.error("The Agent connection was lost", {
-            description: "Reopen this conversation to retry or check the saved result.",
+            description: "Reopen the conversation to retry.",
           });
         }
       } finally {
@@ -1049,7 +1435,6 @@ export default function AssistantPage() {
         const created = await api.createAgentConversation();
         conversationId = created.id;
         setActiveId(conversationId);
-        setNewDraft(false);
         queryClient.setQueryData<ChatConversation>(
           ["agent-conversation", conversationId],
           {
@@ -1060,15 +1445,16 @@ export default function AssistantPage() {
           },
         );
       }
+      const requestId = generateRequestId();
       const started = await api.sendAgentMessage(conversationId, {
         content,
         mode,
         model_id: selectedModel?.id,
+        client_request_id: requestId,
         ...contextPayload(contextValueState),
       });
       applyStarted(conversationId, started);
       setDraft("");
-      setShowHistory(false);
       void connectRun(
         conversationId,
         started.run.id,
@@ -1098,10 +1484,7 @@ export default function AssistantPage() {
     }
   }
 
-  async function decideRun(
-    run: ChatRun,
-    decisions: ChatApprovalDecision[],
-  ) {
+  async function decideRun(run: ChatRun, decisions: ChatApprovalDecision[]) {
     if (!selectedId || !run.assistant_message_id) return;
     setApprovingRunId(run.id);
     try {
@@ -1150,8 +1533,7 @@ export default function AssistantPage() {
     mutationFn: (next: boolean) =>
       api.updateAgentConversation(selectedId as string, { archived: next }),
     onSuccess: () => {
-      setActiveId(null);
-      setNewDraft(false);
+      setActiveId(undefined);
       setRenaming(false);
       void queryClient.invalidateQueries({ queryKey: ["agent-conversations"] });
       toast.success(archived ? "Conversation restored" : "Conversation archived");
@@ -1166,8 +1548,7 @@ export default function AssistantPage() {
     mutationFn: () => api.deleteAgentConversation(selectedId as string),
     onSuccess: () => {
       setDeleteOpen(false);
-      setActiveId(null);
-      setNewDraft(false);
+      setActiveId(undefined);
       queryClient.removeQueries({ queryKey: ["agent-conversation"] });
       void queryClient.invalidateQueries({ queryKey: ["agent-conversations"] });
       toast.success("Conversation deleted");
@@ -1179,28 +1560,26 @@ export default function AssistantPage() {
   });
 
   function selectConversation(id: string) {
-    if (streaming) return;
+    if (streaming || requesting) return;
     setActiveId(id);
-    setNewDraft(false);
     setRequestedModelId("");
     setModeOverride(null);
     setContextValueState("");
     setRenaming(false);
     setDraft("");
-    setShowHistory(false);
+    if (window.matchMedia("(max-width: 1023px)").matches) setHistoryOpen(false);
   }
 
   function newConversation() {
-    if (streaming) return;
+    if (streaming || requesting) return;
     setActiveId(null);
-    setNewDraft(true);
     setRequestedModelId("");
     setModeOverride(null);
     setContextValueState("");
     setRenaming(false);
     setDraft("");
     setDeleteOpen(false);
-    setShowHistory(false);
+    if (window.matchMedia("(max-width: 1023px)").matches) setHistoryOpen(false);
   }
 
   function submitRename(event: FormEvent<HTMLFormElement>) {
@@ -1210,9 +1589,9 @@ export default function AssistantPage() {
     rename.mutate(title);
   }
 
-  const conversationPanel = (
-    <div className="space-y-3">
-      <div className="flex gap-2">
+  const conversationHistoryPanel = (
+    <div className="flex h-full flex-col">
+      <div className="flex items-center gap-2 pb-3">
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-3" />
           <input
@@ -1227,138 +1606,186 @@ export default function AssistantPage() {
           size="sm"
           variant="secondary"
           onClick={newConversation}
-          disabled={streaming}
+          disabled={streaming || requesting}
           aria-label="New conversation"
+          title="New conversation"
         >
           <Plus className="h-3.5 w-3.5" />
         </Button>
       </div>
-      <div className="flex items-center justify-between">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-3">
+
+      <div className="flex items-center justify-between pb-2">
+        <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-3">
           {archived ? "Archived" : "History"}
-        </p>
+        </span>
         <button
           type="button"
           onClick={() => {
             setArchived((current) => !current);
-            setActiveId(null);
-            setNewDraft(false);
-            setShowHistory(false);
+            setActiveId(undefined);
           }}
-          className="inline-flex items-center gap-1 text-[10px] font-medium text-ink-3 hover:text-ink-1"
+          className="inline-flex items-center gap-1 text-[11px] font-medium text-ink-3 hover:text-ink-1"
         >
-          {archived ? <ArchiveRestore className="h-3 w-3" /> : <Archive className="h-3 w-3" />}
+          {archived ? (
+            <ArchiveRestore className="h-3 w-3" />
+          ) : (
+            <Archive className="h-3 w-3" />
+          )}
           {archived ? "Active" : "Archived"}
         </button>
       </div>
-      {conversations.isPending ? (
-        <div className="flex items-center gap-2 px-2 py-4 text-xs text-ink-3">
-          <Spinner /> Loading history
-        </div>
-      ) : rows.length ? (
-        <div className="space-y-0.5">
-          {rows.map((item) => (
+
+      <div className="flex-1 overflow-y-auto space-y-0.5 pr-1">
+        {conversations.isPending ? (
+          <div className="flex items-center gap-2 px-2 py-4 text-xs text-ink-3">
+            <Spinner /> Loading history
+          </div>
+        ) : rows.length ? (
+          rows.map((item) => (
             <button
               key={item.id}
               type="button"
               onClick={() => selectConversation(item.id)}
               disabled={streaming && selectedId !== item.id}
               className={cn(
-                "w-full rounded-lg px-2.5 py-2 text-left transition-colors disabled:opacity-50",
+                "w-full rounded-xl p-2.5 text-left transition-colors disabled:opacity-50",
                 item.id === selectedId
-                  ? "bg-surface-2 text-ink-1"
-                  : "text-ink-2 hover:bg-surface-2",
+                  ? "bg-surface-2 text-ink-1 shadow-sm font-medium"
+                  : "text-ink-2 hover:bg-surface-2/60",
               )}
             >
-              <span className="flex items-center gap-2">
-                <span className="min-w-0 flex-1 truncate text-[12px] font-medium">
+              <div className="flex items-center justify-between gap-1.5">
+                <span className="min-w-0 flex-1 truncate text-[12px]">
                   {item.title}
                 </span>
                 <span className="shrink-0 text-[10px] text-ink-3">
                   {formatRelative(item.updated_at)}
                 </span>
-              </span>
+              </div>
               {item.preview ? (
-                <span className="mt-0.5 block truncate text-[11px] text-ink-3">
+                <span className="mt-0.5 block truncate text-[11px] text-ink-3 font-normal">
                   {item.preview}
                 </span>
               ) : null}
             </button>
-          ))}
-        </div>
-      ) : (
-        <p className="px-1 py-5 text-center text-xs text-ink-3">
-          {search
-            ? "No conversations match that search."
-            : archived
-              ? "No archived conversations."
-              : "No conversations yet."}
-        </p>
-      )}
+          ))
+        ) : (
+          <p className="px-2 py-6 text-center text-xs text-ink-3">
+            {search
+              ? "No conversations match that search."
+              : archived
+                ? "No archived conversations."
+                : "No conversations yet."}
+          </p>
+        )}
+      </div>
+
+      <div className="mt-3 border-t border-border pt-3 text-[10px] leading-4 text-ink-3">
+        {capabilities.data?.tools.length ?? 8} built-in local tools · durable memory
+      </div>
     </div>
   );
 
   return (
-    <div className="space-y-5">
+    <div className="flex h-full min-h-0 flex-col gap-3">
+      {/* Accessible PageHeader preserved for navigation & e2e expectations */}
       <PageHeader
-        eyebrow="Library · Agent"
-        title="Agent"
-        description="Ask a question, or switch to Work to let the Agent use your workspace and create a real file."
+        eyebrow="Your study space"
+        title="Chat"
+        className="shrink-0 [&_.label-caps]:mb-1 [&_h1]:font-sans [&_h1]:text-[24px] [&_h1]:font-semibold [&_h1]:tracking-tight"
         actions={
-          <div className="flex gap-2 lg:hidden">
-            <Button variant="secondary" onClick={() => setShowHistory((v) => !v)}>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setHistoryOpen((v) => !v)}
+              className="lg:hidden"
+              aria-label="Toggle history"
+            >
               <History className="h-4 w-4" />
               Conversations
             </Button>
-            <Button onClick={newConversation} disabled={streaming}>
+            <Button
+              size="sm"
+              onClick={newConversation}
+              disabled={streaming || requesting}
+              className="bg-accent text-paper hover:bg-accent/90"
+            >
               <Plus className="h-4 w-4" />
-              New
+              New chat
             </Button>
           </div>
         }
       />
 
       {!aiEnabled ? (
-        <div className="rounded-xl bg-warn-soft px-4 py-3 text-sm text-warn">
-          AI is off. Enable a provider and pin a model in{" "}
-          <Link to="/settings" className="font-medium underline">
-            Settings
-          </Link>{" "}
-          to use the Agent. Your workspace still works normally.
+        <div className="rounded-xl border border-warn/30 bg-warn-soft/50 px-4 py-3 text-sm text-warn flex items-center justify-between">
+          <span>
+            AI is offline. Connect a local or provider endpoint in{" "}
+            <Link to="/settings" className="font-semibold underline">
+              Settings
+            </Link>{" "}
+            to enable the Agent.
+          </span>
         </div>
       ) : null}
 
-      {showHistory ? (
-        <div className="rounded-2xl bg-surface-1 p-3 shadow-[var(--k-shadow-soft)] lg:hidden">
-          {conversationPanel}
-        </div>
-      ) : null}
-
-      <div className="grid gap-6 lg:grid-cols-[236px_minmax(0,1fr)] lg:gap-8">
-        <aside className="hidden self-start lg:sticky lg:top-20 lg:block">
-          {conversationPanel}
-          <div className="mt-4 border-t border-border pt-3 text-[10px] leading-5 text-ink-3">
-            {capabilities.data?.tools.length ?? 4} built-in tools ·{" "}
-            {capabilities.data?.external_integrations
-              ? "external integrations on"
-              : "local only"}
-          </div>
+      {/* Main tight workspace container: fixed height with collapsible history */}
+      <div
+        className={cn(
+          "relative grid min-h-[500px] min-w-0 flex-1 grid-cols-1 overflow-hidden rounded-2xl border border-border bg-surface-1 shadow-[var(--k-shadow-soft)]",
+          historyOpen
+            ? "lg:grid-cols-[228px_minmax(0,1fr)_232px]"
+            : "lg:grid-cols-[minmax(0,1fr)_232px]",
+        )}
+      >
+        {/* Left History Panel (Collapsible 250px sidebar on desktop, full/drawer on mobile) */}
+        <aside
+          className={cn(
+            "chat-sidebar absolute inset-y-0 left-0 z-20 flex w-[260px] min-h-0 flex-col border-r border-border bg-[#211f32] p-3 shadow-xl lg:static lg:z-auto lg:w-auto lg:shadow-none",
+            historyOpen ? "flex" : "hidden",
+          )}
+        >
+          {conversationHistoryPanel}
         </aside>
 
-        <section className="flex min-h-[560px] min-w-0 flex-col overflow-hidden rounded-2xl bg-surface-1 shadow-[var(--k-shadow-soft)]">
-          <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
-            <div className="min-w-0">
+        {/* Right Active Conversation Canvas */}
+        <section className="flex min-w-0 flex-1 flex-col overflow-hidden bg-surface-1">
+          {/* Header Bar */}
+          <header className="flex h-13 shrink-0 items-center justify-between border-b border-border px-4 py-2 bg-surface-1/90 backdrop-blur">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <button
+                type="button"
+                onClick={() => setHistoryOpen((v) => !v)}
+                aria-label={historyOpen ? "Collapse history" : "Expand history"}
+                className="inline-flex rounded-lg p-1.5 text-ink-3 hover:bg-surface-2 hover:text-ink-1"
+                title={historyOpen ? "Collapse history" : "Expand history"}
+              >
+                {historyOpen ? (
+                  <PanelLeftClose className="h-4 w-4" />
+                ) : (
+                  <PanelLeftOpen className="h-4 w-4" />
+                )}
+              </button>
+
               {renaming && selectedId ? (
-                <form onSubmit={submitRename} className="flex items-center gap-1.5">
+                <form
+                  onSubmit={submitRename}
+                  className="flex items-center gap-1.5"
+                >
                   <Input
                     aria-label="Conversation title"
                     value={titleDraft}
                     onChange={(event) => setTitleDraft(event.target.value)}
                     maxLength={160}
-                    className="h-8 max-w-64"
+                    className="h-7 text-xs max-w-64"
                     autoFocus
                   />
-                  <Button type="submit" size="sm" disabled={rename.isPending || !titleDraft.trim()}>
+                  <Button
+                    type="submit"
+                    size="sm"
+                    disabled={rename.isPending || !titleDraft.trim()}
+                  >
                     Save
                   </Button>
                   <Button
@@ -1371,8 +1798,8 @@ export default function AssistantPage() {
                   </Button>
                 </form>
               ) : (
-                <div className="flex items-center gap-2">
-                  <h2 className="truncate text-[14px] font-semibold text-ink-1">
+                <div className="flex items-center gap-2 min-w-0">
+                  <h2 className="truncate text-sm font-semibold text-ink-1">
                     {conversation.data?.title ?? "New conversation"}
                   </h2>
                   {conversation.data ? (
@@ -1384,57 +1811,94 @@ export default function AssistantPage() {
                         setRenaming(true);
                       }}
                       className="rounded p-1 text-ink-3 hover:bg-surface-2 hover:text-ink-1"
+                      title="Rename"
                     >
                       <Pencil className="h-3 w-3" />
                     </button>
                   ) : null}
                 </div>
               )}
-              <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-ink-3">
+
+              <div className="hidden sm:flex items-center gap-1.5 text-[11px] text-ink-3">
                 <Badge variant={mode === "work" ? "accent" : "neutral"}>
                   {mode === "work" ? "Work" : "Ask"}
                 </Badge>
-                <span>{selectedModel?.label ?? "No model"}</span>
-                {headerContextLabel ? (
-                  <>
-                    <span>·</span>
-                    <span>{headerContextLabel}</span>
-                  </>
+                <span className="truncate max-w-32">
+                  {selectedModel?.label ?? "No model"}
+                </span>
+                {selectedContextLabel ? (
+                  <span className="truncate max-w-36 text-accent">
+                    · {selectedContextLabel}
+                  </span>
                 ) : null}
               </div>
             </div>
-            {conversation.data ? (
-              <div className="flex items-center gap-1">
+
+            <div className="flex items-center gap-1">
+              {runs.length > 0 ? (
                 <Button
                   size="sm"
                   variant="ghost"
-                  aria-label={conversation.data?.archived ? "Restore conversation" : "Archive conversation"}
-                  onClick={() => archive.mutate(!conversation.data?.archived)}
-                  disabled={streaming || archive.isPending}
+                  onClick={() => setReceiptsRunId(runs[0].id)}
+                  aria-label="Inspect tool receipts"
+                  title="Inspect tool audit receipts"
+                  className="gap-1 text-xs text-ink-2"
                 >
-                  {conversation.data?.archived ? (
-                    <ArchiveRestore className="h-3.5 w-3.5" />
-                  ) : (
-                    <Archive className="h-3.5 w-3.5" />
-                  )}
+                  <ShieldCheck className="h-3.5 w-3.5 text-accent" />
+                  <span className="hidden md:inline">Receipts</span>
                 </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  aria-label="Delete conversation"
-                  onClick={() => setDeleteOpen(true)}
-                  disabled={streaming || remove.isPending}
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </Button>
-              </div>
-            ) : null}
+              ) : null}
+
+              {conversation.data ? (
+                <>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-label={
+                      conversation.data?.archived
+                        ? "Restore conversation"
+                        : "Archive conversation"
+                    }
+                    onClick={() => archive.mutate(!conversation.data?.archived)}
+                    disabled={streaming || archive.isPending}
+                    title={conversation.data?.archived ? "Restore" : "Archive"}
+                  >
+                    {conversation.data?.archived ? (
+                      <ArchiveRestore className="h-3.5 w-3.5" />
+                    ) : (
+                      <Archive className="h-3.5 w-3.5" />
+                    )}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-label="Delete conversation"
+                    onClick={() => setDeleteOpen(true)}
+                    disabled={streaming || remove.isPending}
+                    title="Delete"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
+                </>
+              ) : null}
+            </div>
           </header>
 
-          <div className="flex-1 space-y-4 overflow-y-auto px-4 py-5">
+          {/* Reconnecting banner if SSE was interrupted */}
+          {reconnectingAttempt > 0 ? (
+            <div className="flex items-center gap-2 border-b border-warn/30 bg-warn-soft/70 px-4 py-1.5 text-xs text-warn font-medium">
+              <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+              <span>
+                Reconnecting Agent stream (attempt {reconnectingAttempt}/5)...
+              </span>
+            </div>
+          ) : null}
+
+          {/* Message Stream: Bounded Single Scroll Canvas */}
+          <div className="flex-1 space-y-4 overflow-y-auto bg-paper/45 px-4 py-5 md:px-7">
             {conversation.isPending && selectedId ? (
-              <div className="flex items-center justify-center gap-2 py-16 text-xs text-ink-3">
-                <Spinner /> Loading conversation
+              <div className="flex items-center justify-center gap-2 py-20 text-xs text-ink-3">
+                <Spinner /> Loading conversation...
               </div>
             ) : messages.length ? (
               messages.map((message) => (
@@ -1464,81 +1928,120 @@ export default function AssistantPage() {
                         }
                       : undefined
                   }
-                  approving={approvingRunId === runForMessage(runs, message.id)?.id}
+                  approving={
+                    approvingRunId === runForMessage(runs, message.id)?.id
+                  }
+                  onInspectReceipts={(id) => setReceiptsRunId(id)}
                 />
               ))
             ) : (
-              <div className="flex min-h-72 flex-col items-center justify-center px-4 text-center">
-                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-accent-soft text-accent">
+              /* Useful compact empty state */
+              <div className="flex min-h-[300px] flex-col items-center justify-center p-6 text-center">
+                <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-accent text-white shadow-sm">
                   <Sparkles className="h-5 w-5" />
-                </span>
-                <p className="mt-3 text-sm font-medium text-ink-1">
-                  {selectedId ? "Start the conversation" : "A quiet work assistant"}
+                </div>
+                <h3 className="mt-3 text-sm font-semibold text-ink-1">
+                  Kivora Agent Workspace
+                </h3>
+                <p className="mt-1 max-w-sm text-xs text-ink-3 leading-relaxed">
+                  Ask conceptual questions or switch to Work to inspect course
+                  context, plan deliverables, and generate professional files.
                 </p>
-                <p className="mt-1 max-w-md text-[13px] leading-6 text-ink-3">
-                  Ask for an explanation, or switch to Work to search your
-                  workspace, summarize a note, break down an assignment, or
-                  create a validated file.
-                </p>
+
+                <div className="mt-6 grid max-w-md gap-2 sm:grid-cols-2 text-left">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setModeOverride("ask");
+                      setDraft("Explain the core difference between eigenvectors and eigenvalues.");
+                    }}
+                    className="rounded-xl border border-border bg-surface-2/40 p-2.5 text-xs transition-colors hover:border-accent/40 hover:bg-surface-2"
+                  >
+                    <span className="font-semibold text-ink-1 flex items-center gap-1.5">
+                      <Sparkles className="h-3.5 w-3.5 text-accent" /> Ask a concept
+                    </span>
+                    <span className="mt-1 block text-[11px] text-ink-3">
+                      Ask about lecture topics or notes with citations
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setModeOverride("work");
+                      setDraft("Summarize my latest lecture note into 3 actionable bullets.");
+                    }}
+                    className="rounded-xl border border-border bg-surface-2/40 p-2.5 text-xs transition-colors hover:border-accent/40 hover:bg-surface-2"
+                  >
+                    <span className="font-semibold text-ink-1 flex items-center gap-1.5">
+                      <Wrench className="h-3.5 w-3.5 text-accent" /> Summarize note
+                    </span>
+                    <span className="mt-1 block text-[11px] text-ink-3">
+                      Update a note with a concise 3-bullet summary
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setModeOverride("work");
+                      setDraft("Break down the upcoming assignment checklist.");
+                    }}
+                    className="rounded-xl border border-border bg-surface-2/40 p-2.5 text-xs transition-colors hover:border-accent/40 hover:bg-surface-2"
+                  >
+                    <span className="font-semibold text-ink-1 flex items-center gap-1.5">
+                      <ListTodo className="h-3.5 w-3.5 text-accent" /> Plan assignment
+                    </span>
+                    <span className="mt-1 block text-[11px] text-ink-3">
+                      Add structured milestone sub-tasks to an assignment
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setModeOverride("work");
+                      setDraft("Create a linear algebra revision guide markdown file.");
+                    }}
+                    className="rounded-xl border border-border bg-surface-2/40 p-2.5 text-xs transition-colors hover:border-accent/40 hover:bg-surface-2"
+                  >
+                    <span className="font-semibold text-ink-1 flex items-center gap-1.5">
+                      <FileCode2 className="h-3.5 w-3.5 text-accent" /> Build artifact
+                    </span>
+                    <span className="mt-1 block text-[11px] text-ink-3">
+                      Generate validated reports, slides, or revision docs
+                    </span>
+                  </button>
+                </div>
               </div>
             )}
-            {streaming && messages.length === 0 ? (
-              <div className="flex items-center gap-2 text-xs text-ink-3">
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />
-                Connecting to the Agent
-              </div>
-            ) : null}
+            <div ref={messagesEndRef} />
           </div>
 
-          <div className="border-t border-border px-3 pb-3 pt-2">
+          {/* Anchored Bottom Composer */}
+          <div className="shrink-0 border-t border-border bg-surface-1 p-3">
             {selectedContextLabel ? (
-              <div className="mb-2 flex flex-wrap items-center gap-1.5">
-                <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-medium text-accent">
-                  Context: {selectedContextLabel}
+              <div className="mb-2 flex items-center gap-1.5">
+                <span className="rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-medium text-accent flex items-center gap-1">
+                  <span>Context: {selectedContextLabel}</span>
+                  <button
+                    type="button"
+                    onClick={() => setContextValueState("")}
+                    aria-label="Clear context"
+                    className="rounded-full p-0.5 hover:bg-surface-2 hover:text-ink-1"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setContextValueState("")}
-                  aria-label="Clear context"
-                  className="rounded-full p-0.5 text-ink-3 hover:bg-surface-2 hover:text-ink-1"
-                >
-                  <X className="h-3 w-3" />
-                </button>
               </div>
             ) : null}
-            <div className="mb-2 flex flex-wrap items-center gap-1.5">
-              <span className="inline-flex rounded-lg bg-surface-2 p-0.5">
-                {(["ask", "work"] as const).map((item) => (
-                  <button
-                    key={item}
-                    type="button"
-                    aria-pressed={mode === item}
-                    onClick={() => setModeOverride(item)}
-                    disabled={streaming}
-                    className={cn(
-                      "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[11px] font-medium transition-colors",
-                      mode === item
-                        ? "bg-surface-1 text-ink-1 shadow-sm"
-                        : "text-ink-3 hover:text-ink-1",
-                    )}
-                  >
-                    {item === "ask" ? <Sparkles className="h-3 w-3" /> : <Wrench className="h-3 w-3" />}
-                    {item === "ask" ? "Ask" : "Work"}
-                  </button>
-                ))}
-              </span>
-              <span className="text-[10px] text-ink-3">
-                {mode === "ask"
-                  ? "Read-only answers"
-                  : "Can use workspace tools and create files"}
-              </span>
-            </div>
+
             <form
               onSubmit={(event) => {
                 event.preventDefault();
                 void sendMessage();
               }}
-              className="rounded-2xl bg-surface-2/60 p-2 transition-shadow focus-within:ring-2 focus-within:ring-accent/20"
+              className="rounded-2xl border border-border bg-surface-2/40 p-2 transition-all focus-within:border-accent/40 focus-within:ring-2 focus-within:ring-accent/10"
             >
               <Textarea
                 aria-label="Message the Agent"
@@ -1550,24 +2053,52 @@ export default function AssistantPage() {
                     void sendMessage();
                   }
                 }}
-                rows={3}
+                rows={2}
                 maxLength={20_000}
                 placeholder={
                   mode === "ask"
-                    ? "Ask about a concept, note, assignment, or course…"
-                    : "Describe the task or file you need…"
+                    ? "Ask about a concept, note, assignment, or course..."
+                    : "Describe the task or file to build in Work mode..."
                 }
                 disabled={!aiEnabled || streaming}
-                className="min-h-20 resize-none border-0 bg-transparent px-2 py-1.5 focus:ring-0"
+                className="min-h-16 max-h-48 resize-none border-0 bg-transparent px-2.5 py-1.5 text-xs focus:ring-0 text-ink-1 placeholder:text-ink-3"
               />
-              <div className="flex flex-wrap items-center justify-between gap-2 px-1 pt-1">
-                <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/50 pt-2 px-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {/* Mode switcher: Ask / Work */}
+                  <div className="inline-flex rounded-lg bg-surface-1 border border-border/80 p-0.5 shadow-sm">
+                    {(["ask", "work"] as const).map((item) => (
+                      <button
+                        key={item}
+                        type="button"
+                        aria-pressed={mode === item}
+                        onClick={() => setModeOverride(item)}
+                        disabled={streaming}
+                        className={cn(
+                          "inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[11px] font-medium transition-colors",
+                          mode === item
+                            ? "bg-accent-soft text-accent"
+                            : "text-ink-3 hover:text-ink-1",
+                        )}
+                      >
+                        {item === "ask" ? (
+                          <Sparkles className="h-3 w-3" />
+                        ) : (
+                          <Wrench className="h-3 w-3" />
+                        )}
+                        {item === "ask" ? "Ask" : "Work"}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Model Selector */}
                   <Select
                     aria-label="Chat model"
                     value={selectedModel?.id ?? ""}
                     onChange={(event) => setRequestedModelId(event.target.value)}
                     disabled={!models.length || streaming}
-                    className="h-7 w-auto max-w-48 text-[11px]"
+                    className="h-8 w-auto max-w-44 text-[11px] bg-surface-1"
                   >
                     {models.map((item) => (
                       <option key={item.id} value={item.id}>
@@ -1575,6 +2106,8 @@ export default function AssistantPage() {
                       </option>
                     ))}
                   </Select>
+
+                  {/* Context Picker */}
                   <ContextPicker
                     value={contextValueState}
                     selectedLabel={selectedContextLabel ?? null}
@@ -1583,9 +2116,10 @@ export default function AssistantPage() {
                     onChange={setContextValueState}
                   />
                 </div>
+
                 <div className="flex items-center gap-2">
-                  <span className="hidden text-[10px] text-ink-3 sm:inline">
-                    Enter to send · Shift+Enter for a new line
+                  <span className="hidden text-[10px] text-ink-3 lg:inline">
+                    Enter to send · Shift+Enter for new line
                   </span>
                   {streaming ? (
                     <Button
@@ -1601,8 +2135,9 @@ export default function AssistantPage() {
                           });
                         }
                       }}
+                      className="gap-1.5"
                     >
-                      <Square className="h-3 w-3" />
+                      <Square className="h-3 w-3 text-danger" />
                       Stop
                     </Button>
                   ) : (
@@ -1616,8 +2151,13 @@ export default function AssistantPage() {
                         !selectedModel
                       }
                       aria-label="Send message"
+                      className="gap-1.5 bg-pop text-[#3b2020] hover:bg-pop/90"
                     >
-                      {requesting ? <Spinner /> : <Send className="h-3.5 w-3.5" />}
+                      {requesting ? (
+                        <Spinner />
+                      ) : (
+                        <Send className="h-3.5 w-3.5" />
+                      )}
                       Send
                     </Button>
                   )}
@@ -1626,24 +2166,101 @@ export default function AssistantPage() {
             </form>
           </div>
         </section>
+
+        <aside
+          aria-label="Conversation context"
+          tabIndex={0}
+          className="hidden min-h-0 overflow-y-auto border-l border-border bg-surface-1 p-4 lg:block"
+        >
+          <section>
+            <p className="label-caps">In this chat</p>
+            <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-border bg-paper p-3">
+              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
+                <Sparkles className="h-4 w-4" />
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-xs font-semibold text-ink-1">
+                  {conversation.data?.title ?? "New conversation"}
+                </p>
+                <p className="mt-1 text-[11px] text-ink-3">
+                  {messages.length} {messages.length === 1 ? "message" : "messages"}
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <section className="mt-6">
+            <p className="label-caps">Workspace context</p>
+            <div className="mt-3 rounded-xl bg-accent-soft/60 p-3">
+              <div className="flex items-start gap-2">
+                <FileText className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
+                <p className="text-xs font-medium leading-5 text-ink-1">
+                  {selectedContextLabel ??
+                    conversation.data?.messages.at(-1)?.context_label ??
+                    "No context attached"}
+                </p>
+              </div>
+              <p className="mt-2 text-[11px] leading-5 text-ink-3">
+                {selectedContextLabel
+                  ? "Kivora will use this while responding."
+                  : "Choose a course, assignment, note, or workspace in the composer."}
+              </p>
+            </div>
+          </section>
+
+          <section className="mt-6">
+            <p className="label-caps">Agent setup</p>
+            <div className="mt-2 divide-y divide-border">
+              <div className="flex items-center justify-between gap-2 py-2.5">
+                <span className="text-xs text-ink-3">Mode</span>
+                <Badge variant={mode === "work" ? "accent" : "neutral"}>
+                  {mode === "work" ? "Work" : "Ask"}
+                </Badge>
+              </div>
+              <div className="py-2.5">
+                <p className="text-[11px] text-ink-3">Model</p>
+                <p className="mt-1 truncate text-xs font-medium text-ink-1">
+                  {selectedModel?.label ?? "Not connected"}
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <section className="mt-5">
+            <p className="label-caps">Ready to help with</p>
+            <ul className="mt-2 space-y-2">
+              {(capabilities.data?.tools ?? []).slice(0, 4).map((tool) => (
+                <li key={tool.id} className="flex items-start gap-2 text-xs text-ink-2">
+                  <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
+                  <span className="min-w-0">
+                    <span className="block font-medium text-ink-1">{tool.label}</span>
+                    <span className="mt-0.5 block text-[10px] leading-4 text-ink-3">
+                      {tool.permission === "write" ? "Can make changes with approval" : "Can read relevant study materials"}
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </aside>
       </div>
 
       <ConfirmDialog
         open={deleteOpen}
         title="Delete this conversation?"
-        description="Its messages and run receipts will be removed from this workspace. Generated files remain in Files."
+        description="Its messages, runs, and tool receipts will be deleted. Generated files remain in Files."
         confirmText="DELETE"
         confirmLabel="Delete conversation"
         busy={remove.isPending}
         onCancel={() => setDeleteOpen(false)}
         onConfirm={() => remove.mutate()}
       />
-      {!capabilities.isPending ? (
-        <p className="text-[10px] leading-5 text-ink-3">
-          Work mode uses built-in local tools only. External MCP servers and
-          plugins are not available in this release.
-        </p>
-      ) : null}
+
+      <ReceiptsDrawer
+        runId={receiptsRunId}
+        open={Boolean(receiptsRunId)}
+        onClose={() => setReceiptsRunId(null)}
+      />
     </div>
   );
 }

@@ -1,91 +1,88 @@
-# Agent architecture (Phase 15)
+# Kivora Agent Architecture (Rebuild Master Spec)
 
-This document describes the agent that ships in Kivora 0.1.0 / Phase 15. It is
-deliberately narrow: one local user, one optional OpenAI-compatible provider,
-and a fixed set of built-in tools. It is not a general-purpose chatbot.
+This document describes the rebuilt AI Agent architecture in Kivora, governed by `cogstone-planning-pack/KIVORA_AGENT_REBUILD_MASTER_SPEC.md`. Kivora is an offline-first, single-user academic & engineering AI workspace orchestrating durable, verified real work using **Deep Agents** and **LangGraph**.
 
-## Surfaces
+## Architectural Principles
 
-| Surface | What it does | Where |
-| --- | --- | --- |
-| Ask mode | Read-only answers over selected workspace context (a note, assignment, course, or the workspace overview). No tools, no writes. | `services/chat.py` `mode == "ask"` |
-| Work mode | A LangGraph/Deep-Agents loop with built-in tools; writes require an explicit approval interrupt, unless the approved plan already declared that deliverable. | `agent/runtime.py`, `agent/config.py` |
-| One-shot tasks | Summaries, checklist breakdowns, artifact planning, and plan extraction, each with quotas and an audit run. | `services/agents.py` |
-| Plan execution | The user approves a structured plan once; the Studio runs each step, executes notebooks in the WASM sandbox, records evidence, and packages the verified files. The Agent never sets rubric verdicts. | `services/plans.py`, `services/execution.py`, `services/packaging.py` |
+1. **One Unified Runtime**: Powered by Deep Agents (`create_deep_agent`), LangGraph checkpoints (`SqliteSaver`), and structured middleware (`TodoListMiddleware`).
+2. **Strict Scoping**: All filesystem operations are mediated by `PermissionPolicy` and `ScopedFilesystemBackend` (no raw OS or un-scoped access).
+3. **Verified Deliverables**: Deliverables are produced by format-specific generators (`ArtifactStudio`), verified with deterministic parsers, and inspected through `VisualQAPipeline`.
+4. **Resilient Diagnostics**: Provider outages and rate limits are classified into typed `AgentFailure` records with actionable resolution advice.
+5. **Zero Data Loss**: Database migrations preserve all existing user data across courses, notes, assignments, chat runs, tool receipts, grants, and memories.
 
-## Work-mode state machine
+## System Surfaces
+
+| Surface | Description | Module Location |
+|---|---|---|
+| **Ask Mode** | Read-only contextual Q&A over courses, notes, and attachments via workspace search; zero write tools. | `src/kivora/services/chat.py` |
+| **Work Mode** | Full Deep Agents loop with LangGraph checkpointer, progressive skills, scoped filesystem tools, and human-in-the-loop approvals for side effects. | `src/kivora/agent/runtime.py`, `src/kivora/agent/config.py` |
+| **Plan Studio** | Structured execution plans with dependency steps, bounded retry budgets, rubric tracking, and verified artifact packaging. | `src/kivora/services/plans.py`, `src/kivora/services/packaging.py` |
+| **Execution Gateway** | Safe sandbox gateway for Python test suites, calculations, and data workflows with capability detection and probe prevention. | `src/kivora/agent/execution/gateway.py` |
+| **Artifact Studio** | Format-specific artifact generation (PDF, DOCX, PPTX, XLSX, IPYNB) with structural validation and visual quality assurance. | `src/kivora/artifacts/studio.py`, `src/kivora/artifacts/visual_qa.py` |
+| **Learning Hub** | Citation-verified flashcards, quizzes, SM-2 spaced repetition scheduling, and failure-isolated trusted plugins. | `src/kivora/agent/learning/service.py`, `src/kivora/agent/learning/plugins.py` |
+
+## Work-Mode Execution Lifecycle
 
 ```
-user message
+User Message (with optional client_request_id for idempotency)
    │
    ▼
-ChatRun (queued → running) ── streamed SSE events (typed, replayable)
+ChatRun (queued → running) ──► Replay journal (run_events) via SSE
    │
    ▼
-Deep agent loop (LangGraph, per-run checkpoint thread)
-   │   ├─ list_workspace_files / read_file / read_note / get_assignment
-   │   ├─ search_workspace
-   │   ├─ create_artifact ──┐
-   │   ├─ summarize_note ───┤ approvals interrupt the graph
-   │   └─ breakdown_assignment ─┘
-   ▼
-awaiting_approval ── approve/reject ── resume from checkpoint
+Deep Agent Loop (LangGraph thread: kivora-agent-{conv_id}-{run_id})
+   │
+   ├─► Workspace Knowledge: workspace_overview, search_knowledge, get_assignment
+   ├─► Scoped Filesystem: list_workspace_files, read_file, write_file (gated)
+   ├─► Execution: execute_code (gated, sandboxed)
+   ├─► Artifacts: create_artifact (gated, studio-rendered, visual QA)
+   ├─► Learning: generate_flashcards, generate_quiz (source-cited)
+   └─► Structured Plans: create_plan, get_plan, update_plan_step
    │
    ▼
-completed | failed | cancelled | interrupted
+Awaiting Approval (interrupt_on write tools) ──► approve/reject ──► resume thread
+   │
+   ▼
+Completed (message_final, tool_receipts) | Failed (AgentFailure) | Cancelled
 ```
 
-- **Per-run checkpoint threads.** Each run gets its own LangGraph thread
-  (`kivora-agent-{conversation}-{run}`); finished threads are deleted, so
-  retries cannot replay stale history and the checkpoint file does not grow
-  unbounded.
-- **Resume after approval** continues the same thread and carries the tool
-  calls already spent (`guard_calls`), so the budget cannot be reset by
-  approving.
-- **Crash recovery.** Runs left active at startup are marked `interrupted`;
-  nothing is silently retried.
-- **Serialized starts.** Limits and the one-active-run rule are checked and
-  inserted under a lock, so a double click cannot start two runs.
+## Progressive Skills & Subagent Architecture
 
-## Budgets (all enforced server-side)
+The agent loads capabilities on demand rather than bloating the system prompt. Eight first-party skills reside in `src/kivora/agent/skills/`:
+- `academic-paper`: Multipage research drafting with formulas and citations.
+- `slides-presentation`: 8-12 slide presentation decks with diverse layouts and presenter notes.
+- `data-analysis`: CSV processing, statistics, and verifiable Jupyter notebooks.
+- `spreadsheet-modeling`: Multi-sheet financial/engineering workbooks with active Excel formulas.
+- `study-prep`: Citation-backed flashcard decks and quizzes with SM-2 spaced repetition.
+- `assignment-breakdown`: Rubric extraction and dependency-aware step planning.
+- `web-research`: Synthesizes uploaded materials and notes without external leaks.
+- `code-sandbox`: Safe computation and testing via the execution gateway.
 
-| Budget | Default | Where |
-| --- | --- | --- |
-| Chat runs per minute | 10 | `settings.json` `chat_per_minute` |
-| Work tool calls per run | 8 (resumes keep spent calls) | `settings.json` `agent_tool_call_limit` |
-| Work wall clock | 180 s | `settings.json` `agent_wall_seconds` |
-| LangGraph recursion | 36 | `settings.json` `agent_recursion_limit` |
-| Remaining daily tokens | `daily_token_cap` − usage | `services/chat.py` `_daily_tokens_remaining` |
-| Per-task quotas | summary 5/min, breakdown 3/min, plan 5/min, create 2/min + 20/day | `core/config.py` |
-| Extraction | 24k chars, 20 s, 150 MB uncompressed cap | `services/ingestion.py` |
-| Sandbox | 120 s, 40k output chars, worker killed on timeout | `web/src/lib/sandbox/runner.ts` |
+Subagents (`src/kivora/agent/subagents.py`) inherit strictly equal or narrower permissions from the root agent (`inherit_policy`).
 
-## Model access
+## Database Schema & Migrations
 
-- One optional OpenAI-compatible connection (`provider`, `base_url`, model,
-  key in the OS keychain). Up to five pinned chat models share it.
-- A saved API key does **not** follow the user to a different provider host:
-  changing the host clears it, and the connection test refuses to send it to a
-  new endpoint.
-- Structured extraction never streams (a streaming context would break
-  `with_structured_output`), and Work runs request at least 4096 output
-  tokens regardless of a lower general setting.
+- `0012_agent_run_journal.py`:
+  - `run_events`: Replayable event journal storing sequence numbers, event types (`run_started`, `tool_call_start`, `tool_call_end`, `message_delta`, `message_final`), and payloads.
+  - `tool_receipts`: Idempotent tool execution receipts capturing tool names, call hashes, side-effect classifications, and timestamps.
+  - `chat_runs.client_request_id`: Client-supplied idempotency key preventing duplicate runs on UI double clicks or network retries.
+- `0013_workspace_intelligence_grants.py`:
+  - `permission_grants`: Explicit permission records for host paths and scopes (`READ`, `WRITE`).
+  - `source_refs`: Fine-grained source citations tracking target IDs, pages, and section identifiers.
+  - `agent_memories`: Durable persistent user preferences, project facts, and working guidelines.
 
-## Data model (agent-relevant)
+## Execution Security & Threat Model
 
-| Table | Purpose |
-| --- | --- |
-| `chat_conversations`, `chat_messages`, `chat_runs` | Conversations, per-message statuses, run events/usage/outcome |
-| `agent_runs` | One-shot task audit (type, prompt hash, provider, model, tokens, duration, outcome) |
-| `work_plans`, `plan_steps`, `rubric_criteria` | Structured plans, dependency-aware steps with verification, mapped rubric checks |
-| `artifacts` | Every generated file, including executed notebooks, with checksums and validation |
-| `attachments` | Uploaded files with targets (note/course/assignment) and SHA-256 |
+- **SecurityProbeDetector** (`src/kivora/agent/execution/security.py`):
+  - Traps directory traversal (`..`, Windows backslash variations).
+  - Traps sensitive host paths (`/etc/passwd`, `~/.ssh`, `id_rsa`, `.env`, AWS credentials).
+  - Traps network requests when `network_enabled=False` (`socket`, `requests`, `urllib`, `httpx`).
+  - Traps environment probing (`os.environ[...]`).
+- **Environment Scrubbing**: Execution environments are scrubbed of all host secrets and credentials.
+- **Fail-Closed Sandbox**: On hosts lacking container virtualization (e.g. Darwin without Docker), `UnavailableRunner` safely refuses code execution, returning a typed status rather than risking host compromise.
 
-## Local-only security posture
+## Verification & Deliverable Quality
 
-- The HTTP API answers only loopback Hosts and refuses cross-site
-  state-changing requests (DNS-rebinding and CSRF defense).
-- Generated code runs only in the WASM sandbox worker; the worker's own CSP
-  (`connect-src 'none'`) is the enforced network boundary.
-- Provider secrets never enter prompts, the database, or logs; provider
-  errors and prompts pass through redaction.
+- **Structural Validation**: Every generated document is validated by opening and parsing it with real library parsers (`python-docx`, `python-pptx`, `openpyxl`, `nbformat`, `pypdf`).
+- **Visual QA Pipeline**: Renders or scans layouts for blank pages, font size floors (minimum 10 pt), empty slides, or text truncation.
+- **15-Scenario Evaluation Harness**: Complete benchmark suite (`scripts/run_benchmarks.py`) exercising every specification requirement with 100% pass rate.

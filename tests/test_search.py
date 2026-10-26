@@ -68,7 +68,7 @@ def test_fts_updates_when_a_note_changes(app_context: AppContext) -> None:
 def test_migrations_are_recorded(app_context: AppContext) -> None:
     with app_context.db.session() as session:
         version = session.execute(text("SELECT version_num FROM alembic_version")).scalar()
-    assert version == "0011_plan_deliverables"
+    assert version == "0013_workspace_intelligence_grants"
 
 
 def test_api_search_across_notes_assignments_and_courses(

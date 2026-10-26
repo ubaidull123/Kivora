@@ -19,32 +19,32 @@ export function PageHeader({
   return (
     <header
       className={cn(
-        "flex flex-wrap items-end justify-between gap-x-8 gap-y-4",
+        "flex flex-wrap items-center justify-between gap-x-6 gap-y-2",
         className,
       )}
     >
       <div className="min-w-0">
         {eyebrow ? (
-          <p className="label-caps mb-2 flex items-center gap-2">
+          <p className="label-caps mb-1 flex items-center gap-1.5">
             <span
               aria-hidden
-              className="inline-block h-px w-5 bg-border-strong"
+              className="inline-block h-px w-3 bg-border-strong"
             />
             {eyebrow}
           </p>
         ) : null}
-        <h1 className="font-display text-[30px] font-semibold leading-[1.08] text-ink-1 md:text-[32px]">
+        <h1 className="text-[25px] font-semibold leading-tight tracking-[-0.045em] text-ink-1 md:text-[27px]">
           {title}
         </h1>
         {description ? (
-          <p className="mt-2 max-w-[64ch] text-[13px] leading-6 text-ink-2">
+          <p className="mt-1 max-w-[64ch] text-xs leading-5 text-ink-3">
             {description}
           </p>
         ) : null}
         {meta ? <div className="mt-3">{meta}</div> : null}
       </div>
       {actions ? (
-        <div className="flex flex-wrap items-center gap-2 pb-0.5">{actions}</div>
+        <div className="flex flex-wrap items-center gap-2">{actions}</div>
       ) : null}
     </header>
   );

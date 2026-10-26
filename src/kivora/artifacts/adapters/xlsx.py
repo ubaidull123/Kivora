@@ -38,10 +38,21 @@ def _neutralize_application(data: bytes) -> bytes:
     return buffer.getvalue()
 
 
-def _safe_cell(value: object) -> str:
+def _safe_cell(value: object) -> object:
+    if isinstance(value, (int, float)):
+        return value
     text = str(value)
-    if text.startswith(("=", "+", "-", "@")):
-        return "'" + text
+    # Preserve genuine Excel formulas
+    if text.startswith("=") and len(text) > 2:
+        return text
+    # Guard against CSV/formula injection on non-formulas
+    if text.startswith(("+", "-", "@")):
+        try:
+            if "." in text:
+                return float(text)
+            return int(text)
+        except ValueError:
+            return "'" + text
     return text
 
 
@@ -147,12 +158,22 @@ class XlsxAdapter:
             return ValidationResult(ok=False, errors=[f"XLSX did not open: {exc}"])
 
         sheets = workbook.sheetnames
+        formulas_count = 0
+        numeric_count = 0
         if not sheets:
             errors.append("XLSX has no sheets")
         else:
             first = workbook[sheets[0]]
             if first.max_row < 1:
                 errors.append("XLSX first sheet is empty")
+            for sheet_name in sheets:
+                ws = workbook[sheet_name]
+                for row in ws.iter_rows(values_only=True):
+                    for val in row:
+                        if isinstance(val, (int, float)):
+                            numeric_count += 1
+                        elif isinstance(val, str) and val.startswith("="):
+                            formulas_count += 1
 
         return ValidationResult(
             ok=not errors,
@@ -160,6 +181,8 @@ class XlsxAdapter:
                 "bytes": len(data),
                 "sheets": len(sheets),
                 "sheet_names": sheets,
+                "formulas_count": formulas_count,
+                "numeric_count": numeric_count,
             },
             errors=errors,
         )

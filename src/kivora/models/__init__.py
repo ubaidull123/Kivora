@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from kivora.models.base import Base, TimestampMixin, UTCDateTime, utcnow
 from kivora.models.entities import (
+    AgentMemory,
     AgentRun,
     AppSetting,
     Artifact,
@@ -15,13 +16,18 @@ from kivora.models.entities import (
     Course,
     Note,
     NoteSummaryRecord,
+    PermissionGrant,
     PlanStep,
     Profile,
     RubricCriterion,
+    RunEvent,
+    SourceRef,
+    ToolReceipt,
     WorkPlan,
 )
 
 __all__ = [
+    "AgentMemory",
     "AgentRun",
     "AppSetting",
     "Artifact",
@@ -36,9 +42,13 @@ __all__ = [
     "Course",
     "Note",
     "NoteSummaryRecord",
+    "PermissionGrant",
     "PlanStep",
     "Profile",
     "RubricCriterion",
+    "RunEvent",
+    "SourceRef",
+    "ToolReceipt",
     "TimestampMixin",
     "UTCDateTime",
     "utcnow",

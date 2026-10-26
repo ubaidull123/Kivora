@@ -72,8 +72,8 @@ export default function Assignments() {
     <div className="space-y-6">
       <PageHeader
         eyebrow="Assignments"
-        title="Everything that is due"
-        description="Sorted by the next deadline, across every course."
+        title="Assignments"
+        description="Sorted by deadline."
         actions={
           <Button
             onClick={() => setShowForm((value) => !value)}

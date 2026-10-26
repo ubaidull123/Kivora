@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import base64
+import binascii
 from datetime import UTC, date, datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import AfterValidator, BaseModel, Field, StringConstraints
+from pydantic import AfterValidator, BaseModel, Field, StringConstraints, model_validator
 
 from kivora.artifacts.types import Block
 from kivora.core.config import ChatModelConfig
@@ -130,6 +132,41 @@ class AIModelProbeOut(BaseModel):
     message: str
 
 
+class ReportTitlePage(BaseModel):
+    enabled: bool = True
+    mode: Literal["details", "image"] = "details"
+    style: Literal["classic", "minimal"] = "classic"
+    institution: str = Field(default="", max_length=160)
+    department: str = Field(default="", max_length=160)
+    document_type: str = Field(default="", max_length=100)
+    subtitle: str = Field(default="", max_length=240)
+    group_members: str = Field(default="", max_length=1200)
+    student_name: str = Field(default="", max_length=160)
+    degree_program: str = Field(default="", max_length=160)
+    registration_number: str = Field(default="", max_length=100)
+    supervisor: str = Field(default="", max_length=160)
+    course: str = Field(default="", max_length=160)
+    submission_date: str = Field(default="", max_length=100)
+    image_data: str | None = Field(default=None, max_length=2_800_000)
+
+    @model_validator(mode="after")
+    def validate_cover_image(self) -> ReportTitlePage:
+        if self.mode != "image":
+            return self
+        if not self.image_data:
+            raise ValueError("Upload a PNG or JPEG image for the title page.")
+        try:
+            header, encoded = self.image_data.split(",", 1)
+            if header not in {"data:image/png;base64", "data:image/jpeg;base64"}:
+                raise ValueError("Title page images must be PNG or JPEG files.")
+            decoded = base64.b64decode(encoded, validate=True)
+        except (ValueError, binascii.Error) as exc:
+            raise ValueError("The uploaded title page image is invalid.") from exc
+        if not decoded or len(decoded) > 2_000_000:
+            raise ValueError("Title page images must be 2 MB or smaller.")
+        return self
+
+
 class CreateArtifactRequest(BaseModel):
     title: str = Field(default="Untitled", max_length=200)
     format: str = "docx"
@@ -138,6 +175,7 @@ class CreateArtifactRequest(BaseModel):
     source_note_id: str | None = None
     source_assignment_id: str | None = None
     options: dict = Field(default_factory=dict)
+    report_title_page: ReportTitlePage | None = None
 
 
 class ArtifactOut(BaseModel):
@@ -454,6 +492,7 @@ class AgentCreateRequest(BaseModel):
     title: str | None = Field(default=None, max_length=200)
     note_id: str | None = None
     assignment_id: str | None = None
+    report_title_page: ReportTitlePage | None = None
 
 
 class AgentCreateResponse(BaseModel):
@@ -499,6 +538,11 @@ class ChatMessageCreate(BaseModel):
     context_type: ChatContextType | None = None
     context_id: str | None = Field(default=None, max_length=26)
     plan_step_id: str | None = Field(default=None, max_length=26)
+    # Idempotency key. Re-sending the same key to the same conversation returns
+    # the original run (``duplicate=true``) instead of starting another.
+    client_request_id: str | None = Field(
+        default=None, min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_.:-]+$"
+    )
 
 
 class ChatMessageOut(BaseModel):
@@ -571,6 +615,8 @@ class ChatMessageStarted(BaseModel):
     user_message: ChatMessageOut
     assistant_message: ChatMessageOut
     run: ChatRunOut
+    # True when ``client_request_id`` matched an earlier submit: no new run.
+    duplicate: bool = False
 
 
 class ChatRunStatus(BaseModel):

@@ -137,6 +137,7 @@ export interface CreateArtifactPayload {
   prompt?: string;
   blocks?: unknown[];
   options?: Record<string, unknown>;
+  report_title_page?: ReportTitlePagePayload;
   source_note_id?: string | null;
   source_assignment_id?: string | null;
 }
@@ -528,6 +529,25 @@ export interface AgentCreatePayload {
   title?: string;
   note_id?: string;
   assignment_id?: string;
+  report_title_page?: ReportTitlePagePayload;
+}
+
+export interface ReportTitlePagePayload {
+  enabled: boolean;
+  mode: "details" | "image";
+  style: "classic" | "minimal";
+  institution: string;
+  department: string;
+  document_type: string;
+  subtitle: string;
+  group_members: string;
+  student_name: string;
+  degree_program: string;
+  registration_number: string;
+  supervisor: string;
+  course: string;
+  submission_date: string;
+  image_data?: string;
 }
 
 export interface AgentCreateResponse {
@@ -633,6 +653,29 @@ export interface ChatMessageStarted {
   user_message: ChatMessage;
   assistant_message: ChatMessage;
   run: ChatRun;
+  /** True when the request id matched an earlier submit (no new run). */
+  duplicate?: boolean;
+}
+
+/** Structured failure attached to a failed run (spec §11). */
+export interface AgentFailure {
+  category: string;
+  message: string;
+  next_step: string;
+  recoverable: boolean;
+  trace_id: string;
+}
+
+export interface ToolReceipt {
+  id: string;
+  tool: string;
+  side_effect: "read" | "write" | string;
+  status: "started" | "completed" | "failed" | "interrupted" | string;
+  args: Record<string, unknown>;
+  result_summary: string | null;
+  error: string | null;
+  started_at: string;
+  finished_at: string | null;
 }
 
 export interface ChatRunEvent {
@@ -1035,6 +1078,8 @@ export const api = {
       context_type?: ChatContextType;
       context_id?: string;
       plan_step_id?: string;
+      /** Idempotency key: re-sending it never starts a second run. */
+      client_request_id?: string;
     },
   ) =>
     request<ChatMessageStarted>(
@@ -1051,6 +1096,10 @@ export const api = {
     ),
   agentRun: (runId: string) =>
     request<{ run: ChatRun }>(`/api/agent/runs/${runId}`),
+  agentRunReceipts: (runId: string) =>
+    request<{ run_id: string; receipts: ToolReceipt[] }>(
+      `/api/agent/runs/${runId}/receipts`,
+    ),
   cancelAgentRun: (runId: string) =>
     request<{ run_id: string; status: string }>(
       `/api/agent/runs/${runId}/cancel`,
@@ -1341,6 +1390,66 @@ export async function streamChatRun(
   if (buffer.trim()) dispatch(buffer);
   if (!finalEvent) throw new Error("The Agent stream ended before a result");
   return finalEvent;
+}
+
+const STREAM_RETRY_DELAYS_MS = [400, 1000, 2000, 4000, 8000];
+
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(resolve, ms);
+    signal?.addEventListener(
+      "abort",
+      () => {
+        clearTimeout(timer);
+        reject(new DOMException("Aborted", "AbortError"));
+      },
+      { once: true },
+    );
+  });
+}
+
+/**
+ * Stream a run and transparently resume after a dropped connection.
+ *
+ * Reconnects send the last seen event id (`after`), the server replays only
+ * newer events, and already-seen ids are dropped, so a refresh, sleep or
+ * network blip never duplicates or loses visible progress. HTTP errors
+ * (404 etc.) are not retried; only transport failures and early stream ends.
+ * `onReconnecting(attempt)` lets the UI show honest connection state.
+ */
+export async function streamChatRunResumable(
+  runId: string,
+  onEvent: (event: ChatRunEvent) => void,
+  signal: AbortSignal | undefined,
+  options: { after?: number; onReconnecting?: (attempt: number) => void } = {},
+): Promise<ChatRunEvent> {
+  let lastSeq = options.after ?? 0;
+  let attempt = 0;
+  for (;;) {
+    try {
+      const final = await streamChatRun(
+        runId,
+        (event) => {
+          const seq = Number(event.data.seq ?? 0);
+          if (seq && seq <= lastSeq) return;
+          if (seq) lastSeq = seq;
+          attempt = 0; // progress resets the retry budget
+          onEvent(event);
+        },
+        signal,
+        lastSeq,
+      );
+      return final;
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      if (error instanceof DOMException && error.name === "AbortError") throw error;
+      if (error instanceof ApiError) throw error;
+      if (attempt >= STREAM_RETRY_DELAYS_MS.length) throw error;
+      options.onReconnecting?.(attempt + 1);
+      await sleep(STREAM_RETRY_DELAYS_MS[attempt], signal);
+      attempt += 1;
+    }
+  }
 }
 
 async function uploadFile<T>(path: string, file: File): Promise<T> {

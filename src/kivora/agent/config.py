@@ -15,6 +15,12 @@ INTERRUPT_ON: dict[str, Any] = {
     "create_artifact": {"allowed_decisions": ["approve", "reject"]},
     "summarize_note": {"allowed_decisions": ["approve", "reject"]},
     "breakdown_assignment": {"allowed_decisions": ["approve", "reject"]},
+    "update_note": {"allowed_decisions": ["approve", "reject"]},
+    "write_file": {"allowed_decisions": ["approve", "reject"]},
+    "edit_file": {"allowed_decisions": ["approve", "reject"]},
+    "move_file": {"allowed_decisions": ["approve", "reject"]},
+    "create_plan": {"allowed_decisions": ["approve", "reject"]},
+    "execute_code": {"allowed_decisions": ["approve", "reject"]},
 }
 
 

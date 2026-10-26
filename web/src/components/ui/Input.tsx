@@ -14,7 +14,7 @@ export function Input({
   return (
     <input
       className={cn(
-        "h-9 w-full rounded-lg border border-border bg-surface-1 px-2.5 text-[13px] text-ink-1 transition-colors placeholder:text-ink-3 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15 disabled:cursor-not-allowed disabled:opacity-50",
+        "h-9 w-full rounded-xl border border-border bg-surface-1 px-3 text-[13px] text-ink-1 transition-colors placeholder:text-ink-3 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15 disabled:cursor-not-allowed disabled:opacity-50",
         className,
       )}
       {...props}
@@ -29,7 +29,7 @@ export function Textarea({
   return (
     <textarea
       className={cn(
-        "min-h-24 w-full resize-y rounded-lg border border-border bg-surface-1 px-2.5 py-2 text-[13px] leading-6 text-ink-1 transition-colors placeholder:text-ink-3 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15 disabled:cursor-not-allowed disabled:opacity-50",
+        "min-h-24 w-full resize-y rounded-xl border border-border bg-surface-1 px-3 py-2 text-[13px] leading-6 text-ink-1 transition-colors placeholder:text-ink-3 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15 disabled:cursor-not-allowed disabled:opacity-50",
         className,
       )}
       {...props}
@@ -45,7 +45,7 @@ export function Select({
   return (
     <select
       className={cn(
-        "h-9 w-full rounded-lg border border-border bg-surface-1 px-2.5 text-[13px] text-ink-1 transition-colors focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15 disabled:cursor-not-allowed disabled:opacity-50",
+        "h-9 w-full rounded-xl border border-border bg-surface-1 px-3 text-[13px] text-ink-1 transition-colors focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15 disabled:cursor-not-allowed disabled:opacity-50",
         className,
       )}
       {...props}

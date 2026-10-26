@@ -370,8 +370,8 @@ function SettingsForm({
     <div className="space-y-8">
       <PageHeader
         eyebrow="Settings"
-        title="Everything stays on this device."
-        description="Your profile, database, artifacts, and keys live in one local folder. The Agent uses the provider you choose — there is no on/off switch."
+        title="Settings"
+        description="Your data stays on this device. Manage your profile and AI connection here."
       />
 
       <div className="grid gap-x-12 gap-y-12 lg:grid-cols-[1.35fr_1fr]">

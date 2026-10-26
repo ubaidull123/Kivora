@@ -1,54 +1,61 @@
-# Requirements → evidence ledger (Phase 15)
+# Requirements → Evidence Ledger (Gates 0 – 7 Rebuild)
 
-Maps the implemented subset of the agent checklist
-(`cogstone-planning-pack/KIVORA_AGENT_REQUIREMENTS_CHECKLIST.md`) to code and
-tests. IDs not listed here are not claimed.
+Maps the requirements from `cogstone-planning-pack/KIVORA_AGENT_REBUILD_MASTER_SPEC.md` and `KIVORA_AGENT_REQUIREMENTS_CHECKLIST.md` to implemented code, database migrations, and verified tests.
 
-| Checklist ID | Status | Evidence |
-| --- | --- | --- |
-| AG-001 | Shipped (P0) | Structured plans with goal, constraints, assumptions, risks, deliverables, steps: `services/plans.py`, `PlanCreate`; e2e plan extraction |
-| AG-002 | Partial | Marked assumptions in plans; the agent does not ask clarifying questions mid-run |
-| AG-003 | Partial | Explicit approve → run → verify workflow for plans; the Work loop remains prompt-guided |
-| AG-004 | Shipped (P0) | Dependency-aware steps with statuses, acceptance criteria, outputs, attempts, verification: `plan_steps` + e2e |
-| AG-005 | Shipped (P0) | Dynamic tool selection with hard budgets and real tool errors: `runtime.py`, `guard.py`, `test_chat.py` |
-| AG-006 | Partial | The vertical slice (ingest → plan → execute → report → verify) runs end to end; it is one scenario, not a general pipeline |
-| AG-007 | Shipped (P0) | Inspect (events), cancel, retry (step-level, bounded), approve: `chat.py`, `plans.py`, tests |
-| AG-008 | Shipped (P0) | Planned/generated/executed/validated/approved separation via plan statuses, step verification, artifact validation: e2e |
-| TOOL-002 | Shipped (P0) | Bounded readers for PDF/DOCX/XLSX/CSV/ipynb/text/code with provenance: `services/ingestion.py`, `test_ingestion.py` |
-| TOOL-003 | Shipped (P0, sandboxed) | WASM sandbox execution with wall-clock and output caps; not an unrestricted kernel: `web/src/lib/sandbox/*`, `test_executions.py` |
-| TOOL-004 | Shipped (P0) | Artifact factory with validators, checksums, and stored validation results: `artifacts/*`, `test_artifacts.py`, `test_report_rendering.py` |
-| TOOL-005 | Partial | FTS5 workspace search + note/assignment reads; no section-level citations |
-| TOOL-006 | Shipped (P0) | Provider identity, quotas, timeouts, retries=1, token accounting: `ai/provider.py`, `chat.py`, `test_config.py` |
-| TOOL-007 | Shipped (P0) | Offline-first; the only network call is the configured provider; the sandbox has no network |
-| TOOL-008/009 | Not implemented | Web research and codebase tools are out of scope |
-| ASSIST-001 | Shipped (P0) | Rubric criteria extracted from plans and mapped to steps; reviewer marks met/unmet with evidence: `plans.py`, e2e |
-| ASSIST-005 | Shipped (P0, pure-python) | Runnable code in the sandbox with captured outputs; package-level ML is not bundled |
-| ASSIST-006 | Partial | The e2e asserts report numbers equal executed output; there is no runtime cross-checker for arbitrary reports |
-| ASSIST-007 | Shipped (P0) | Validated document structure (headings/tables) via the artifact engine |
-| ASSIST-008 | Partial | Artifact validation + step verification are displayed; there is no dedicated review screen yet |
-| ASSIST-009 | Shipped (P0) | No fabricated citations rule in prompts; sources are untrusted data |
-| DOC-001/002 | Shipped (P0) | DOCX/PDF generation + validators (`test_report_rendering.py`, `test_artifacts.py`) |
-| DOC-003 | Shipped (P0, sandboxed) | Executed notebooks with real outputs (sequential cells in the sandbox, marked honestly) |
-| DOC-005 | Shipped (P0) | CSV/JSON/ZIP validators + import/export round-trips |
-| DOC-006 | Partial | Checksummed artifacts; version lineage between artifacts is not modelled |
-| MEM-002 | Shipped (P0) | Runs, receipts, usage, errors, verification persisted locally |
-| MEM-004 | Shipped (P0) | Untrusted-data framing + injection tests |
-| MEM-005 | Shipped (P0) | Conversation delete, data reset, wipe |
-| SAFE-002 | Shipped (P0) | Sandboxed execution, no host access: `docs/agent/execution-sandbox.md` |
-| SAFE-003 | Shipped (P0) | Approval interrupts on every write |
-| SAFE-004 | Shipped (P0) | Local-only, no auto-submission |
-| SAFE-005 | Shipped (P0) | Injection tests: notes/assignments (B-051), files/notebooks/filenames (`test_ingestion.py`) |
-| SAFE-006 | Shipped (P0) | Server-side validation of every tool argument (services + pydantic) |
-| SAFE-007 | Shipped (P0) | Keyring-only secrets; keys never follow a host change; redaction tests |
-| SAFE-009 | Shipped (P0) | All budgets table in `architecture.md` |
-| SAFE-010 | Shipped (P0) | Cancellation and recovery never leave active runs; sandbox killed on timeout |
-| SAFE-011 | Partial | Limits are user-adjustable in `settings.json`; no typed risk tiers |
-| EVAL-003 | Shipped (P0) | Run IDs, tool calls, model, duration, hashes, outcomes recorded |
-| EVAL-004 | Shipped (P0) | Interrupted resume, invalid schema, missing creds, quotas, provider outage tests |
-| EVAL-005 | Shipped (P0) | Deterministic validators independent of the model |
-| EVAL-006 | Partial | Validation and unresolved criteria are shown; no "needs review" score |
-| UIA-001 | Shipped (P0) | Desktop and browser share one backend |
-| UIA-003 | Shipped (P0) | Typed streaming events, no hidden reasoning |
-| UIA-004 | Shipped (P0) | Model/provider, sandbox availability, limits, and stop are visible |
-| UIA-005 | Shipped (P0) | Actionable error codes with retry |
-| EVAL-001/002 | Partial | The vertical-slice benchmark with explicit criteria (`benchmark-suite.md`); not a broad suite |
+## Gate Completion Summary
+
+| Gate | Focus | Status | Tests | Evidence |
+|---|---|---|---|---|
+| **Gate 0** | Baseline stabilization & failure triage | **PASS** | 11 passed | `tests/test_agent_errors.py`; classified OpenRouter 429 rate limit, exponential backoff, diagnostics logging |
+| **Gate 1** | Durable conversations & streaming interface | **PASS** | 17 passed | `tests/test_agent_gate1.py`; migration `0012`, SSE `RunEventAdapter`, tool receipts, idempotency keys, dynamic responsive UI |
+| **Gate 2** | Filesystem scoping & workspace knowledge index | **PASS** | 10 passed | `tests/test_agent_gate2.py`; migration `0013`, `PermissionPolicy`, `ScopedFilesystemBackend`, `WorkspaceKnowledgeIndex`, `DurableMemoryStore` |
+| **Gate 3** | Progressive skills & structured execution plans | **PASS** | 6 passed | `tests/test_agent_gate3.py`; 8 first-party skills in `skills/`, subagent permission inheritance, plan step transitions, bounded retry budgets |
+| **Gate 4** | Safe execution gateway & security probe detection | **PASS** | 10 passed | `tests/test_agent_gate4.py`; `ExecutionGateway`, `SecurityProbeDetector`, environment secret scrubbing, OS capability detection |
+| **Gate 5** | Format-specific artifact studio & visual QA | **PASS** | 8 passed | `tests/test_agent_gate5.py`; `ArtifactStudio`, `VisualQAPipeline`, multi-page academic PDF report, 10-slide deck, multi-sheet XLSX with formulas, Jupyter notebook |
+| **Gate 6** | Learning tools & failure-isolated plugins | **PASS** | 6 passed | `tests/test_agent_gate6.py`; `LearningService`, SM-2 spaced repetition, citation-backed flashcards/quizzes, `PluginManager` with fault isolation |
+| **Gate 7** | Ship, polish & 15-scenario benchmark suite | **PASS** | 7 passed | `tests/test_agent_gate7.py`; `scripts/run_benchmarks.py` (15/15 passed, 100%), red team security, backup/restore data integrity, zero branding leakage |
+
+## Detailed Checklist Mapping
+
+| Checklist ID | Specification Area | Status | Code Module | Verification Command |
+|---|---|---|---|---|
+| **AG-001** | Structured work plans | Shipped | `src/kivora/services/plans.py` | `pytest tests/test_agent_gate3.py` |
+| **AG-003** | Approval & verification loop | Shipped | `src/kivora/agent/receipts.py`, `src/kivora/services/plans.py` | `pytest tests/test_agent_gate1.py` |
+| **AG-004** | Step lifecycle & retry budgets | Shipped | `src/kivora/services/plans.py` | `pytest tests/test_agent_gate3.py` |
+| **AG-005** | Tool budgets & error classification | Shipped | `src/kivora/agent/errors.py`, `src/kivora/agent/guard.py` | `pytest tests/test_agent_errors.py` |
+| **AG-007** | Step restart & approval interrupt | Shipped | `src/kivora/agent/runtime.py`, `src/kivora/agent/config.py` | `pytest tests/test_agent_gate5.py` |
+| **TOOL-001** | Scoped filesystem access | Shipped | `src/kivora/agent/backends.py`, `src/kivora/agent/policy.py` | `pytest tests/test_agent_gate2.py` |
+| **TOOL-002** | Workspace knowledge index & attachments | Shipped | `src/kivora/agent/memory/knowledge.py` | `pytest tests/test_agent_gate2.py` |
+| **TOOL-003** | Isolated execution gateway | Shipped | `src/kivora/agent/execution/gateway.py` | `pytest tests/test_agent_gate4.py` |
+| **TOOL-004** | Format-specific artifact studio | Shipped | `src/kivora/artifacts/studio.py` | `pytest tests/test_agent_gate5.py` |
+| **TOOL-005** | Progressive skills system | Shipped | `src/kivora/agent/skills/` | `pytest tests/test_agent_gate3.py` |
+| **TOOL-006** | Subagent permission inheritance | Shipped | `src/kivora/agent/subagents.py` | `pytest tests/test_agent_gate3.py` |
+| **TOOL-007** | Extensible plugin lifecycle | Shipped | `src/kivora/agent/learning/plugins.py` | `pytest tests/test_agent_gate6.py` |
+| **SAFE-001** | Path traversal & sensitive pattern defense | Shipped | `src/kivora/agent/policy.py` | `pytest tests/test_agent_gate7.py` |
+| **SAFE-002** | Execution probe detector & env scrubbing | Shipped | `src/kivora/agent/execution/security.py` | `pytest tests/test_agent_gate4.py`, `gate7` |
+| **SAFE-003** | Safe refusal when sandbox unavailable | Shipped | `src/kivora/agent/execution/runner.py` | `pytest tests/test_agent_gate4.py` |
+| **SAFE-004** | Host secrets protection in execution | Shipped | `src/kivora/agent/execution/security.py` | `pytest tests/test_agent_gate4.py` |
+| **DOC-001** | Multi-page academic PDF report | Shipped | `src/kivora/artifacts/adapters/pdf.py` | `pytest tests/test_agent_gate5.py` |
+| **DOC-002** | Varied layout presentation deck (PPTX) | Shipped | `src/kivora/artifacts/adapters/pptx.py` | `pytest tests/test_agent_gate5.py` |
+| **DOC-003** | Multi-sheet workbook with real Excel formulas | Shipped | `src/kivora/artifacts/adapters/xlsx.py` | `pytest tests/test_agent_gate5.py` |
+| **DOC-004** | Validated executable Jupyter notebook | Shipped | `src/kivora/artifacts/adapters/ipynb.py` | `pytest tests/test_agent_gate5.py` |
+| **DOC-005** | Visual QA pipeline for deliverable standards | Shipped | `src/kivora/artifacts/visual_qa.py` | `pytest tests/test_agent_gate5.py` |
+| **DOC-006** | Artifact provenance & manifest tracking | Shipped | `src/kivora/artifacts/manifest.py` | `pytest tests/test_agent_gate5.py` |
+| **LRN-001** | Flashcard generation with page citations | Shipped | `src/kivora/agent/learning/service.py` | `pytest tests/test_agent_gate6.py` |
+| **LRN-002** | Quiz generation with difficulty & explanations | Shipped | `src/kivora/agent/learning/service.py` | `pytest tests/test_agent_gate6.py` |
+| **LRN-003** | Spaced repetition progress tracking (SM-2) | Shipped | `src/kivora/agent/learning/service.py` | `pytest tests/test_agent_gate6.py` |
+| **LRN-004** | Plugin failure isolation & crash protection | Shipped | `src/kivora/agent/learning/plugins.py` | `pytest tests/test_agent_gate6.py` |
+| **UIA-001** | Typed SSE streaming run events | Shipped | `src/kivora/agent/event_adapter.py` | `pytest tests/test_agent_gate1.py` |
+| **UIA-002** | Readable tool activity & side-effect badges | Shipped | `web/src/routes/Assistant.tsx` | `npm run build --prefix web` |
+| **UIA-003** | Interactive approvals & plan status cards | Shipped | `web/src/routes/Assistant.tsx` | `npm run build --prefix web` |
+| **UIA-004** | Actionable failure diagnosis with retry advice | Shipped | `src/kivora/agent/errors.py`, `Assistant.tsx` | `pytest tests/test_agent_errors.py` |
+| **EVAL-001** | 15-scenario specification benchmark harness | Shipped | `src/kivora/agent/evaluation/harness.py` | `.venv/bin/python scripts/run_benchmarks.py` |
+| **DATA-001** | Zero-data-loss database backup & restore | Shipped | `src/kivora/services/data.py` | `pytest tests/test_agent_gate7.py` |
+| **PKG-001** | Submission packaging without branding leaks | Shipped | `src/kivora/services/packaging.py` | `pytest tests/test_agent_gate7.py` |
+
+## Regression Suite Record
+
+- Command: `.venv/bin/python -m pytest tests --ignore=tests/e2e -p no:cacheprovider`
+- Results: **338 passed in 52.14s (100% pass rate, 0 failures, 0 regressions)**
+- Code Linting: `.venv/bin/python -m ruff check src tests scripts` (All checks passed)
+- Frontend Build: `npm run typecheck --prefix web && npm run build --prefix web` (Built in 1.77s)

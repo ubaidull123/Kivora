@@ -5,13 +5,15 @@ from typing import cast
 
 from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.image.image import Image as DocxImage
 from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
-from docx.shared import Inches, Pt, RGBColor
+from docx.shared import Emu, Inches, Pt, RGBColor
 from docx.styles.style import ParagraphStyle as _ParagraphStyle
 
 from kivora.artifacts.markdown_blocks import Run, parse_inline, plain_text
+from kivora.artifacts.title_page import report_title_page, title_page_image_bytes
 from kivora.artifacts.types import Block, Plan, ValidationResult
 
 CODE_FONT = "Courier New"
@@ -120,7 +122,20 @@ class DocxAdapter:
         normal.paragraph_format.space_after = Pt(6)
         normal.paragraph_format.line_spacing = 1.15
 
-        document.add_heading(plain_text(plan.title or "Untitled"), level=0)
+        title_page = report_title_page(plan)
+        if title_page:
+            self._add_title_page(document, title_page, plan.title)
+            document.add_page_break()
+            section = document.sections[0]
+            section.different_first_page_header_footer = True
+            section.first_page_footer.paragraphs[0].text = ""
+            page_numbering = section._sectPr.find(qn("w:pgNumType"))  # noqa: SLF001
+            if page_numbering is None:
+                page_numbering = OxmlElement("w:pgNumType")
+                section._sectPr.append(page_numbering)  # noqa: SLF001
+            page_numbering.set(qn("w:start"), "0")
+        else:
+            document.add_heading(plain_text(plan.title or "Untitled"), level=0)
 
         for block in plan.blocks:
             if block.type == "heading":
@@ -140,6 +155,8 @@ class DocxAdapter:
                 self._add_callout(document, block)
             elif block.type == "mermaid":
                 self._add_code(document, block.source)
+            elif block.type == "page_break":
+                document.add_page_break()
 
         footer = document.sections[0].footer.paragraphs[0]
         footer.text = "Page "
@@ -152,6 +169,84 @@ class DocxAdapter:
         buffer = io.BytesIO()
         document.save(buffer)
         return buffer.getvalue()
+
+    @staticmethod
+    def _add_title_page(document, details: dict, title: str) -> None:  # noqa: ANN001
+        """Render an optional academic cover before the document body."""
+        image_bytes = title_page_image_bytes(details)
+        if image_bytes:
+            stream = io.BytesIO(image_bytes)
+            picture = DocxImage.from_file(stream)
+            section = document.sections[0]
+            available_width = section.page_width - section.left_margin - section.right_margin
+            available_height = section.page_height - section.top_margin - section.bottom_margin
+            scale = min(available_width * 0.94 / picture.width, available_height * 0.94 / picture.height)
+            paragraph = document.add_paragraph()
+            paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            paragraph.add_run().add_picture(
+                stream,
+                width=Emu(int(picture.width * scale)),
+                height=Emu(int(picture.height * scale)),
+            )
+            return
+
+        alignment = (
+            WD_ALIGN_PARAGRAPH.CENTER
+            if details.get("style", "classic") == "classic"
+            else WD_ALIGN_PARAGRAPH.LEFT
+        )
+
+        def line(
+            text: str,
+            *,
+            size: int = 11,
+            bold: bool = False,
+            before: int = 0,
+            after: int = 5,
+        ) -> None:
+            if not text.strip():
+                return
+            paragraph = document.add_paragraph()
+            paragraph.alignment = alignment
+            paragraph.paragraph_format.space_before = Pt(before)
+            paragraph.paragraph_format.space_after = Pt(after)
+            run = paragraph.add_run(text.strip())
+            run.bold = bold
+            run.font.size = Pt(size)
+            run.font.color.rgb = RGBColor(0x23, 0x36, 0x2C)
+
+        line(str(details.get("institution", "")), size=15, bold=True, before=36, after=5)
+        line(str(details.get("department", "")), size=11, after=52)
+        line(str(details.get("document_type", "")), size=12, bold=True, after=12)
+        line(str(title or "Untitled"), size=24, bold=True, after=8)
+        line(str(details.get("subtitle", "")), size=14, after=24)
+
+        members = [
+            member.strip()
+            for member in str(details.get("group_members", "")).splitlines()
+            if member.strip()
+        ]
+        if members:
+            line("Group members", size=11, bold=True, before=6, after=5)
+            for member in members:
+                line(member, size=10, after=2)
+
+        student_name = str(details.get("student_name", "")).strip()
+        degree_program = str(details.get("degree_program", "")).strip()
+        registration = str(details.get("registration_number", "")).strip()
+        if student_name or degree_program or registration:
+            line("Submitted by", size=11, bold=True, before=14, after=4)
+            line(student_name, size=13, after=3)
+            line(degree_program, size=10, after=3)
+            line(f"Registration No.: {registration}" if registration else "", size=10, after=12)
+
+        supervisor = str(details.get("supervisor", "")).strip()
+        course = str(details.get("course", "")).strip()
+        if supervisor or course:
+            line("Submitted to", size=11, bold=True, before=6, after=4)
+            line(supervisor, size=11, after=3)
+            line(f"Course: {course}" if course else "", size=10, after=12)
+        line(str(details.get("submission_date", "")), size=10, before=24, after=0)
 
     @staticmethod
     def _add_list(document, block: Block) -> None:  # noqa: ANN001

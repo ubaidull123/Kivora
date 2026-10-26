@@ -6,19 +6,22 @@ import {
   CalendarDays,
   CircleAlert,
   FileText,
+  Presentation,
+  Table2,
+  Code2,
   Home,
   ListChecks,
   Menu,
+  MessagesSquare,
   PanelLeftClose,
   PanelLeftOpen,
   Search,
   Settings,
-  Sparkles,
   StickyNote,
   X,
 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
-import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import { cn } from "../lib/utils";
 import { ThemeToggle } from "./ThemeToggle";
@@ -34,6 +37,15 @@ const groups = [
     ],
   },
   {
+    label: "Workspaces",
+    items: [
+      { to: "/workspaces/slides", label: "Slides", icon: Presentation },
+      { to: "/workspaces/documents", label: "Documents", icon: FileText },
+      { to: "/workspaces/data", label: "Data", icon: Table2 },
+      { to: "/workspaces/code", label: "Code", icon: Code2 },
+    ],
+  },
+  {
     label: "Plan",
     items: [
       { to: "/upcoming", label: "Upcoming", icon: CalendarClock },
@@ -44,7 +56,7 @@ const groups = [
     label: "Library",
     items: [
       { to: "/artifacts", label: "Files", icon: FileText },
-      { to: "/assistant", label: "Agent", icon: Sparkles },
+      { to: "/assistant", label: "Chat", icon: MessagesSquare },
       { to: "/activity", label: "Activity", icon: Activity },
     ],
   },
@@ -56,14 +68,14 @@ function BrandMark() {
   return (
     <span
       aria-hidden="true"
-      className="relative flex h-8 w-8 items-center justify-center rounded-[10px] bg-ink-1"
+      className="relative flex h-8 w-8 items-center justify-center rounded-[10px] bg-[#5547f5]"
     >
-      <span className="font-display text-[17px] font-semibold leading-none text-paper">
+      <span className="font-display text-[17px] font-semibold leading-none text-white">
         K
       </span>
       <span
         aria-hidden
-        className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-accent"
+        className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-lime"
       />
     </span>
   );
@@ -147,7 +159,7 @@ function Navigation({
                   aria-label={collapsed ? item.label : undefined}
                   className={({ isActive }) =>
                     cn(
-                      "relative flex h-8 items-center rounded-lg text-[13px] font-medium transition-colors duration-150",
+        "relative flex h-9 items-center rounded-xl text-[13px] font-medium transition-colors duration-150",
                       collapsed ? "justify-center px-0" : "gap-2.5 px-2.5",
                       isActive
                         ? "bg-surface-2 text-ink-1"
@@ -245,7 +257,7 @@ function SidebarContents({
           aria-label={collapsed ? "Settings" : undefined}
           className={({ isActive }) =>
             cn(
-              "relative flex h-8 items-center rounded-lg text-[13px] font-medium transition-colors duration-150",
+              "relative flex h-9 items-center rounded-xl text-[13px] font-medium transition-colors duration-150",
               collapsed ? "justify-center px-0" : "gap-2.5 px-2.5",
               isActive
                 ? "bg-surface-2 text-ink-1"
@@ -307,6 +319,8 @@ function SidebarContents({
 
 export function AppShell() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const isChatPage = location.pathname === "/assistant";
   const [search, setSearch] = useState("");
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => {
@@ -373,7 +387,7 @@ export function AppShell() {
       <aside
         id="app-sidebar"
         className={cn(
-          "fixed inset-y-0 left-0 z-20 hidden flex-col border-r border-border bg-paper transition-[width] duration-200 md:flex",
+          "app-sidebar fixed inset-y-0 left-0 z-20 hidden flex-col border-r border-border bg-paper transition-[width] duration-200 md:flex",
           collapsed ? "w-[68px]" : "w-[232px]",
         )}
       >
@@ -391,7 +405,7 @@ export function AppShell() {
             className="absolute inset-0 bg-ink-1/30 backdrop-blur-[2px]"
             onClick={() => setDrawerOpen(false)}
           />
-          <aside className="relative flex h-full w-72 max-w-[85vw] flex-col border-r border-border bg-paper shadow-xl">
+          <aside className="app-sidebar relative flex h-full w-72 max-w-[85vw] flex-col border-r border-border bg-paper shadow-xl">
             <SidebarContents
               collapsed={false}
               onNavigate={() => setDrawerOpen(false)}
@@ -406,7 +420,7 @@ export function AppShell() {
           collapsed ? "md:pl-[68px]" : "md:pl-[232px]",
         )}
       >
-        <header className="sticky top-0 z-10 flex h-14 items-center justify-between gap-4 bg-paper/90 px-4 backdrop-blur md:px-8">
+        <header className="sticky top-0 z-10 flex h-13 items-center justify-between gap-4 bg-paper/90 px-4 backdrop-blur md:px-8">
           <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
@@ -449,8 +463,8 @@ export function AppShell() {
               to="/assistant"
               className="hidden h-8 items-center gap-1.5 rounded-lg bg-surface-2 px-2.5 text-[12px] font-medium text-ink-2 transition-colors hover:text-ink-1 sm:flex"
             >
-              <Sparkles className="h-3.5 w-3.5 text-accent" />
-              Agent
+              <MessagesSquare className="h-3.5 w-3.5 text-accent" />
+              Chat
             </Link>
             <ThemeToggle className="md:hidden" />
             <div className="hidden sm:block">
@@ -462,7 +476,12 @@ export function AppShell() {
         <main
           id="main-content"
           tabIndex={-1}
-          className="mx-auto w-full max-w-[1080px] px-4 py-7 md:px-8 md:py-10"
+          className={cn(
+            "mx-auto w-full",
+            isChatPage
+              ? "h-[calc(100dvh-3.5rem)] max-w-none overflow-hidden px-3 py-3 md:px-5 md:py-4"
+              : "max-w-[1200px] px-4 py-5 md:px-8 md:py-6",
+          )}
         >
           <Outlet />
         </main>

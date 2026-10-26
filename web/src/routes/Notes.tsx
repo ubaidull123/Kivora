@@ -70,8 +70,8 @@ export default function Notes() {
     <div className="space-y-6">
       <PageHeader
         eyebrow="Notes"
-        title="What you are learning"
-        description="Notes save as you type. Attach files when you need to."
+        title="Notes"
+        description="Auto-saved. Attach files anytime."
         actions={
           <>
             <Link to="/search">

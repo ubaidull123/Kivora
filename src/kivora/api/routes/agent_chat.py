@@ -5,9 +5,10 @@ import json
 import time
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from fastapi.responses import Response, StreamingResponse
 
+from kivora.agent.event_adapter import envelope
 from kivora.api.deps import get_context
 from kivora.core.context import AppContext
 from kivora.schemas import (
@@ -166,9 +167,10 @@ def send_message(
     service = ChatService(context)
     try:
         started = service.start_message(conversation_id, payload)
-        registry.start(
-            context, started.run.id, started.run.conversation_id
-        )
+        if not started.duplicate:
+            registry.start(
+                context, started.run.id, started.run.conversation_id
+            )
         return started
     except Exception as exc:  # noqa: BLE001
         raise _error(exc) from exc
@@ -270,6 +272,7 @@ def cancel_run(
         return {"run_id": run_id, "status": "cancelled"}
     try:
         task = registry.cancel(run_id)
+        service.mark_cancelling(run_id)
     except ChatTaskNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -278,32 +281,72 @@ def cancel_run(
     return {"run_id": task.run_id, "status": "cancelling"}
 
 
+def _sse(item: dict[str, Any]) -> str:
+    event = str(item.pop("event"))
+    return (
+        f"id: {item['seq']}\n"
+        f"event: {event}\n"
+        f"data: {json.dumps(item, ensure_ascii=False)}\n\n"
+    )
+
+
 @router.get("/agent/runs/{run_id}/events")
 async def run_events(
     run_id: str,
-    after: int = Query(default=0, ge=0, le=10_000),
+    after: int = Query(default=0, ge=0, le=1_000_000),
+    last_event_id: str | None = Header(default=None, alias="Last-Event-ID"),
+    context: AppContext = Depends(get_context),
 ) -> StreamingResponse:
-    try:
-        task = registry.get(run_id)
-    except ChatTaskNotFoundError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail={"code": "chat_run_not_found", "message": "Run not found"},
-        ) from exc
+    """Ordered, resumable SSE stream.
 
-    async def events():  # noqa: ANN202
-        seen = after
+    ``Last-Event-ID`` (sent automatically by ``EventSource`` on reconnect) or
+    ``?after=`` selects where to resume. Live runs stream from memory; finished
+    runs and runs from before a restart replay from the durable journal.
+    """
+    resume_from = after
+    if last_event_id is not None:
+        try:
+            resume_from = max(resume_from, int(last_event_id))
+        except ValueError:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={
+                    "code": "invalid_last_event_id",
+                    "message": "Last-Event-ID must be an event number.",
+                },
+            ) from None
+    service = ChatService(context)
+    task = registry.maybe_get(run_id)
+    if task is None:
+        try:
+            service.get_run(run_id)  # 404 when the run truly does not exist
+        except ChatNotFoundError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail={"code": "chat_run_not_found", "message": "Run not found"},
+            ) from exc
+
+    async def replay():  # noqa: ANN202
+        for item in service.journal_after(run_id, resume_from):
+            yield _sse(item)
+
+    async def live():  # noqa: ANN202
+        assert task is not None
+        seen = resume_from
         last_keepalive = time.monotonic()
         while True:
             pending = task.after(seen)
             for item in pending:
                 seen = item.seq
-                payload = {"seq": item.seq, **item.data}
-                yield (
-                    f"id: {item.seq}\n"
-                    f"event: {item.event}\n"
-                    f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
+                payload = envelope(
+                    run_id=run_id,
+                    seq=item.seq,
+                    event=item.event,
+                    data=item.data,
+                    timestamp=item.created_at,
                 )
+                payload["event"] = item.event
+                yield _sse(payload)
             if task.terminal() and not task.after(seen):
                 break
             if time.monotonic() - last_keepalive >= 15:
@@ -312,13 +355,24 @@ async def run_events(
             await asyncio.sleep(0.12)
 
     return StreamingResponse(
-        events(),
+        live() if task is not None else replay(),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",
             "X-Accel-Buffering": "no",
         },
     )
+
+
+@router.get("/agent/runs/{run_id}/receipts")
+def run_receipts(
+    run_id: str, service: ChatService = Depends(_service)
+) -> dict[str, Any]:
+    """Tool receipts for a run: what actually executed, with outcomes."""
+    try:
+        return {"run_id": run_id, "receipts": service.list_receipts(run_id)}
+    except Exception as exc:  # noqa: BLE001
+        raise _error(exc) from exc
 
 
 @router.get("/agent/capabilities")

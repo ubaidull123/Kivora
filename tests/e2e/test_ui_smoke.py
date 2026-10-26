@@ -66,7 +66,7 @@ def test_settings_page_has_profile_and_ai(page: Page) -> None:
 
     page.get_by_role("link", name="Settings").first.click()
     expect(
-        page.get_by_role("heading", name="Everything stays on this device.")
+        page.get_by_role("heading", name="Settings")
     ).to_be_visible()
     expect(page.get_by_text("AI provider")).to_be_visible()
     expect(page.get_by_text("Local data")).to_be_visible()

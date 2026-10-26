@@ -58,6 +58,10 @@ class AppPaths:
         return self.root / "backups"
 
     @property
+    def scratch(self) -> Path:
+        return self.root / "scratch"
+
+    @property
     def logs(self) -> Path:
         return self.root / "logs"
 
@@ -72,6 +76,7 @@ class AppPaths:
             self.attachments,
             self.backups,
             self.logs,
+            self.scratch,
         ):
             path.mkdir(parents=True, exist_ok=True)
         return self
