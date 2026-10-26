@@ -781,6 +781,16 @@ class PlanExtractResponse(BaseModel):
     plan: PlanOut
 
 
+class PlanStepRunOut(BaseModel):
+    id: str
+    status: str
+    conversation_id: str
+
+
+class PlanStepRunsOut(BaseModel):
+    runs: list[PlanStepRunOut]
+
+
 class PackageOut(BaseModel):
     artifact: ArtifactOut
     manifest: dict[str, Any]

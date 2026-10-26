@@ -14,6 +14,7 @@ carry verification evidence recorded by the runner (never the model's word).
 
 from __future__ import annotations
 
+from pathlib import PurePosixPath
 from typing import cast
 
 from pydantic import BaseModel, Field
@@ -77,21 +78,28 @@ def proposal_to_create(
     schema's limits here so a runaway provider answer cannot create an
     oversized or malformed plan.
     """
-    steps = [
-        PlanStepIn(
-            title=str(step.title).strip()[:200],
-            detail=str(step.detail).strip()[:5_000],
-            depends_on=[
-                reference
-                for reference in step.depends_on
-                if isinstance(reference, int) and 0 <= reference < len(proposal.steps)
-            ][:12],
-            acceptance=str(step.acceptance).strip()[:2_000],
-            deliverable_path=(step.deliverable_path or "").strip()[:200] or None,
-            deliverable_format=(step.deliverable_format or "").strip()[:24] or None,
+    steps: list[PlanStepIn] = []
+    for step in proposal.steps[:24]:
+        deliverable_path, deliverable_format = normalize_deliverable(
+            (step.deliverable_path or "").strip()[:200],
+            (step.deliverable_format or "").strip()[:24],
+            strict=False,
         )
-        for step in proposal.steps[:24]
-    ]
+        steps.append(
+            PlanStepIn(
+                title=str(step.title).strip()[:200],
+                detail=str(step.detail).strip()[:5_000],
+                depends_on=[
+                    reference
+                    for reference in step.depends_on
+                    if isinstance(reference, int)
+                    and 0 <= reference < len(proposal.steps)
+                ][:12],
+                acceptance=str(step.acceptance).strip()[:2_000],
+                deliverable_path=deliverable_path,
+                deliverable_format=deliverable_format,
+            )
+        )
     return PlanCreate(
         assignment_id=assignment_id,
         title=str(proposal.title).strip()[:200] or "Work plan",
@@ -138,6 +146,37 @@ class PlanNotFoundError(LookupError):
 
 class PlanValidationError(ValueError):
     pass
+
+
+def normalize_deliverable(
+    path: str | None, fmt: str | None, *, strict: bool = True
+) -> tuple[str | None, str | None]:
+    """The canonical deliverable declaration for a plan step.
+
+    Planner and user input arrive as "DOCX", ".docx", or a bare file name.
+    The Work scope, the artifact engine, and the producer all compare
+    lowercase format ids, so every declaration is canonicalized here. A
+    missing format is inferred from the file extension. With strict=False
+    (planner output) an unusable declaration is dropped rather than failing
+    the whole plan.
+    """
+    from kivora.artifacts import default_registry
+
+    file_name = (path or "").strip() or None
+    declared = (fmt or "").strip().lower().lstrip(".") or None
+    if declared is None and file_name:
+        declared = PurePosixPath(file_name).suffix.lower().lstrip(".") or None
+    if file_name is None and declared is None:
+        return None, None
+    supported = set(default_registry().formats())
+    if declared not in supported:
+        if strict:
+            raise PlanValidationError(
+                f"Deliverable format {declared or '(none)'} is not supported; "
+                f"use one of: {', '.join(sorted(supported))}"
+            )
+        return None, None
+    return file_name, declared
 
 
 class PlanConflictError(RuntimeError):
@@ -253,12 +292,31 @@ class PlanService:
                 step.detail = payload.detail
             if payload.acceptance is not None:
                 step.acceptance = payload.acceptance
-            if payload.deliverable_path is not None:
-                step.deliverable_path = payload.deliverable_path or None
-            if payload.deliverable_format is not None:
-                step.deliverable_format = payload.deliverable_format or None
+            if (
+                payload.deliverable_path is not None
+                or payload.deliverable_format is not None
+            ):
+                step.deliverable_path, step.deliverable_format = normalize_deliverable(
+                    (
+                        payload.deliverable_path
+                        if payload.deliverable_path is not None
+                        else step.deliverable_path
+                    ),
+                    (
+                        payload.deliverable_format
+                        if payload.deliverable_format is not None
+                        else step.deliverable_format
+                    ),
+                )
             if payload.depends_on is not None:
                 self._validate_depends_on(payload.depends_on, step.position, plan)
+                # An edit must keep the whole plan executable, not just this step.
+                edges = [
+                    list(item.depends_on)
+                    for item in sorted(plan.steps, key=lambda item: item.position)
+                ]
+                edges[step.position] = list(payload.depends_on)
+                self._assert_acyclic_edges(edges)
                 step.depends_on = list(payload.depends_on)
             plan.updated_at = utcnow()
             session.commit()
@@ -315,6 +373,21 @@ class PlanService:
                 raise PlanConflictError(
                     f"A {step.status} step cannot move to {payload.status}"
                 )
+            if payload.status == "done":
+                evidence = (
+                    payload.verification
+                    if payload.verification is not None
+                    else step.verification
+                )
+                if evidence is None:
+                    raise PlanValidationError(
+                        "A step cannot be marked done without verification evidence"
+                    )
+                if evidence.get("ok") is not True:
+                    raise PlanValidationError(
+                        "A step can only be marked done with passing verification "
+                        "(ok: true); a failed check leaves it open"
+                    )
             if payload.status == "in_progress" and step.status in {
                 "pending",
                 "failed",
@@ -333,14 +406,30 @@ class PlanService:
                 if payload.verification is not None
                 else step.verification
             )
-            if payload.status == "done" and step.verification is None:
-                raise PlanValidationError(
-                    "A step cannot be marked done without verification evidence"
-                )
             plan.updated_at = utcnow()
             session.commit()
             session.refresh(plan)
             return self._to_out(plan)
+
+    def step_runs(self, plan_id: str, step_id: str) -> list[dict[str, str]]:
+        """The most recent Agent runs made for one step, newest first."""
+        from kivora.models import ChatRun
+
+        with self.context.db.session() as session:
+            self._plan(session, plan_id)
+            self._step(session, plan_id, step_id)
+            rows = session.scalars(
+                select(ChatRun).order_by(ChatRun.started_at.desc()).limit(500)
+            ).all()
+            return [
+                {
+                    "id": row.id,
+                    "status": row.status,
+                    "conversation_id": row.conversation_id,
+                }
+                for row in rows
+                if (row.result_json or {}).get("plan_step_id") == step_id
+            ][:5]
 
     def mark_criterion(
         self, plan_id: str, criterion_id: str, status: RubricStatus, evidence: str = ""
@@ -408,13 +497,17 @@ class PlanService:
 
     @staticmethod
     def _assert_acyclic(steps: list[PlanStepIn]) -> None:
+        PlanService._assert_acyclic_edges([list(step.depends_on) for step in steps])
+
+    @staticmethod
+    def _assert_acyclic_edges(edges: list[list[int]]) -> None:
         resolved: set[int] = set()
-        remaining = set(range(len(steps)))
+        remaining = set(range(len(edges)))
         while remaining:
             ready = {
                 position
                 for position in remaining
-                if all(dep in resolved for dep in steps[position].depends_on)
+                if all(dep in resolved for dep in edges[position])
             }
             if not ready:
                 raise PlanValidationError(
@@ -514,6 +607,9 @@ class PlanService:
 
     @staticmethod
     def _step_row(plan_id: str, position: int, step: PlanStepIn) -> PlanStep:
+        deliverable_path, deliverable_format = normalize_deliverable(
+            step.deliverable_path, step.deliverable_format
+        )
         return PlanStep(
             id=new_id(),
             plan_id=plan_id,
@@ -522,8 +618,8 @@ class PlanService:
             detail=step.detail,
             depends_on=list(step.depends_on),
             acceptance=step.acceptance,
-            deliverable_path=step.deliverable_path,
-            deliverable_format=step.deliverable_format,
+            deliverable_path=deliverable_path,
+            deliverable_format=deliverable_format,
         )
 
     @staticmethod

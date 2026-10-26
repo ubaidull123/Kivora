@@ -25,6 +25,7 @@ from kivora.services.artifacts import ArtifactService
 MAX_PACKAGE_BYTES = 100 * 1024 * 1024
 
 _UNSAFE = re.compile(r"[^A-Za-z0-9._ -]+")
+RESERVED_NAMES = frozenset({"README.md", "manifest.json"})
 
 
 class PackageError(ValueError):
@@ -102,6 +103,10 @@ class PackagingService:
             ]
             artifact_ids: list[str] = []
             for step in steps:
+                # Only a finished step's evidence is shippable; a failed or
+                # skipped step may still hold a draft from an earlier attempt.
+                if step.status != "done":
+                    continue
                 verification = step.verification or {}
                 artifact_id = str(verification.get("artifact_id") or "")
                 if artifact_id and artifact_id not in artifact_ids:
@@ -116,7 +121,6 @@ class PackagingService:
             plan_title = plan.title
             plan_goal = plan.goal
             assignment_id = plan.assignment_id
-            updated_at = plan.updated_at
 
         if not artifacts:
             raise PackageError(
@@ -127,7 +131,10 @@ class PackagingService:
         registry = self.artifacts.registry
         files: list[dict] = []
         entries: list[tuple[str, bytes]] = []
-        used: set[str] = set()
+        # Compared case-insensitively: macOS and Windows extraction treats
+        # "Report.docx" and "report.docx" as one path. The fixed entries are
+        # reserved so a user file can never shadow the README or manifest.
+        used: set[str] = {name.casefold() for name in RESERVED_NAMES}
         for artifact in artifacts:
             try:
                 path = self.artifacts.path_for(artifact)
@@ -139,13 +146,14 @@ class PackagingService:
             except KeyError:
                 extension = f".{artifact.format}"
             name = _safe_name(artifact.title, extension)
-            if name in used:
-                stem = name[: -len(extension)]
-                counter = 2
-                while f"{stem} ({counter}){extension}" in used:
-                    counter += 1
-                name = f"{stem} ({counter}){extension}"
-            used.add(name)
+            stem = name[: -len(extension)]
+            candidate = name
+            counter = 2
+            while candidate.casefold() in used:
+                candidate = f"{stem} ({counter}){extension}"
+                counter += 1
+            name = candidate
+            used.add(name.casefold())
             files.append(
                 {
                     "name": name,
@@ -165,9 +173,8 @@ class PackagingService:
             "title": plan_title,
             "goal": plan_goal,
             "assignment_id": assignment_id,
-            "created_at": (
-                updated_at or datetime.now(UTC)
-            ).isoformat(),
+            # When this package was built, not when the plan last changed.
+            "created_at": datetime.now(UTC).isoformat(),
             "steps": step_rows,
             "rubric": rubric_rows,
             "unresolved": unresolved,

@@ -682,7 +682,7 @@ def test_creator_extracts_a_code_block_for_source_formats(
                 {
                     "type": "code",
                     "language": "python",
-                    "text": "print('hello from kivora')\n",
+                    "text": "print('hello from the workspace')\n",
                 }
             ],
         ),

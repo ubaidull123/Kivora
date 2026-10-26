@@ -374,7 +374,9 @@ def mock_openai_server() -> Iterator[str]:
                         payload,
                     )
                     return
-                lowered = text.casefold()
+                # Intent comes from the student's latest request, not the system
+                # prompt (which mentions reports and notebooks in general).
+                lowered = last_user.casefold()
                 if "notebook" in lowered or "report" in lowered:
                     self._respond_tool_call("list_workspace_files", {}, payload)
                     return

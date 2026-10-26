@@ -1095,6 +1095,10 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ status }),
     }),
+  planStepRuns: (planId: string, stepId: string) =>
+    request<{
+      runs: Array<{ id: string; status: string; conversation_id: string }>;
+    }>(`/api/plans/${planId}/steps/${stepId}/runs`),
   packagePlan: (planId: string) =>
     request<PackageOut>(`/api/plans/${planId}/package`, { method: "POST" }),
   updatePlanStepStatus: (

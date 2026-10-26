@@ -127,3 +127,49 @@ Everything after that is evidence-driven:
   workspace. Repackaging creates a new artifact; lineage is B-101.
 - The package timestamp is provenance, not branding: it names no product and
   is required for auditability.
+
+## QA pass — critical defects fixed
+
+An adversarial pass over plans, evidence, packaging, and the producer found
+these defects. Each is pinned by a regression test in
+`tests/test_phase17_qa.py` or `tests/e2e/test_phase17.py`.
+
+- **Done without passing evidence.** A step could be marked `done` with
+  `verification.ok = false`. `done` now requires `ok: true`.
+- **Failed attempts shipped.** A failed step's earlier draft was packaged. The
+  package now includes files only from `done` steps.
+- **Branding in generated files.** The Agent could write the product name into
+  a file, and the direct-content path fell back to the title "Kivora document".
+  Model-originated plans are scanned before anything is written; the fallback
+  title is now "Untitled document".
+- **Planner casing stalled runs.** A planner value such as `DOCX` (or `.docx`,
+  or an unknown format) silently disabled auto-approval and step completion.
+  Formats are normalized to lowercase ids, a missing format is inferred from
+  the extension, and unsupported formats are rejected (dropped for planner
+  output so one bad step cannot fail the whole plan).
+- **Silent step failure.** A run that ended without its file left the step
+  `in progress` with no reason. The step is now marked `failed` with the
+  reason, the producer stops there, and Produce retries from that step.
+- **Duplicate runs after approval.** Pressing Produce again after approving a
+  held action started a second run for the same step, duplicating the file.
+  The producer now checks the step's latest run first: awaiting approval stops
+  with a message, a running run is awaited, a finished run is checked for its
+  evidence without rerunning.
+- **Corrupted package on extraction.** The ZIP could contain two `README.md`
+  entries, and names differing only by case (`Report.docx` / `report.docx`)
+  collided on macOS and Windows. Names are unique case-insensitively, and the
+  generated `README.md` and `manifest.json` are reserved.
+
+Lower-severity fixes made in the same pass: the manifest `created_at` is the
+package build time (it was the plan's last edit), and an edit to step
+dependencies cannot create a cycle.
+
+## Found and deliberately left open
+
+- A provider rate-limit error currently counts as a failed attempt, so
+  repeated limits can exhaust a step's retries. Tracked as a backlog item.
+- `kivora-export` and `kivora-backup` identifiers remain in exported files.
+  They are data-format identifiers that the import validator depends on, so
+  changing them is a contract decision, not a branding fix.
+- The package card lives in page state, so a reload hides it. The package
+  itself persists as an artifact.

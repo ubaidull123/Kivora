@@ -15,6 +15,7 @@ from kivora.schemas import (
     PlanPatch,
     PlanStepIn,
     PlanStepPatch,
+    PlanStepRunsOut,
     StepStatusUpdate,
 )
 from kivora.services.packaging import (
@@ -127,6 +128,16 @@ def transition_plan(
     except PlanNotFoundError as exc:
         raise _error(exc) from exc
     except (PlanConflictError, PlanValidationError) as exc:
+        raise _error(exc) from exc
+
+
+@router.get("/plans/{plan_id}/steps/{step_id}/runs", response_model=PlanStepRunsOut)
+def list_step_runs(
+    plan_id: str, step_id: str, service: PlanService = Depends(_service)
+) -> PlanStepRunsOut:
+    try:
+        return PlanStepRunsOut(runs=service.step_runs(plan_id, step_id))  # type: ignore[arg-type]
+    except (PlanNotFoundError, PlanConflictError, PlanValidationError) as exc:
         raise _error(exc) from exc
 
 

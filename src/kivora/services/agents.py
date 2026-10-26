@@ -253,6 +253,30 @@ class AgentValidationError(ValueError):
     pass
 
 
+_PRODUCT_NAME = re.compile(r"\bkivora\b", re.IGNORECASE)
+
+
+def assert_no_product_name(plan: Plan) -> None:
+    """Generated files never carry the product name, even if the model wrote it.
+
+    Every string in the plan is checked, so titles, body text, table cells,
+    slides, code, and notebook cells are all covered before anything is written.
+    """
+    pending: list[Any] = [plan.model_dump()]
+    while pending:
+        value = pending.pop()
+        if isinstance(value, str):
+            if _PRODUCT_NAME.search(value):
+                raise AgentValidationError(
+                    "The file would contain the product name, which generated "
+                    "files never include. Remove it and create the file again."
+                )
+        elif isinstance(value, dict):
+            pending.extend(value.values())
+        elif isinstance(value, list):
+            pending.extend(value)
+
+
 class AgentTargetNotFoundError(LookupError):
     pass
 
@@ -1100,6 +1124,7 @@ class AgentService:
             plan, input_tokens, output_tokens = self._plan_with_retries(
                 creator_model, messages, request, cancel_event, on_stage
             )
+            assert_no_product_name(plan)
             self._check_cancel(cancel_event)
             self._stage(on_stage, "saving")
             artifact = ArtifactService(self.context).create_from_plan(
@@ -1189,7 +1214,7 @@ class AgentService:
         first_line = next((line.lstrip("# ").strip() for line in text.splitlines() if line.strip()), "")
         final_title = (
             plain_text((title or "").strip() or document_title or first_line)[:200]
-            or "Kivora document"
+            or "Untitled document"
         )
         if format == "pptx":
             plan = Plan(format=format, title=final_title, slides=markdown_to_slides(text, final_title))
@@ -1197,6 +1222,7 @@ class AgentService:
             plan = Plan(format=format, title=final_title, blocks=blocks)
         if not self._plan_has_content(plan):
             raise AgentValidationError("The content has no usable text.")
+        assert_no_product_name(plan)
 
         started = time.perf_counter()
         with self.context.db.session() as session:
@@ -1369,6 +1395,7 @@ class AgentService:
             request.request,
             request.format,
         )
+        assert_no_product_name(plan)
         artifact = ArtifactService(self.context).create_from_plan(
             plan,
             note_id=request.note_id,

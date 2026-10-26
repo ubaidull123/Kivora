@@ -242,6 +242,7 @@ in [`PHASE-15.md`](PHASE-15.md). The phase exits on the Task 4 vertical slice.
 | B-099 | Studio | Server-side continuation when the browser closes (sandbox or evidence replay) | The producer is browser-bound because the sandbox is browser-side | Later | P2 | Open |
 | B-100 | Sandbox | Science runtime pack (NumPy, pandas, matplotlib, scikit-learn) in the WASM sandbox | Coursework beyond the standard library needs the scientific stack | Phase 18 | P1 | Open |
 | B-101 | Packages | Package version history and repackaging lineage | Each package is a new artifact; comparing versions is manual | Later | P2 | Open |
+| B-102 | Studio | A provider rate-limit should wait and retry, not count as a failed step attempt | Repeated limits can exhaust a step's retries and block it | Phase 18 | P1 | Open |
 
 ### Phase 13 follow-ups
 
