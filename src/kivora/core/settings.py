@@ -27,7 +27,7 @@ SETTINGS_COMMENT = (
 
 @dataclass(frozen=True)
 class UserSettings:
-    chat_per_minute: int = 10
+    chat_per_minute: int = 60
     agent_tool_call_limit: int = 8
     agent_wall_seconds: int = 180
     agent_recursion_limit: int = 36

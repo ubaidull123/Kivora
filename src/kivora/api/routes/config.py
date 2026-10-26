@@ -9,6 +9,8 @@ from kivora.core.context import AppContext
 from kivora.core.secrets import SecretStoreError
 from kivora.schemas import (
     AIModelProbeOut,
+    AIModelsRequest,
+    AIModelsResponse,
     AITestRequest,
     AITestResponse,
     APIKeyUpdate,
@@ -97,6 +99,21 @@ def list_ai_providers() -> list[dict]:
         }
         for key, value in PROVIDER_PRESETS.items()
     ]
+
+
+@router.post("/ai/models", response_model=AIModelsResponse)
+def list_models(
+    payload: AIModelsRequest, context: AppContext = Depends(get_context)
+) -> AIModelsResponse:
+    try:
+        return settings_service.list_models(context, payload)
+    except ConfigValidationError as exc:
+        raise _config_validation_error(exc) from exc
+    except SecretStoreError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "secret_store_failed", "message": str(exc)},
+        ) from exc
 
 
 @router.post("/ai/test", response_model=AITestResponse)

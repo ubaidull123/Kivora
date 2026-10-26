@@ -9,6 +9,8 @@ import {
   Home,
   ListChecks,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   Search,
   Settings,
   Sparkles,
@@ -16,7 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
-import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import { cn } from "../lib/utils";
 import { ThemeToggle } from "./ThemeToggle";
@@ -48,9 +50,14 @@ const groups = [
   },
 ];
 
+const SIDEBAR_KEY = "kivora:sidebar-collapsed";
+
 function BrandMark() {
   return (
-    <span className="relative flex h-8 w-8 items-center justify-center rounded-[10px] bg-ink-1">
+    <span
+      aria-hidden="true"
+      className="relative flex h-8 w-8 items-center justify-center rounded-[10px] bg-ink-1"
+    >
       <span className="font-display text-[17px] font-semibold leading-none text-paper">
         K
       </span>
@@ -105,12 +112,28 @@ function HealthStatus({ compact = false }: { compact?: boolean }) {
   );
 }
 
-function Navigation({ onNavigate }: { onNavigate?: () => void }) {
+function Navigation({
+  onNavigate,
+  collapsed = false,
+}: {
+  onNavigate?: () => void;
+  collapsed?: boolean;
+}) {
   return (
-    <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4" aria-label="Main navigation">
+    <nav
+      className={cn(
+        "flex-1 space-y-5 overflow-y-auto py-4",
+        collapsed ? "px-2" : "px-3",
+      )}
+      aria-label="Main navigation"
+    >
       {groups.map((group) => (
         <div key={group.label}>
-          <p className="label-caps px-2 pb-1.5">{group.label}</p>
+          {collapsed ? (
+            <div aria-hidden className="mx-auto mb-2 h-px w-6 bg-border" />
+          ) : (
+            <p className="label-caps px-2 pb-1.5">{group.label}</p>
+          )}
           <div className="space-y-0.5">
             {group.items.map((item) => {
               const Icon = item.icon;
@@ -120,9 +143,12 @@ function Navigation({ onNavigate }: { onNavigate?: () => void }) {
                   to={item.to}
                   end={item.to === "/"}
                   onClick={onNavigate}
+                  title={collapsed ? item.label : undefined}
+                  aria-label={collapsed ? item.label : undefined}
                   className={({ isActive }) =>
                     cn(
-                      "relative flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-[13px] font-medium transition-colors duration-150",
+                      "relative flex h-8 items-center rounded-lg text-[13px] font-medium transition-colors duration-150",
+                      collapsed ? "justify-center px-0" : "gap-2.5 px-2.5",
                       isActive
                         ? "bg-surface-2 text-ink-1"
                         : "text-ink-2 hover:bg-surface-2/60 hover:text-ink-1",
@@ -134,7 +160,10 @@ function Navigation({ onNavigate }: { onNavigate?: () => void }) {
                       {isActive ? (
                         <span
                           aria-hidden
-                          className="absolute -left-3 top-1/2 h-4 w-[3px] -translate-y-1/2 rounded-r-full bg-accent"
+                          className={cn(
+                            "absolute top-1/2 h-4 w-[3px] -translate-y-1/2 rounded-r-full bg-accent",
+                            collapsed ? "-left-2" : "-left-3",
+                          )}
                         />
                       ) : null}
                       <Icon
@@ -143,7 +172,7 @@ function Navigation({ onNavigate }: { onNavigate?: () => void }) {
                           isActive ? "text-accent" : "text-ink-3",
                         )}
                       />
-                      {item.label}
+                      {collapsed ? null : item.label}
                     </>
                   )}
                 </NavLink>
@@ -156,11 +185,157 @@ function Navigation({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
+function SidebarContents({
+  collapsed,
+  onNavigate,
+  onToggle,
+}: {
+  collapsed: boolean;
+  onNavigate?: () => void;
+  onToggle?: () => void;
+}) {
+  return (
+    <>
+      <div
+        className={cn(
+          "flex h-16 items-center",
+          collapsed ? "justify-center px-2" : "justify-between px-4",
+        )}
+      >
+        <Link
+          to="/"
+          onClick={onNavigate}
+          className="flex items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        >
+          <BrandMark />
+          {collapsed ? (
+            <span className="sr-only">Kivora study workspace</span>
+          ) : (
+            <span className="leading-none">
+              <span className="font-display block text-[17px] font-semibold text-ink-1">
+                Kivora
+              </span>
+              <span className="label-caps mt-1 block text-[8px] tracking-[0.22em]">
+                study workspace
+              </span>
+            </span>
+          )}
+        </Link>
+        <button
+          type="button"
+          onClick={onNavigate}
+          aria-label="Close navigation"
+          title="Close navigation"
+          className="rounded-lg p-1.5 text-ink-3 hover:bg-surface-2 hover:text-ink-1 md:hidden"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+      <Navigation onNavigate={onNavigate} collapsed={collapsed} />
+      <div
+        className={cn(
+          "space-y-1.5 border-t border-border py-3",
+          collapsed ? "px-2" : "px-3",
+        )}
+      >
+        <NavLink
+          to="/settings"
+          onClick={onNavigate}
+          title={collapsed ? "Settings" : undefined}
+          aria-label={collapsed ? "Settings" : undefined}
+          className={({ isActive }) =>
+            cn(
+              "relative flex h-8 items-center rounded-lg text-[13px] font-medium transition-colors duration-150",
+              collapsed ? "justify-center px-0" : "gap-2.5 px-2.5",
+              isActive
+                ? "bg-surface-2 text-ink-1"
+                : "text-ink-2 hover:bg-surface-2/60 hover:text-ink-1",
+            )
+          }
+        >
+          {({ isActive }) => (
+            <>
+              {isActive ? (
+                <span
+                  aria-hidden
+                  className={cn(
+                    "absolute top-1/2 h-4 w-[3px] -translate-y-1/2 rounded-r-full bg-accent",
+                    collapsed ? "-left-2" : "-left-3",
+                  )}
+                />
+              ) : null}
+              <Settings
+                className={cn(
+                  "h-4 w-4 shrink-0",
+                  isActive ? "text-accent" : "text-ink-3",
+                )}
+              />
+              {collapsed ? null : "Settings"}
+            </>
+          )}
+        </NavLink>
+        <div
+          className={cn(
+            "flex items-center gap-1 pt-1",
+            collapsed ? "flex-col" : "justify-between px-2",
+          )}
+        >
+          {collapsed ? <HealthStatus compact /> : <HealthStatus />}
+          <ThemeToggle withLabel={!collapsed} className={collapsed ? "w-8" : ""} />
+          {onToggle ? (
+            <button
+              type="button"
+              onClick={onToggle}
+              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              aria-expanded={!collapsed}
+              aria-controls="app-sidebar"
+              title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              {collapsed ? (
+                <PanelLeftOpen className="h-4 w-4" />
+              ) : (
+                <PanelLeftClose className="h-4 w-4" />
+              )}
+            </button>
+          ) : null}
+        </div>
+      </div>
+    </>
+  );
+}
+
 export function AppShell() {
   const navigate = useNavigate();
-  const location = useLocation();
   const [search, setSearch] = useState("");
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem(SIDEBAR_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SIDEBAR_KEY, collapsed ? "1" : "0");
+    } catch {
+      // A blocked storage area only costs the preference, not the UI.
+    }
+  }, [collapsed]);
+
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setDrawerOpen(false);
+        navigate("/search");
+      }
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [navigate]);
 
   useEffect(() => {
     if (!drawerOpen) return;
@@ -186,69 +361,6 @@ export function AppShell() {
     }
   }
 
-  const sidebar = (
-    <>
-      <div className="flex h-16 items-center justify-between px-4">
-        <Link
-          to="/"
-          onClick={() => setDrawerOpen(false)}
-          className="flex items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-        >
-          <BrandMark />
-          <span className="leading-none">
-            <span className="font-display block text-[17px] font-semibold text-ink-1">
-              Kivora
-            </span>
-            <span className="label-caps mt-1 block text-[8px] tracking-[0.22em]">
-              study workspace
-            </span>
-          </span>
-        </Link>
-        <button
-          type="button"
-          onClick={() => setDrawerOpen(false)}
-          aria-label="Close navigation"
-          className="rounded-lg p-1.5 text-ink-3 hover:bg-surface-2 hover:text-ink-1 md:hidden"
-        >
-          <X className="h-4 w-4" />
-        </button>
-      </div>
-      <Navigation onNavigate={() => setDrawerOpen(false)} />
-      <div className="space-y-1.5 border-t border-border px-3 py-3">
-        <Link
-          to="/settings"
-          onClick={() => setDrawerOpen(false)}
-          className={cn(
-            "relative flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-[13px] font-medium transition-colors duration-150",
-            location.pathname === "/settings"
-              ? "bg-surface-2 text-ink-1"
-              : "text-ink-2 hover:bg-surface-2/60 hover:text-ink-1",
-          )}
-        >
-          {location.pathname === "/settings" ? (
-            <span
-              aria-hidden
-              className="absolute -left-3 top-1/2 h-4 w-[3px] -translate-y-1/2 rounded-r-full bg-accent"
-            />
-          ) : null}
-          <Settings
-            className={cn(
-              "h-4 w-4",
-              location.pathname === "/settings" ? "text-accent" : "text-ink-3",
-            )}
-          />
-          Settings
-        </Link>
-        <div className="flex items-center justify-between px-2 pt-1">
-          <HealthStatus />
-          <div className="flex items-center gap-0.5">
-            <ThemeToggle />
-          </div>
-        </div>
-      </div>
-    </>
-  );
-
   return (
     <div className="min-h-screen bg-paper text-ink-1">
       <a
@@ -258,8 +370,17 @@ export function AppShell() {
         Skip to content
       </a>
 
-      <aside className="fixed inset-y-0 left-0 z-20 hidden w-[232px] flex-col border-r border-border bg-paper md:flex">
-        {sidebar}
+      <aside
+        id="app-sidebar"
+        className={cn(
+          "fixed inset-y-0 left-0 z-20 hidden flex-col border-r border-border bg-paper transition-[width] duration-200 md:flex",
+          collapsed ? "w-[68px]" : "w-[232px]",
+        )}
+      >
+        <SidebarContents
+          collapsed={collapsed}
+          onToggle={() => setCollapsed((value) => !value)}
+        />
       </aside>
 
       {drawerOpen ? (
@@ -271,12 +392,20 @@ export function AppShell() {
             onClick={() => setDrawerOpen(false)}
           />
           <aside className="relative flex h-full w-72 max-w-[85vw] flex-col border-r border-border bg-paper shadow-xl">
-            {sidebar}
+            <SidebarContents
+              collapsed={false}
+              onNavigate={() => setDrawerOpen(false)}
+            />
           </aside>
         </div>
       ) : null}
 
-      <div className="md:pl-[232px]">
+      <div
+        className={cn(
+          "transition-[padding] duration-200",
+          collapsed ? "md:pl-[68px]" : "md:pl-[232px]",
+        )}
+      >
         <header className="sticky top-0 z-10 flex h-14 items-center justify-between gap-4 bg-paper/90 px-4 backdrop-blur md:px-8">
           <div className="flex min-w-0 items-center gap-2">
             <button
@@ -300,14 +429,18 @@ export function AppShell() {
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Search notes, assignments, courses"
               aria-label="Search"
-              className="h-9 w-full rounded-lg bg-surface-2 pl-9 pr-3 text-[12.5px] text-ink-1 transition-colors placeholder:text-ink-3 focus:outline-none focus:ring-2 focus:ring-accent/20"
+              className="h-9 w-full rounded-lg border border-border bg-surface-2 pl-9 pr-14 text-[12.5px] text-ink-1 transition-colors placeholder:text-ink-3 focus:outline-none focus:ring-2 focus:ring-accent/20"
             />
+            <kbd className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded border border-border bg-surface-1 px-1.5 py-0.5 text-[10px] font-medium text-ink-3">
+              ⌘K
+            </kbd>
           </form>
 
           <div className="flex items-center gap-1.5">
             <Link
               to="/search"
               aria-label="Search"
+              title="Search (⌘K)"
               className="rounded-lg p-1.5 text-ink-3 hover:bg-surface-2 hover:text-ink-1 md:hidden"
             >
               <Search className="h-4 w-4" />

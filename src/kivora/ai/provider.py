@@ -26,7 +26,9 @@ PROVIDER_PRESETS: dict[str, dict[str, str | bool]] = {
     "openrouter": {
         "label": "OpenRouter",
         "base_url": "https://openrouter.ai/api/v1",
-        "model": "minimax/minimax-m3.1-flash:free",
+        # Verified against https://openrouter.ai/api/v1/models; the old preset
+        # id had been retired, which made the preset fail for every user.
+        "model": "openai/gpt-4.1-mini",
         "requires_key": True,
     },
     "groq": {
@@ -145,6 +147,48 @@ def probe_tool_calling(
         )
     except Exception as exc:  # noqa: BLE001
         return False, redact(f"{type(exc).__name__}: {exc}")[:300]
+
+
+def fetch_models(
+    config: AIConfig, api_key: str | None
+) -> list[dict[str, str]]:
+    """List the models an OpenAI-compatible endpoint exposes.
+
+    The endpoint is the provider's own /models route, so a preset model that
+    has been retired becomes visible in the UI instead of failing at chat time.
+    """
+    import httpx
+
+    url = config.base_url.rstrip("/") + "/models"
+    headers = {"Accept": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+    try:
+        response = httpx.get(url, headers=headers, timeout=20.0)
+    except Exception as exc:  # noqa: BLE001
+        raise AIUnavailableError(redact(f"{type(exc).__name__}: {exc}")[:300]) from exc
+    if response.status_code != 200:
+        raise AIUnavailableError(
+            f"The provider answered {response.status_code}: "
+            + redact(response.text)[:200]
+        )
+    try:
+        payload = response.json()
+    except ValueError as exc:
+        raise AIUnavailableError("The provider did not return JSON.") from exc
+    raw = payload.get("data") if isinstance(payload, dict) else None
+    models: list[dict[str, str]] = []
+    if isinstance(raw, list):
+        for item in raw[:500]:
+            if not isinstance(item, dict):
+                continue
+            model_id = str(item.get("id") or "").strip()
+            if not model_id:
+                continue
+            name = str(item.get("name") or model_id).strip()[:160]
+            models.append({"id": model_id[:200], "name": name})
+    models.sort(key=lambda item: item["id"])
+    return models
 
 
 def test_connection(config: AIConfig, api_key: str | None) -> AITestResult:

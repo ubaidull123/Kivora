@@ -22,13 +22,13 @@ from kivora.core.settings import SETTINGS_RANGES, load_settings
 
 def test_defaults_when_missing_and_file_created(tmp_path: Path) -> None:
     settings = load_settings(tmp_path / "settings.json")
-    assert settings.chat_per_minute == 10
+    assert settings.chat_per_minute == 60
     assert settings.agent_tool_call_limit == 8
     assert settings.agent_wall_seconds == 180
     assert settings.agent_recursion_limit == 36
 
     created = json.loads((tmp_path / "settings.json").read_text(encoding="utf-8"))
-    assert created["chat_per_minute"] == 10
+    assert created["chat_per_minute"] == 60
     assert "_comment" in created
 
 
@@ -70,7 +70,7 @@ def test_mistyped_and_unknown_keys_are_ignored(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     settings = load_settings(path)
-    assert settings.chat_per_minute == 10
+    assert settings.chat_per_minute == 60
     assert settings.agent_tool_call_limit == 8
     assert settings.agent_wall_seconds == 180
 
@@ -79,7 +79,7 @@ def test_malformed_file_falls_back_to_defaults(tmp_path: Path) -> None:
     path = tmp_path / "settings.json"
     path.write_text("{not json", encoding="utf-8")
     settings = load_settings(path)
-    assert settings.chat_per_minute == 10
+    assert settings.chat_per_minute == 60
 
 
 def test_editing_the_file_changes_limits(tmp_path: Path) -> None:

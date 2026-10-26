@@ -39,6 +39,7 @@ class AIConfigOut(BaseModel):
     max_tokens: int
     summary_per_minute: int
     breakdown_per_minute: int
+    plan_per_minute: int
     create_per_minute: int
     create_per_day: int
     daily_token_cap: int
@@ -105,6 +106,22 @@ class AITestResponse(BaseModel):
     latency_ms: int = 0
     model: str = ""
     suggested_provider: str | None = None
+
+
+class AIModelsRequest(BaseModel):
+    provider: str | None = None
+    base_url: str | None = None
+    api_key: str | None = Field(default=None, max_length=500)
+
+
+class AIModelOptionOut(BaseModel):
+    id: str
+    name: str
+
+
+class AIModelsResponse(BaseModel):
+    models: list[AIModelOptionOut]
+    message: str = ""
 
 
 class AIModelProbeOut(BaseModel):

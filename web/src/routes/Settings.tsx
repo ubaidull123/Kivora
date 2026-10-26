@@ -23,7 +23,7 @@ import { probeSandbox } from "../lib/sandbox/runner";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { Field, Input, Select } from "../components/ui/Input";
-import { Spinner, Switch } from "../components/ui/Spinner";
+import { Spinner } from "../components/ui/Spinner";
 import {
   api,
   type AIProvider,
@@ -98,7 +98,6 @@ function SettingsForm({
 
   const [profileName, setProfileName] = useState(config.profile_name);
   const [timezone, setTimezone] = useState(config.timezone);
-  const [aiEnabled, setAiEnabled] = useState(config.ai.enabled);
   const [provider, setProvider] = useState(config.ai.provider);
   const [baseUrl, setBaseUrl] = useState(config.ai.base_url);
   const [model, setModel] = useState(config.ai.model);
@@ -111,7 +110,7 @@ function SettingsForm({
     config.ai.breakdown_per_minute,
   );
   const [planPerMinute, setPlanPerMinute] = useState(
-    config.ai.plan_per_minute ?? 5,
+    config.ai.plan_per_minute ?? 20,
   );
   const [createPerMinute, setCreatePerMinute] = useState(
     config.ai.create_per_minute,
@@ -120,6 +119,11 @@ function SettingsForm({
   const [dailyTokenCap, setDailyTokenCap] = useState(
     config.ai.daily_token_cap,
   );
+  const [modelOptions, setModelOptions] = useState<
+    Array<{ id: string; name: string }>
+  >([]);
+  const [modelMessage, setModelMessage] = useState("");
+  const [loadingModels, setLoadingModels] = useState(false);
   const [apiKey, setApiKey] = useState("");
   const [testResult, setTestResult] = useState<AITestResponse | null>(null);
   const [chatModels, setChatModels] = useState<ChatModel[]>(
@@ -211,27 +215,27 @@ function SettingsForm({
     mutationFn: () =>
       api.updateConfig({
         ai: {
-          enabled: aiEnabled,
+          enabled: true,
           provider,
           base_url: baseUrl.trim(),
           model: model.trim(),
           temperature: safeTemperature,
           max_tokens: safeMaxTokens,
           summary_per_minute: Math.round(
-            clampNumber(summaryPerMinute, 1, 100, 5),
+            clampNumber(summaryPerMinute, 1, 300, 30),
           ),
           breakdown_per_minute: Math.round(
-            clampNumber(breakdownPerMinute, 1, 100, 3),
+            clampNumber(breakdownPerMinute, 1, 300, 20),
           ),
-          plan_per_minute: Math.round(clampNumber(planPerMinute, 1, 100, 5)),
+          plan_per_minute: Math.round(clampNumber(planPerMinute, 1, 300, 20)),
           create_per_minute: Math.round(
-            clampNumber(createPerMinute, 1, 50, 2),
+            clampNumber(createPerMinute, 1, 300, 30),
           ),
           create_per_day: Math.round(
-            clampNumber(createPerDay, 1, 1000, 20),
+            clampNumber(createPerDay, 1, 5000, 500),
           ),
           daily_token_cap: Math.round(
-            clampNumber(dailyTokenCap, 1000, 10_000_000, 100_000),
+            clampNumber(dailyTokenCap, 1000, 50_000_000, 2_000_000),
           ),
           chat_models: chatModels
             .map((model) => ({
@@ -324,6 +328,31 @@ function SettingsForm({
       }),
   });
 
+  async function loadModels() {
+    setLoadingModels(true);
+    setModelMessage("");
+    try {
+      const result = await api.listAiModels({
+        provider,
+        base_url: baseUrl.trim(),
+        api_key: apiKey.trim() || undefined,
+      });
+      setModelOptions(result.models);
+      setModelMessage(
+        result.models.length
+          ? "Pick a model from the list, or keep typing an id."
+          : result.message || "No models were returned.",
+      );
+    } catch (error) {
+      setModelOptions([]);
+      setModelMessage(
+        error instanceof Error ? error.message : "Could not load models.",
+      );
+    } finally {
+      setLoadingModels(false);
+    }
+  }
+
   function handleProviderChange(value: string) {
     setProvider(value);
     setTestResult(null);
@@ -342,7 +371,7 @@ function SettingsForm({
       <PageHeader
         eyebrow="Settings"
         title="Everything stays on this device."
-        description="Your profile, database, artifacts, and keys live in one local folder. AI is optional and off by default."
+        description="Your profile, database, artifacts, and keys live in one local folder. The Agent uses the provider you choose — there is no on/off switch."
       />
 
       <div className="grid gap-x-12 gap-y-12 lg:grid-cols-[1.35fr_1fr]">
@@ -407,14 +436,9 @@ function SettingsForm({
                 description="Use any OpenAI-compatible endpoint. The key is stored in the OS credential manager, never in the database."
               />
                         <div className="space-y-4">
-              <div className="flex flex-wrap items-center gap-3">
-                <Switch
-                  checked={aiEnabled}
-                  onChange={setAiEnabled}
-                  label="Enable AI"
-                />
-                <Badge variant={aiEnabled ? "success" : "neutral"} dot>
-                  {aiEnabled ? "AI enabled" : "AI off"}
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant="success" dot>
+                  Always on
                 </Badge>
                 <Badge variant={hasKey ? "accent" : "neutral"}>
                   {hasKey ? "Key stored" : "No key"}
@@ -423,6 +447,10 @@ function SettingsForm({
                   <Badge variant="warn">Credential store unavailable</Badge>
                 ) : null}
               </div>
+              <p className="text-xs text-ink-3">
+                The Agent is available whenever a provider is configured; add
+                a key to use a hosted provider.
+              </p>
 
               {savedHintMismatch ? (
                 <div className="rounded-lg bg-warn-soft px-3 py-2.5 text-sm text-warn">
@@ -460,14 +488,47 @@ function SettingsForm({
                     ))}
                   </Select>
                 </Field>
-                <Field label="Model" htmlFor="ai-model">
-                  <Input
-                    id="ai-model"
-                    value={model}
-                    onChange={(event) => setModel(event.target.value)}
-                    placeholder="gpt-4.1-mini"
-                    maxLength={120}
-                  />
+                <Field
+                  label="Model"
+                  htmlFor="ai-model"
+                  hint="Load the provider's live list so a retired preset id cannot break the Agent."
+                >
+                  <div className="space-y-2">
+                    <Input
+                      id="ai-model"
+                      list="ai-model-options"
+                      value={model}
+                      onChange={(event) => setModel(event.target.value)}
+                      placeholder="gpt-4.1-mini"
+                      maxLength={120}
+                    />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => void loadModels()}
+                        disabled={loadingModels}
+                      >
+                        {loadingModels ? <Spinner /> : null}
+                        Load models
+                      </Button>
+                      {modelOptions.length ? (
+                        <span className="text-xs text-ink-3">
+                          {modelOptions.length} available
+                        </span>
+                      ) : null}
+                    </div>
+                    <datalist id="ai-model-options">
+                      {modelOptions.map((option) => (
+                        <option key={option.id} value={option.id}>
+                          {option.name}
+                        </option>
+                      ))}
+                    </datalist>
+                    {modelMessage ? (
+                      <p className="text-xs text-ink-3">{modelMessage}</p>
+                    ) : null}
+                  </div>
                 </Field>
               </div>
 
@@ -616,7 +677,7 @@ function SettingsForm({
                           id="ai-summary-limit"
                           type="number"
                           min={1}
-                          max={100}
+                          max={300}
                           value={summaryPerMinute}
                           onChange={(event) =>
                             setSummaryPerMinute(Number(event.target.value) || 1)
@@ -631,7 +692,7 @@ function SettingsForm({
                           id="ai-breakdown-limit"
                           type="number"
                           min={1}
-                          max={100}
+                          max={300}
                           value={breakdownPerMinute}
                           onChange={(event) =>
                             setBreakdownPerMinute(
@@ -645,7 +706,7 @@ function SettingsForm({
                           id="ai-plan-limit"
                           type="number"
                           min={1}
-                          max={100}
+                          max={300}
                           value={planPerMinute}
                           onChange={(event) =>
                             setPlanPerMinute(Number(event.target.value) || 1)
@@ -657,7 +718,7 @@ function SettingsForm({
                           id="ai-create-limit"
                           type="number"
                           min={1}
-                          max={50}
+                          max={300}
                           value={createPerMinute}
                           onChange={(event) =>
                             setCreatePerMinute(Number(event.target.value) || 1)
@@ -669,7 +730,7 @@ function SettingsForm({
                           id="ai-create-day-limit"
                           type="number"
                           min={1}
-                          max={1000}
+                          max={5000}
                           value={createPerDay}
                           onChange={(event) =>
                             setCreatePerDay(Number(event.target.value) || 1)
@@ -685,7 +746,7 @@ function SettingsForm({
                           id="ai-token-limit"
                           type="number"
                           min={1000}
-                          max={10_000_000}
+                          max={50_000_000}
                           step={1000}
                           value={dailyTokenCap}
                           onChange={(event) =>
@@ -766,8 +827,8 @@ function SettingsForm({
                   Test connection
                 </Button>
                 <p className="text-xs text-ink-3">
-                  Tests the values above, before saving. The switch only
-                  controls whether features use AI.
+                  Tests the values above before saving. The Agent is always
+                  available once a provider is configured.
                 </p>
               </div>
 
@@ -801,9 +862,9 @@ function SettingsForm({
                       ? ` · ${testResult.latency_ms} ms · ${testResult.model}`
                       : ""}
                   </p>
-                  {testResult.ok && !aiEnabled ? (
+                  {testResult.ok ? (
                     <p className="mt-1 text-xs text-ink-2">
-                      Turn on the AI switch and save to use it in the workspace.
+                      Save the AI settings to use this connection.
                     </p>
                   ) : null}
                   {!testResult.ok && testResult.suggested_provider ? (

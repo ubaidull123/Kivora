@@ -228,16 +228,6 @@ def test_breakdown_adds_checklist_items(
         assert runs[0].status == "ok"
 
 
-def test_ai_disabled_is_a_clear_403(
-    client: TestClient, monkeypatch
-) -> None:
-    _fake_model(monkeypatch)
-    note = client.post("/api/notes", json={"title": "No AI"}).json()
-    response = client.post("/api/agents/summarize", json={"note_id": note["id"]})
-    assert response.status_code == 403
-    assert response.json()["detail"]["code"] == "ai_disabled"
-
-
 def test_summarize_provider_failure_leaves_the_note_unchanged(
     client: TestClient, app_context: AppContext, monkeypatch
 ) -> None:

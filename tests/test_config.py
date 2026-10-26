@@ -8,12 +8,47 @@ from kivora.core.context import AppContext
 from kivora.core.secrets import SecretStoreError
 
 
+def test_ai_cannot_be_switched_off(client: TestClient) -> None:
+    response = client.put("/api/config", json={"ai": {"enabled": False}})
+    assert response.status_code == 200, response.text
+    assert response.json()["ai"]["enabled"] is True
+    assert client.get("/api/config").json()["ai"]["enabled"] is True
+
+
+def test_generous_limits_are_accepted_and_clamped(client: TestClient) -> None:
+    accepted = client.put(
+        "/api/config",
+        json={
+            "ai": {
+                "summary_per_minute": 300,
+                "breakdown_per_minute": 300,
+                "plan_per_minute": 300,
+                "create_per_minute": 300,
+                "create_per_day": 5000,
+                "daily_token_cap": 50_000_000,
+            }
+        },
+    )
+    assert accepted.status_code == 200, accepted.text
+    rejected = client.put(
+        "/api/config", json={"ai": {"create_per_minute": 301}}
+    )
+    assert rejected.status_code == 422, rejected.text
+
+
 def test_config_round_trip(client: TestClient) -> None:
     response = client.get("/api/config")
     assert response.status_code == 200
     body = response.json()
-    assert body["ai"]["enabled"] is False
+    assert body["ai"]["enabled"] is True
     assert body["ai"]["has_api_key"] is False
+    # Generous defaults; the Agent is always on.
+    assert body["ai"]["summary_per_minute"] == 30
+    assert body["ai"]["breakdown_per_minute"] == 20
+    assert body["ai"]["plan_per_minute"] == 20
+    assert body["ai"]["create_per_minute"] == 30
+    assert body["ai"]["create_per_day"] == 500
+    assert body["ai"]["daily_token_cap"] == 2_000_000
     assert body["data_dir"]
 
     response = client.put(
@@ -223,13 +258,13 @@ def test_provider_presets_are_available(client: TestClient) -> None:
         providers
     )
     assert providers["openrouter"]["base_url"] == "https://openrouter.ai/api/v1"
-    assert providers["openrouter"]["model"] == "minimax/minimax-m3.1-flash:free"
+    assert providers["openrouter"]["model"] == "openai/gpt-4.1-mini"
 
 
-def test_ai_test_works_with_ai_disabled_and_a_mock_provider(
+def test_ai_test_works_before_saving_settings(
     client: TestClient, mock_openai_server: str
 ) -> None:
-    # The default config has AI disabled. Testing must still work.
+    # Testing the typed-in connection must work before it is saved.
     response = client.post(
         "/api/ai/test",
         json={

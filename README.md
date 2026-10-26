@@ -9,7 +9,7 @@ one app-data folder, backed by SQLite.
 
 ## Status
 
-**Release candidate — Phase 17 complete.** Courses, assignments, checklists, notes with
+**Release candidate — Phase 18 complete.** Courses, assignments, checklists, notes with
 autosave, FTS5 search, attachments, the home dashboard, Upcoming, and Calendar
 are working alongside the full artifact set: DOCX, PDF, PPTX, XLSX, CSV, JSON,
 Jupyter notebooks, Python/JS/TS/SQL, ZIP, Mermaid SVG, and static SVG.
@@ -19,6 +19,11 @@ declared deliverable, documents are completed with validation evidence,
 notebooks are executed in the browser sandbox, and the verified files arrive in
 a neutral ZIP package with a manifest. The plan is the approval scope, so no
 second approval is needed for a file the plan already declared.
+
+The shell now collapses to an icon rail (remembered between visits), segmented
+controls are legible in both themes, and the Agent is always on once a provider
+is configured. OpenRouter works with a live model list instead of a retired
+preset, and the Files library has categories, search, and sorting.
 
 Everything can be exported as JSON, CSV, or a ZIP with files; imports are
 validated before writing; local backups can be restored; and the whole workspace
@@ -68,6 +73,7 @@ See:
 - [`docs/PHASE-15.md`](docs/PHASE-15.md) — assignment agent capability: file ingestion, structured plans, sandboxed execution, vertical slice
 - [`docs/PHASE-16.md`](docs/PHASE-16.md) — premium UX and visual redesign: tokens, hierarchy, Activity/Settings/Assistant
 - [`docs/PHASE-17.md`](docs/PHASE-17.md) — Assignment Studio: one approval, one-click multi-file packages, plan-scoped runs, review gates
+- [`docs/PHASE-18.md`](docs/PHASE-18.md) — visible controls, retractable sidebar, always-on Agent, OpenRouter models, Files categories
 - [`docs/agent/execution-sandbox.md`](docs/agent/execution-sandbox.md) — the execution sandbox assessment and decision (D-24)
 - [`docs/agent/architecture.md`](docs/agent/architecture.md), [`tool-registry.md`](docs/agent/tool-registry.md), [`benchmark-suite.md`](docs/agent/benchmark-suite.md), [`security-evidence.md`](docs/agent/security-evidence.md), [`requirements-evidence.md`](docs/agent/requirements-evidence.md) — the Phase 15 evidence pack
 - [`RELEASE_NOTES.md`](RELEASE_NOTES.md) — what is in 0.1.0 and what is known

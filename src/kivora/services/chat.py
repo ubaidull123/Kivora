@@ -324,7 +324,7 @@ class ChatService:
     def resolve_model(self, model_id: str | None = None) -> ResolvedChatModel:
         config = self.context.config.ai
         if not config.enabled:
-            raise ChatAIDisabledError("Enable AI in Settings first.")
+            raise ChatAIDisabledError("Connect an AI provider in Settings first.")
         pinned = config.chat_models
         if pinned:
             selected = None
@@ -373,7 +373,7 @@ class ChatService:
     def _model_for(self, run: Any, *, min_output_tokens: int | None = None):  # noqa: ANN201
         config = self.context.config.ai
         if not config.enabled:
-            raise ChatAIDisabledError("Enable AI in Settings first.")
+            raise ChatAIDisabledError("Connect an AI provider in Settings first.")
         key = secrets.get_api_key()
         if not key and provider_requires_key(config.provider):
             raise ChatProviderError("Add an API key in Settings first.")

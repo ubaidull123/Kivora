@@ -35,18 +35,20 @@ class ChatModelConfig(BaseModel):
 class AIConfig(BaseModel):
     """Non-secret AI settings. The API key lives in the OS keychain."""
 
-    enabled: bool = False
+    # Kept for stored-config compatibility; the Agent is always available
+    # whenever a provider is configured, so loading forces this to True.
+    enabled: bool = True
     provider: str = "openai"
     base_url: str = "https://api.openai.com/v1"
     model: str = "gpt-4.1-mini"
     temperature: float = 0.2
     max_tokens: int = 2048
-    summary_per_minute: int = 5
-    breakdown_per_minute: int = 3
-    plan_per_minute: int = 5
-    create_per_minute: int = 2
-    create_per_day: int = 20
-    daily_token_cap: int = 100_000
+    summary_per_minute: int = 30
+    breakdown_per_minute: int = 20
+    plan_per_minute: int = 20
+    create_per_minute: int = 30
+    create_per_day: int = 500
+    daily_token_cap: int = 2_000_000
     chat_models: list[ChatModelConfig] = Field(default_factory=list, max_length=5)
     default_chat_model: str | None = None
     key_saved: bool = False
@@ -108,30 +110,37 @@ class AIConfig(BaseModel):
     @field_validator("summary_per_minute", "breakdown_per_minute", "plan_per_minute")
     @classmethod
     def _agent_minute_range(cls, value: int) -> int:
-        if not 1 <= value <= 100:
-            raise ValueError("agent rate limits must be between 1 and 100")
+        if not 1 <= value <= 300:
+            raise ValueError("agent rate limits must be between 1 and 300")
         return value
 
     @field_validator("create_per_minute")
     @classmethod
     def _create_minute_range(cls, value: int) -> int:
-        if not 1 <= value <= 50:
-            raise ValueError("create_per_minute must be between 1 and 50")
+        if not 1 <= value <= 300:
+            raise ValueError("create_per_minute must be between 1 and 300")
         return value
 
     @field_validator("create_per_day")
     @classmethod
     def _create_day_range(cls, value: int) -> int:
-        if not 1 <= value <= 1000:
-            raise ValueError("create_per_day must be between 1 and 1000")
+        if not 1 <= value <= 5000:
+            raise ValueError("create_per_day must be between 1 and 5000")
         return value
 
     @field_validator("daily_token_cap")
     @classmethod
     def _daily_token_range(cls, value: int) -> int:
-        if not 1_000 <= value <= 10_000_000:
-            raise ValueError("daily_token_cap must be between 1000 and 10000000")
+        if not 1_000 <= value <= 50_000_000:
+            raise ValueError("daily_token_cap must be between 1000 and 50000000")
         return value
+
+    @model_validator(mode="after")
+    def _always_on(self) -> AIConfig:
+        # Phase 18: there is no on/off switch. Older configs that saved
+        # enabled=false are switched on when they load.
+        self.enabled = True
+        return self
 
 
 class AppConfig(BaseModel):

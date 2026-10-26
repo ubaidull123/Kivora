@@ -434,19 +434,6 @@ def _fake_plan_proposal(monkeypatch, proposal, captured=None) -> None:
     monkeypatch.setattr("kivora.services.agents.invoke_structured", fake)
 
 
-def test_extract_plan_requires_ai(client: TestClient, assignment_factory) -> None:
-    course = client.post(
-        "/api/courses",
-        json={"name": "ML 401", "code": "ML 401", "term": "Fall 2026"},
-    )
-    assignment = assignment_factory(course.json()["id"])
-    response = client.post(
-        "/api/agents/plan/extract", json={"assignment_id": assignment["id"]}
-    )
-    assert response.status_code == 403, response.text
-    assert response.json()["detail"]["code"] == "ai_disabled"
-
-
 def test_extract_plan_proposes_a_draft(
     client: TestClient,
     app_context,

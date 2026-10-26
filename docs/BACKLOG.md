@@ -26,6 +26,7 @@ with an ID. When an item is resolved, mark it **Done** and add the commit hash.
 | 15 | Assignment agent capability: ingestion, structured plans, sandboxed execution, vertical slice | [`PHASE-15.md`](PHASE-15.md) §Limits |
 | 16 | Premium UX and visual redesign: tokens, flat hierarchy, Activity/Settings/Assistant, QA screenshots (commit `dac44da`) | [`PHASE-16.md`](PHASE-16.md) §Limits |
 | 17 | Assignment Studio: one approval, one click, multi-file submission packages, plan-scoped runs, evidence and review gates, neutral ZIP manifest (commit `96c05f2`) | [`PHASE-17.md`](PHASE-17.md) §Limits and decisions |
+| 18 | Retractable sidebar, visible segmented controls, always-on Agent, OpenRouter live models, generous limits, Files categories/search/sort | [`PHASE-18.md`](PHASE-18.md) §Limits and decisions |
 
 ## Phase-based work rule
 
@@ -243,6 +244,19 @@ in [`PHASE-15.md`](PHASE-15.md). The phase exits on the Task 4 vertical slice.
 | B-100 | Sandbox | Science runtime pack (NumPy, pandas, matplotlib, scikit-learn) in the WASM sandbox | Coursework beyond the standard library needs the scientific stack | Phase 18 | P1 | Open |
 | B-101 | Packages | Package version history and repackaging lineage | Each package is a new artifact; comparing versions is manual | Later | P2 | Open |
 | B-102 | Studio | A provider rate-limit should wait and retry, not count as a failed step attempt | Repeated limits can exhaust a step's retries and block it | Phase 18 | P1 | Open |
+
+### Phase 18 — Usability pass
+
+| ID | Area | Item | Why | Target | Priority | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| B-103 | UX | Retractable sidebar rail, persisted, with tooltips and accessible names | The fixed rail could not give the page more room | Phase 18 | P1 | Done |
+| B-104 | UX | Visible segmented controls and a labelled theme switch in light mode | Quiet tracks were hard to read | Phase 18 | P1 | Done |
+| B-105 | AI | OpenRouter preset model fixed and provider model discovery | The preset model was retired upstream, breaking the connection | Phase 18 | P0 | Done |
+| B-106 | AI | Agent always on; enable/disable switch removed | A hidden toggle could hide every AI feature | Phase 18 | P0 | Done |
+| B-107 | AI | Generous default limits with wider validation ranges | The old defaults interrupted normal use | Phase 18 | P1 | Done |
+| B-108 | Files | Categories, search, sorting, copy links, skeleton | The Files page was a flat, cluttered list | Phase 18 | P1 | Done |
+| B-109 | UX | ⌘K search, tooltips, toast download action | Basic keyboard and affordance gaps | Phase 18 | P2 | Done |
+| B-110 | CI | Cache Playwright browsers and cap the browser job | A stalled download wasted 20 minutes | Phase 18 | P2 | Done |
 
 ### Phase 13 follow-ups
 

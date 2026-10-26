@@ -185,6 +185,11 @@ export function PlanCard({
         setPackageUnresolved(result.package.manifest.unresolved.length);
         toast.success("Assignment package ready", {
           description: `${result.package.manifest.files.length} file(s) included.`,
+          action: {
+            label: "Download",
+            onClick: () =>
+              window.open(result.package?.artifact.download_url, "_blank"),
+          },
         });
       } else if (result.status === "needs_approval") {
         toast.info("The Agent needs one approval", {

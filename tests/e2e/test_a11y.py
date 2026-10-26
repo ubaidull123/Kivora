@@ -410,3 +410,62 @@ def test_plan_card_has_no_axe_violations(page: Page) -> None:
     finally:
         if course_id:
             page.request.delete(f"{BASE_URL}/api/courses/{course_id}")
+
+
+def test_files_filters_and_collapsed_sidebar_have_no_axe_violations(
+    page: Page,
+) -> None:
+    if not AXE_PATH.is_file():
+        pytest.skip("axe-core is not installed in web/node_modules")
+    page.add_init_script(path=str(AXE_PATH))
+    suffix = uuid.uuid4().hex[:8]
+    created = page.request.post(
+        f"{BASE_URL}/api/artifacts",
+        data=json.dumps(
+            {
+                "format": "md",
+                "title": f"Axe file {suffix}",
+                "prompt": "# Axe file\n\nA real paragraph with enough words.",
+            }
+        ),
+        headers={"Content-Type": "application/json"},
+    )
+    assert created.ok, created.text()
+    artifact_id = created.json()["id"]
+    try:
+        failures: list[str] = []
+        for theme in ("light", "dark"):
+            page.goto(BASE_URL)
+            page.evaluate(
+                "(theme) => {"
+                "localStorage.setItem('kivora:theme', theme);"
+                "localStorage.setItem('kivora:sidebar-collapsed', '0');"
+                "}",
+                theme,
+            )
+            page.goto(f"{BASE_URL}/artifacts")
+            expect(page.get_by_text(f"Axe file {suffix}")).to_be_visible()
+            page.get_by_role("button", name="Collapse sidebar").click()
+            expect(page.get_by_role("button", name="Expand sidebar")).to_be_visible()
+            page.wait_for_timeout(400)
+            violations = page.evaluate(
+                """
+                async () => {
+                  const result = await axe.run(document, {
+                    runOnly: { type: "tag", values: ["wcag2a", "wcag2aa"] },
+                  });
+                  return result.violations.map((violation) => ({
+                    id: violation.id,
+                    impact: violation.impact,
+                    help: violation.help,
+                  }));
+                }
+                """
+            )
+            for violation in violations:
+                failures.append(
+                    f"{theme}: {violation['id']} ({violation['impact']})"
+                )
+        assert not failures, "\n".join(failures)
+    finally:
+        page.request.delete(f"{BASE_URL}/api/artifacts/{artifact_id}")

@@ -7,6 +7,7 @@ from sqlalchemy import select
 
 from kivora.ai.provider import (
     PROVIDER_PRESETS,
+    fetch_models,
     probe_tool_calling,
     provider_requires_key,
     test_connection,
@@ -23,7 +24,10 @@ from kivora.core.secrets import detect_key_provider
 from kivora.models import Profile
 from kivora.schemas import (
     AIConfigOut,
+    AIModelOptionOut,
     AIModelProbeOut,
+    AIModelsRequest,
+    AIModelsResponse,
     AITestRequest,
     AITestResponse,
     ConfigOut,
@@ -51,7 +55,7 @@ def probe_model(context: AppContext, model_id: str) -> AIModelProbeOut:
         return AIModelProbeOut(
             model_id=model_id,
             supports_tools=False,
-            message="Enable AI and save the model first.",
+            message="Save a provider and model first.",
         )
     selected = None
     if config.chat_models:
@@ -188,6 +192,49 @@ def clear_api_key(context: AppContext) -> ConfigOut:
     secrets.delete_api_key()
     context.config_store.update({"ai": {"key_saved": False, "key_hint": None}})
     return config_out(context)
+
+
+def list_models(context: AppContext, request: AIModelsRequest) -> AIModelsResponse:
+    """Ask the configured (or typed) endpoint for its live model ids."""
+    saved = context.config.ai
+    provider = (request.provider or saved.provider).strip() or "custom"
+    base_url = (request.base_url if request.base_url is not None else saved.base_url).strip()
+    if not base_url:
+        return AIModelsResponse(models=[], message="Add a base URL first.")
+    try:
+        config = AIConfig(provider=provider, base_url=base_url, model=saved.model)
+    except ValidationError as exc:
+        raise ConfigValidationError(format_validation_errors(exc)) from exc
+
+    requires_key = provider_requires_key(config.provider)
+    endpoint_changed = base_url_host(config.base_url) != base_url_host(saved.base_url)
+    if request.api_key:
+        key = request.api_key.strip()
+    elif requires_key and endpoint_changed:
+        return AIModelsResponse(
+            models=[],
+            message=(
+                "Enter the API key to list models on a different server. The "
+                "saved key is only used with the saved server."
+            ),
+        )
+    elif requires_key:
+        key = secrets.get_api_key()
+    else:
+        key = None
+    if not key and requires_key:
+        return AIModelsResponse(models=[], message="Add an API key first.")
+    try:
+        models = fetch_models(config, key)
+    except Exception as exc:  # noqa: BLE001
+        return AIModelsResponse(models=[], message=str(exc)[:300])
+    if not models:
+        return AIModelsResponse(
+            models=[], message="The provider returned no models."
+        )
+    return AIModelsResponse(
+        models=[AIModelOptionOut(id=item["id"], name=item["name"]) for item in models]
+    )
 
 
 def test_ai(

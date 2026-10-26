@@ -225,6 +225,30 @@ def mock_openai_server() -> Iterator[str]:
     scenario = _slice_scenario()
 
     class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802
+            if not self.path.endswith("/models"):
+                self.send_response(404)
+                self.end_headers()
+                return
+            body = json.dumps(
+                {
+                    "object": "list",
+                    "data": [
+                        {"id": "mock-model", "object": "model", "owned_by": "test"},
+                        {
+                            "id": "mock-model-deep",
+                            "object": "model",
+                            "owned_by": "test",
+                        },
+                    ],
+                }
+            ).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
         def do_POST(self) -> None:  # noqa: N802
             length = int(self.headers.get("content-length", "0"))
             raw = self.rfile.read(length)

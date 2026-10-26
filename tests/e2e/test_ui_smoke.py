@@ -72,7 +72,7 @@ def test_settings_page_has_profile_and_ai(page: Page) -> None:
     expect(page.get_by_text("Local data")).to_be_visible()
 
 
-def test_openrouter_preset_fills_the_free_model(page: Page) -> None:
+def test_openrouter_preset_fills_a_live_model(page: Page) -> None:
     base_url = os.environ["KIVORA_E2E_URL"]
     page.goto(f"{base_url}/settings")
 
@@ -84,9 +84,10 @@ def test_openrouter_preset_fills_the_free_model(page: Page) -> None:
     expect(page.get_by_label("Base URL")).to_have_value(
         "https://openrouter.ai/api/v1"
     )
-    expect(page.get_by_label("Model")).to_have_value(
-        "minimax/minimax-m3.1-flash:free"
-    )
+    expect(page.get_by_label("Model")).to_have_value("openai/gpt-4.1-mini")
+    # The Agent is always available; there is no on/off switch.
+    expect(page.get_by_role("switch", name="Enable AI")).to_have_count(0)
+    expect(page.get_by_text("Always on", exact=True)).to_be_visible()
 
 
 def test_ai_connection_with_mock_provider(
@@ -103,15 +104,18 @@ def test_ai_connection_with_mock_provider(
     page.get_by_label("Model").fill("mock-model")
     page.get_by_label("API key").fill("test-key")
 
-    toggle = page.get_by_role("switch", name="Enable AI")
-    if toggle.get_attribute("aria-checked") == "true":
-        toggle.click()
+    page.get_by_role("button", name="Load models").click()
+    expect(page.get_by_text("Pick a model from the list")).to_be_visible(
+        timeout=20_000
+    )
 
     page.get_by_role("button", name="Test connection").click()
     expect(page.get_by_text("Connection works", exact=True)).to_be_visible(
         timeout=20_000
     )
-    expect(page.get_by_text("Turn on the AI switch and save")).to_be_visible()
+    expect(
+        page.get_by_text("Save the AI settings to use this connection.")
+    ).to_be_visible()
 
 
 def test_saved_key_mismatch_shows_a_switch_action(page: Page) -> None:

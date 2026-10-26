@@ -86,6 +86,16 @@ export interface AITestPayload {
   api_key?: string;
 }
 
+export interface AIModelOption {
+  id: string;
+  name: string;
+}
+
+export interface AIModelsResponse {
+  models: AIModelOption[];
+  message: string;
+}
+
 export interface AITestResponse {
   ok: boolean;
   message: string;
@@ -813,6 +823,15 @@ export const api = {
   deleteApiKey: () =>
     request<ConfigResponse>("/api/config/ai-key", { method: "DELETE" }),
   providers: () => request<AIProvider[]>("/api/ai/providers"),
+  listAiModels: (payload: {
+    provider?: string;
+    base_url?: string;
+    api_key?: string;
+  }) =>
+    request<AIModelsResponse>("/api/ai/models", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   testAi: (payload?: AITestPayload) =>
     request<AITestResponse>("/api/ai/test", {
       method: "POST",

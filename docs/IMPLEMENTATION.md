@@ -348,6 +348,7 @@ admin rights. User data is kept in `%LOCALAPPDATA%\Kivora`.
 | 15 | Assignment agent capability: ingestion, structured plans, sandbox execution, vertical slice | **Done** |
 | 16 | Premium UX and visual redesign | **Done** |
 | 17 | Assignment Studio: one approval, one-click multi-file packages, evidence and review gates | **Done** |
+| 18 | Retractable shell, visible controls, always-on Agent, OpenRouter model discovery, Files categories | **Done** |
 
 Every deferred item is tracked in [`BACKLOG.md`](BACKLOG.md). A phase is not
 closed until its limits are represented there.
