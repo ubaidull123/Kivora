@@ -1,7 +1,10 @@
 {
   "name": "kivora-landing",
+  "buildCommand": "pnpm run build",
+  "outputDirectory": "dist",
   "cleanUrls": true,
   "rewrites": [
-    { "source": "/(.*)", "destination": "/index.html" }
+    { "source": "/api/(.*)", "destination": "/api/$1" },
+    { "source": "/((?!api/|downloads/|install\\.sh|assets/|favicon\\.svg).*)", "destination": "/index.html" }
   ]
 }

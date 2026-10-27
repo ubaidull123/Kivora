@@ -17,6 +17,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { DataSettings } from "../components/DataSettings";
 import { PageHeader } from "../components/PageHeader";
+import { StarterTrialCard } from "../components/StarterTrialCard";
 import { SectionHeader } from "../components/ui/Card";
 import { useTheme, type Theme } from "../lib/theme";
 import { probeSandbox } from "../lib/sandbox/runner";
@@ -26,6 +27,7 @@ import { Field, Input, Select } from "../components/ui/Input";
 import { Spinner } from "../components/ui/Spinner";
 import {
   api,
+  FREE_STARTER_MODELS,
   type AIProvider,
   type AITestResponse,
   type ChatModel,
@@ -452,6 +454,17 @@ function SettingsForm({
                 a key to use a hosted provider.
               </p>
 
+              <StarterTrialCard
+                ai={config.ai}
+                onActivated={(res) => {
+                  setProvider(res.ai.provider);
+                  setBaseUrl(res.ai.base_url);
+                  setModel(res.ai.model);
+                  setChatModels(res.ai.chat_models ?? []);
+                  setDefaultChatModel(res.ai.default_chat_model);
+                }}
+              />
+
               {savedHintMismatch ? (
                 <div className="rounded-lg bg-warn-soft px-3 py-2.5 text-sm text-warn">
                   <p>
@@ -519,7 +532,15 @@ function SettingsForm({
                       ) : null}
                     </div>
                     <datalist id="ai-model-options">
-                      {modelOptions.map((option) => (
+                      {(modelOptions.length
+                        ? modelOptions
+                        : config.ai.trial_active
+                          ? (config.ai.free_models?.length
+                              ? config.ai.free_models
+                              : FREE_STARTER_MODELS
+                            ).map((id) => ({ id, name: `${id} (Free Starter)` }))
+                          : []
+                      ).map((option) => (
                         <option key={option.id} value={option.id}>
                           {option.name}
                         </option>

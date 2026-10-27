@@ -38,7 +38,7 @@ CATEGORIES: dict[str, dict[str, Any]] = {
     },
     "provider_rate_limit": {
         "message": "The AI provider is rate-limiting requests right now.",
-        "next_step": "Wait a minute and retry, or pick a different model in the model menu.",
+        "next_step": "Wait a minute and retry, pick a different model, or add your own personal API key in Settings for higher limits.",
         "recoverable": True,
     },
     "provider_model_unavailable": {
@@ -218,7 +218,7 @@ def _category_for(exc: BaseException) -> str | None:  # noqa: PLR0911, PLR0912
         "OpenAIPermissionDeniedError",
     }:
         return "provider_auth"
-    if status == 429 or name in {"RateLimitError", "OpenAIRateLimitError"}:
+    if status in {402, 429} or name in {"RateLimitError", "OpenAIRateLimitError"}:
         return "provider_rate_limit"
     if status == 404 or name in {"NotFoundError", "OpenAIModelNotFoundError"}:
         return "provider_model_unavailable"

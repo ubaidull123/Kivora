@@ -1,13 +1,28 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import time
 from dataclasses import dataclass
 
 from langchain_openai import ChatOpenAI
 
-from kivora.core.config import AIConfig
+from kivora.core.config import FREE_STARTER_MODELS, AIConfig
+
+STARTER_KEY_PREFIX = "kivora_starter_v1:"
+STARTER_PROXY_BASE_URL = "https://dist-eight-rho-84.vercel.app/api/v1"
+
+
+def is_starter_key(api_key: str | None) -> bool:
+    return bool(api_key and api_key.strip().startswith(STARTER_KEY_PREFIX))
+
+
+def is_allowed_free_starter_model(model_name: str) -> bool:
+    cleaned = model_name.strip()
+    if not cleaned:
+        return False
+    return cleaned == "openrouter/free" or cleaned.endswith(":free") or cleaned in FREE_STARTER_MODELS
 
 EMAIL_RE = re.compile(r"\b[\w.+-]+@[\w-]+\.[\w.-]+\b")
 KEY_RE = re.compile(
@@ -100,10 +115,31 @@ def build_model(
     if not selected_model:
         raise AIUnavailableError("Add a model name for the AI provider.")
 
+    effective_base_url = config.base_url
+    if is_starter_key(api_key):
+        if not config.clerk_user_id:
+            raise AIUnavailableError(
+                "Sign in first to unlock the 7-day free starter AI."
+            )
+        if config.trial_expires_at and int(time.time()) >= config.trial_expires_at:
+            raise AIUnavailableError(
+                "Your 7-day free starter access has ended. "
+                "Add your own API key in Settings to continue."
+            )
+        if not is_allowed_free_starter_model(selected_model):
+            raise AIUnavailableError(
+                f"Model '{selected_model}' requires your own API key. "
+                "On the 7-day free starter tier, only :free models are allowed. "
+                "Switch to a free model or add your personal API key in Settings."
+            )
+        effective_base_url = os.environ.get(
+            "KIVORA_STARTER_PROXY_URL", STARTER_PROXY_BASE_URL
+        )
+
     key = api_key.strip() if api_key else "not-needed"
     return ChatOpenAI(
         model=selected_model,
-        base_url=config.base_url,
+        base_url=effective_base_url,
         api_key=key,  # type: ignore[arg-type]
         temperature=config.temperature,
         max_completion_tokens=max(config.max_tokens, min_output_tokens or 0),
@@ -160,6 +196,12 @@ def fetch_models(
     The endpoint is the provider's own /models route, so a preset model that
     has been retired becomes visible in the UI instead of failing at chat time.
     """
+    if is_starter_key(api_key):
+        return [
+            {"id": model_id, "name": f"{model_id} (Free Starter)"}
+            for model_id in FREE_STARTER_MODELS
+        ]
+
     import httpx
 
     url = config.base_url.rstrip("/") + "/models"

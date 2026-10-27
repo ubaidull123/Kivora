@@ -28,7 +28,31 @@ export interface AIConfig {
   default_chat_model: string | null;
   has_api_key: boolean;
   key_hint: string | null;
+  clerk_user_id?: string | null;
+  clerk_user_email?: string | null;
+  trial_started_at?: number | null;
+  trial_expires_at?: number | null;
+  trial_active?: boolean;
+  trial_expired?: boolean;
+  trial_days_remaining?: number;
+  free_models?: string[];
 }
+
+export interface StarterTrialActivatePayload {
+  clerk_user_id: string;
+  clerk_user_email: string;
+  clerk_session_token?: string | null;
+  account_created_at?: number | null;
+}
+
+export const FREE_STARTER_MODELS = [
+  "openrouter/free",
+  "google/gemma-4-31b-it:free",
+  "google/gemma-4-26b-a4b-it:free",
+  "nvidia/nemotron-3.5-lightning:free",
+  "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "cohere/north-mini-code:free",
+];
 
 export interface ConfigResponse {
   profile_name: string;
@@ -906,6 +930,13 @@ export const api = {
     }),
   deleteApiKey: () =>
     request<ConfigResponse>("/api/config/ai-key", { method: "DELETE" }),
+  activateStarterTrial: (payload: StarterTrialActivatePayload) =>
+    request<ConfigResponse>("/api/config/starter-trial", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  revokeStarterTrial: () =>
+    request<ConfigResponse>("/api/config/starter-trial", { method: "DELETE" }),
   providers: () => request<AIProvider[]>("/api/ai/providers"),
   listAiModels: (payload: {
     provider?: string;

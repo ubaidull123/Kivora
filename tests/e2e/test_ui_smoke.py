@@ -211,7 +211,21 @@ def test_first_run_setup_pipeline_redirects_and_completes(page: Page) -> None:
             body=json.dumps(config),
         )
 
+    def handle_starter_trial(route) -> None:  # noqa: ANN001
+        config["ai"]["trial_active"] = True
+        config["ai"]["trial_days_remaining"] = 7
+        config["ai"]["clerk_user_email"] = "ubaidi@university.edu"
+        config["ai"]["provider"] = "openrouter"
+        config["ai"]["model"] = "openrouter/free"
+        config["ai"]["has_api_key"] = True
+        route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=json.dumps(config),
+        )
+
     page.route("**/api/config", handle_config)
+    page.route("**/api/config/starter-trial", handle_starter_trial)
     page.route(
         "**/api/setup/install",
         lambda route: route.fulfill(
@@ -232,6 +246,14 @@ def test_first_run_setup_pipeline_redirects_and_completes(page: Page) -> None:
     expect(page.get_by_text("Coming soon")).to_be_visible()
 
     page.get_by_role("button", name="Install", exact=True).click()
+    expect(
+        page.get_by_role("heading", name="Sign in to Kivora")
+    ).to_be_visible()
+
+    page.get_by_label("Email").fill("ubaidi@university.edu")
+    page.get_by_label("Password").fill("secret123")
+    page.get_by_role("button", name="Sign in", exact=True).click()
+
     expect(
         page.get_by_role("heading", name="What should we call you?")
     ).to_be_visible()

@@ -18,6 +18,7 @@ from kivora.schemas import (
     ConfigUpdate,
     SetupInstallRequest,
     SetupInstallResponse,
+    StarterTrialActivateRequest,
     SupportReportOut,
     SupportReportRequest,
     UpdateCheckOut,
@@ -78,6 +79,35 @@ def save_ai_key(
 def remove_ai_key(context: AppContext = Depends(get_context)) -> ConfigOut:
     try:
         return settings_service.clear_api_key(context)
+    except SecretStoreError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "secret_store_failed", "message": str(exc)},
+        ) from exc
+
+
+@router.post("/config/starter-trial", response_model=ConfigOut)
+def activate_starter_trial(
+    payload: StarterTrialActivateRequest,
+    context: AppContext = Depends(get_context),
+) -> ConfigOut:
+    try:
+        return settings_service.activate_starter_trial(context, payload)
+    except ConfigValidationError as exc:
+        raise _config_validation_error(exc) from exc
+    except SecretStoreError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "secret_store_failed", "message": str(exc)},
+        ) from exc
+
+
+@router.delete("/config/starter-trial", response_model=ConfigOut)
+def revoke_starter_trial(
+    context: AppContext = Depends(get_context),
+) -> ConfigOut:
+    try:
+        return settings_service.revoke_starter_trial(context)
     except SecretStoreError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

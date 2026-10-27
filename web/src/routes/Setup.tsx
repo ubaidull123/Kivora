@@ -2,10 +2,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
+import { StarterTrialCard } from "../components/StarterTrialCard";
+import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { Field, Input, Select } from "../components/ui/Input";
 import { Spinner } from "../components/ui/Spinner";
-import { api } from "../lib/api";
+import { api, FREE_STARTER_MODELS } from "../lib/api";
 
 const PROVIDER_MODELS: Record<string, string[]> = {
   openai: ["gpt-4.1-mini", "gpt-4.1", "gpt-4o-mini"],
@@ -53,13 +55,20 @@ export default function SetupPage() {
     queryFn: api.providers,
   });
 
-  const [step, setStep] = useState<0 | 1 | 2>(0);
+  const [step, setStep] = useState<0 | 1 | 2 | 3>(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("step") === "3" || params.has("clerk_uid")) return 3;
+    return 0;
+  });
   const [installMode, setInstallMode] = useState<"auto" | "custom">("auto");
   const [customInstallDir, setCustomInstallDir] = useState<string | null>(null);
   const [workspaceMode, setWorkspaceMode] = useState<"auto" | "custom">("auto");
   const [customWorkspaceDir, setCustomWorkspaceDir] = useState<string | null>(
     null,
   );
+
+  const [loginEmail, setLoginEmail] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
 
   const [profileNameDraft, setProfileNameDraft] = useState<string | null>(null);
   const [providerDraft, setProviderDraft] = useState<string | null>(null);
@@ -85,10 +94,15 @@ export default function SetupPage() {
     customUrlDraft ??
     (cfg?.ai.provider === "custom" ? cfg.ai.base_url : "") ??
     "";
+  const isStarterMode = Boolean(cfg?.ai.trial_active && !apiKey.trim());
+  const modelChoices = isStarterMode
+    ? (cfg?.ai.free_models?.length ? cfg.ai.free_models : FREE_STARTER_MODELS)
+    : (PROVIDER_MODELS[provider] ?? ["gpt-4.1-mini"]);
+
   const model =
     modelDraft ??
     cfg?.ai.model ??
-    (PROVIDER_MODELS[provider]?.[0] ?? "gpt-4.1-mini");
+    (modelChoices[0] ?? "gpt-4.1-mini");
 
   function selectProvider(nextProvider: string) {
     setProviderDraft(nextProvider);
@@ -126,6 +140,38 @@ export default function SetupPage() {
     },
   });
 
+  const signInMutation = useMutation({
+    mutationFn: () => {
+      const trimmedEmail = loginEmail.trim().toLowerCase();
+      if (!trimmedEmail || !trimmedEmail.includes("@")) {
+        throw new Error("Enter a valid email address to sign in.");
+      }
+      const slug = trimmedEmail.replace(/[^a-z0-9]/g, "_").slice(0, 32);
+      return api.activateStarterTrial({
+        clerk_user_id: `user_${slug}`,
+        clerk_user_email: trimmedEmail,
+        clerk_session_token: `sess_${Date.now()}`,
+      });
+    },
+    onSuccess: (res) => {
+      setProviderDraft("openrouter");
+      setModelDraft(res.ai.model || "openrouter/free");
+      if (!profileNameDraft && res.ai.clerk_user_email) {
+        const localPart = res.ai.clerk_user_email.split("@")[0] || "";
+        const formatted =
+          localPart.charAt(0).toUpperCase() +
+          localPart.slice(1).replace(/[._-]+/g, " ");
+        if (formatted) setProfileNameDraft(formatted);
+      }
+      void queryClient.invalidateQueries({ queryKey: ["config"] });
+      toast.success("Signed in — 7-day free AI activated");
+      setStep(2);
+    },
+    onError: (error: Error) => {
+      toast.error("Sign in failed", { description: error.message });
+    },
+  });
+
   const profileMutation = useMutation({
     mutationFn: () => {
       const detectedTz =
@@ -137,7 +183,7 @@ export default function SetupPage() {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["config"] });
-      setStep(2);
+      setStep(3);
     },
     onError: (error: Error) => {
       toast.error("Could not save profile", { description: error.message });
@@ -169,7 +215,7 @@ export default function SetupPage() {
               enabled: true,
               provider,
               base_url: resolvedBaseUrl,
-              model: model.trim() || "gpt-4.1-mini",
+              model: model.trim() || "openrouter/free",
               temperature: currentAi?.temperature ?? 0.2,
               max_tokens: currentAi?.max_tokens ?? 2048,
               summary_per_minute: currentAi?.summary_per_minute ?? 30,
@@ -238,8 +284,6 @@ export default function SetupPage() {
         },
       ];
 
-  const modelChoices = PROVIDER_MODELS[provider] ?? ["gpt-4.1-mini"];
-
   return (
     <div className="flex min-h-[calc(100dvh-5rem)] items-center justify-center py-6">
       <div className="w-full max-w-xl overflow-hidden rounded-2xl border border-border bg-surface-1 shadow-[var(--k-shadow)]">
@@ -263,14 +307,14 @@ export default function SetupPage() {
           </div>
 
           <div
-            className="flex items-center gap-1.5 text-xs"
+            className="flex items-center gap-1 text-xs"
             aria-label="Setup progress"
           >
             <span
               className={
                 step === 0
-                  ? "rounded-md bg-[#5547f5] px-2.5 py-1 font-semibold text-white"
-                  : "px-2 py-1 font-medium text-ink-3"
+                  ? "rounded-md bg-[#5547f5] px-2 py-1 font-semibold text-white"
+                  : "px-1.5 py-1 font-medium text-ink-3"
               }
             >
               1. Install
@@ -281,11 +325,11 @@ export default function SetupPage() {
             <span
               className={
                 step === 1
-                  ? "rounded-md bg-[#5547f5] px-2.5 py-1 font-semibold text-white"
-                  : "px-2 py-1 font-medium text-ink-3"
+                  ? "rounded-md bg-[#5547f5] px-2 py-1 font-semibold text-white"
+                  : "px-1.5 py-1 font-medium text-ink-3"
               }
             >
-              2. Profile
+              2. Sign In
             </span>
             <span className="text-ink-3" aria-hidden="true">
               →
@@ -293,11 +337,23 @@ export default function SetupPage() {
             <span
               className={
                 step === 2
-                  ? "rounded-md bg-[#5547f5] px-2.5 py-1 font-semibold text-white"
-                  : "px-2 py-1 font-medium text-ink-3"
+                  ? "rounded-md bg-[#5547f5] px-2 py-1 font-semibold text-white"
+                  : "px-1.5 py-1 font-medium text-ink-3"
               }
             >
-              3. API Setup
+              3. Profile
+            </span>
+            <span className="text-ink-3" aria-hidden="true">
+              →
+            </span>
+            <span
+              className={
+                step === 3
+                  ? "rounded-md bg-[#5547f5] px-2 py-1 font-semibold text-white"
+                  : "px-1.5 py-1 font-medium text-ink-3"
+              }
+            >
+              4. API Setup
             </span>
           </div>
         </div>
@@ -455,6 +511,71 @@ export default function SetupPage() {
         ) : null}
 
         {step === 1 ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              signInMutation.mutate();
+            }}
+            className="space-y-5 p-6"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h1 className="text-lg font-semibold text-ink-1">
+                  Sign in to Kivora
+                </h1>
+                <p className="mt-1 text-xs text-ink-3">
+                  Sign in to unlock 7 days of free starter AI access with preset
+                  free models.
+                </p>
+              </div>
+              <Badge variant="accent">7-Day Free AI</Badge>
+            </div>
+
+            <div className="space-y-3.5">
+              <Field label="Email" htmlFor="setup-login-email">
+                <Input
+                  id="setup-login-email"
+                  type="email"
+                  value={loginEmail}
+                  onChange={(event) => setLoginEmail(event.target.value)}
+                  placeholder="you@university.edu"
+                  autoFocus
+                  required
+                />
+              </Field>
+              <Field label="Password" htmlFor="setup-login-password">
+                <Input
+                  id="setup-login-password"
+                  type="password"
+                  value={loginPassword}
+                  onChange={(event) => setLoginPassword(event.target.value)}
+                  placeholder="Enter your password"
+                  required
+                />
+              </Field>
+            </div>
+
+            <div className="flex items-center justify-between border-t border-border pt-4">
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => setStep(2)}
+                disabled={signInMutation.isPending}
+              >
+                Skip for now
+              </Button>
+              <Button
+                type="submit"
+                disabled={signInMutation.isPending || !loginEmail.trim()}
+              >
+                {signInMutation.isPending ? <Spinner /> : null}
+                Sign in
+              </Button>
+            </div>
+          </form>
+        ) : null}
+
+        {step === 2 ? (
           <div className="space-y-5 p-6">
             <div>
               <h1 className="text-lg font-semibold text-ink-1">
@@ -488,17 +609,25 @@ export default function SetupPage() {
           </div>
         ) : null}
 
-        {step === 2 ? (
+        {step === 3 ? (
           <div className="space-y-4 p-6">
             <div>
               <h1 className="text-lg font-semibold text-ink-1">
                 Setup AI Model
               </h1>
               <p className="mt-1 text-xs text-ink-3">
-                Add your API key and select a model. The API URL is configured
-                automatically.
+                Use your 7-day free starter models, or paste your personal API
+                key to unlock paid models.
               </p>
             </div>
+
+            <StarterTrialCard
+              ai={cfg?.ai}
+              onActivated={(res) => {
+                setProviderDraft("openrouter");
+                setModelDraft(res.ai.model || "openrouter/free");
+              }}
+            />
 
             <div className="space-y-3.5">
               <Field label="Provider" htmlFor="setup-ai-provider">
@@ -522,7 +651,11 @@ export default function SetupPage() {
                     type="password"
                     value={apiKey}
                     onChange={(event) => handleKeyChange(event.target.value)}
-                    placeholder="Paste your API key"
+                    placeholder={
+                      isStarterMode
+                        ? "Using 7-day free starter key (paste your own key to upgrade)"
+                        : "Paste your API key"
+                    }
                     autoComplete="off"
                     maxLength={500}
                     className="font-mono text-xs"

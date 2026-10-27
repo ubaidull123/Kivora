@@ -439,3 +439,97 @@ def test_old_limit_defaults_are_upgraded_once(tmp_path) -> None:
     store.load()
     store.update({"ai": {"create_per_day": 20}})
     assert ConfigStore(path).load().ai.create_per_day == 20
+
+
+def test_starter_trial_requires_clerk_login_enforces_free_models_and_auto_revokes(
+    client: TestClient,
+    app_context: AppContext,
+    fake_secrets: dict[str, str],
+) -> None:
+    import time
+
+    # 1. Activate 7-day starter trial with Clerk login
+    res = client.post(
+        "/api/config/starter-trial",
+        json={
+            "clerk_user_id": "user_2clerk999",
+            "clerk_user_email": "student@university.edu",
+            "clerk_session_token": "sess_tok_123",
+        },
+    )
+    assert res.status_code == 200
+    ai = res.json()["ai"]
+    assert ai["trial_active"] is True
+    assert ai["trial_expired"] is False
+    assert ai["trial_days_remaining"] == 7
+    assert ai["clerk_user_id"] == "user_2clerk999"
+    assert ai["clerk_user_email"] == "student@university.edu"
+    assert ai["model"] == "openrouter/free"
+    assert fake_secrets["key"].startswith("kivora_starter_v1:user_2clerk999:")
+
+    # 2. Attempting to switch to a paid model while on starter trial is rejected
+    bad = client.put(
+        "/api/config",
+        json={
+            "ai": {
+                "enabled": True,
+                "provider": "openrouter",
+                "base_url": "https://openrouter.ai/api/v1",
+                "model": "openai/gpt-4.1",
+            }
+        },
+    )
+    assert bad.status_code == 422
+    assert "free models" in str(bad.json()).lower()
+
+    # 3. Switching to another :free model is allowed
+    ok_free = client.put(
+        "/api/config",
+        json={
+            "ai": {
+                "enabled": True,
+                "provider": "openrouter",
+                "base_url": "https://openrouter.ai/api/v1",
+                "model": "google/gemma-4-31b-it:free",
+            }
+        },
+    )
+    assert ok_free.status_code == 200
+    assert ok_free.json()["ai"]["model"] == "google/gemma-4-31b-it:free"
+
+    # 4. Fast-forward past 7 days: auto-revokes starter access
+    past = int(time.time()) - 10
+    app_context.config_store.update(
+        {
+            "ai": {
+                "trial_started_at": past - 7 * 86_400,
+                "trial_expires_at": past,
+            }
+        }
+    )
+    expired = client.get("/api/config")
+    assert expired.status_code == 200
+    exp_ai = expired.json()["ai"]
+    assert exp_ai["trial_active"] is False
+    assert exp_ai["trial_expired"] is True
+    assert exp_ai["has_api_key"] is False
+    assert "key" not in fake_secrets
+
+    # 5. Adding a personal API key clears starter restrictions and allows paid models
+    client.put("/api/config/ai-key", json={"api_key": "sk-or-v1-personal-key-12345"})
+    paid_ok = client.put(
+        "/api/config",
+        json={
+            "ai": {
+                "enabled": True,
+                "provider": "openrouter",
+                "base_url": "https://openrouter.ai/api/v1",
+                "model": "openai/gpt-4.1",
+            }
+        },
+    )
+    assert paid_ok.status_code == 200
+    assert paid_ok.json()["ai"]["trial_active"] is False
+    assert paid_ok.json()["ai"]["trial_expired"] is False
+    assert paid_ok.json()["ai"]["model"] == "openai/gpt-4.1"
+

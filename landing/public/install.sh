@@ -80,7 +80,7 @@ echo -e "${GREEN}✓${NC} Found uv: $(uv --version)"
 WHEEL_URL="${KIVORA_WHEEL_URL:-https://dist-eight-rho-84.vercel.app/downloads/kivora-0.1.0-py3-none-any.whl}"
 
 echo -e "Downloading and installing Kivora..."
-uv tool install --force "$WHEEL_URL"
+uv tool install --force --reinstall --no-cache --python 3.12 "$WHEEL_URL"
 
 # Ensure PATH is configured
 uv tool update-shell >/dev/null 2>&1 || true

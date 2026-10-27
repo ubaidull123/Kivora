@@ -36,6 +36,18 @@ RETIRED_MODELS: dict[tuple[str, str], str] = {
     ("openrouter", "minimax/minimax-m3.1-flash:free"): "openai/gpt-4.1-mini",
 }
 
+STARTER_TRIAL_DAYS = 7
+STARTER_TRIAL_SECONDS = STARTER_TRIAL_DAYS * 86_400
+
+FREE_STARTER_MODELS: tuple[str, ...] = (
+    "openrouter/free",
+    "google/gemma-4-31b-it:free",
+    "google/gemma-4-26b-a4b-it:free",
+    "nvidia/nemotron-3.5-lightning:free",
+    "nvidia/nemotron-3-ultra-550b-a55b:free",
+    "cohere/north-mini-code:free",
+)
+
 AI_LIMITS_VERSION = 2
 OLD_LIMIT_DEFAULTS: dict[str, tuple[int, int]] = {
     "summary_per_minute": (5, 30),
@@ -68,6 +80,10 @@ class AIConfig(BaseModel):
     default_chat_model: str | None = None
     key_saved: bool = False
     key_hint: str | None = None
+    clerk_user_id: str | None = None
+    clerk_user_email: str | None = None
+    trial_started_at: int | None = None
+    trial_expires_at: int | None = None
     limits_version: int = AI_LIMITS_VERSION
 
     @field_validator("base_url")

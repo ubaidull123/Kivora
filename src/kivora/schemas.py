@@ -49,6 +49,21 @@ class AIConfigOut(BaseModel):
     default_chat_model: str | None = None
     has_api_key: bool
     key_hint: str | None = None
+    clerk_user_id: str | None = None
+    clerk_user_email: str | None = None
+    trial_started_at: int | None = None
+    trial_expires_at: int | None = None
+    trial_active: bool = False
+    trial_expired: bool = False
+    trial_days_remaining: int = 0
+    free_models: list[str] = Field(default_factory=list)
+
+
+class StarterTrialActivateRequest(BaseModel):
+    clerk_user_id: str = Field(min_length=2, max_length=128)
+    clerk_user_email: str = Field(min_length=3, max_length=254)
+    clerk_created_at: int | None = None
+    clerk_session_token: str | None = Field(default=None, max_length=4096)
 
 
 class ConfigOut(BaseModel):

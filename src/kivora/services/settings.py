@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import contextlib
+import math
 import sys
+import time
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -9,13 +11,18 @@ from sqlalchemy import select
 
 from kivora.ai.provider import (
     PROVIDER_PRESETS,
+    STARTER_KEY_PREFIX,
     fetch_models,
+    is_allowed_free_starter_model,
+    is_starter_key,
     probe_tool_calling,
     provider_requires_key,
     test_connection,
 )
 from kivora.core import secrets
 from kivora.core.config import (
+    FREE_STARTER_MODELS,
+    STARTER_TRIAL_SECONDS,
     AIConfig,
     ConfigValidationError,
     base_url_host,
@@ -37,6 +44,7 @@ from kivora.schemas import (
     ConfigUpdate,
     SetupInstallRequest,
     SetupInstallResponse,
+    StarterTrialActivateRequest,
     SupportReportOut,
     SupportReportRequest,
     UpdateCheckOut,
@@ -112,12 +120,51 @@ def probe_model(context: AppContext, model_id: str) -> AIModelProbeOut:
     )
 
 
+def _sync_starter_trial_state(context: AppContext) -> tuple[bool, bool, int]:
+    """Check 7-day starter trial status and auto-revoke expired starter keys."""
+    ai = context.config.ai
+    now = int(time.time())
+    expires_at = ai.trial_expires_at
+    stored_key = secrets.get_api_key() if ai.key_saved else None
+    using_starter = is_starter_key(stored_key)
+
+    if expires_at is not None and now >= expires_at:
+        if using_starter:
+            with contextlib.suppress(Exception):
+                secrets.delete_api_key()
+            with contextlib.suppress(OSError):
+                context.config_store.update(
+                    {"ai": {"key_saved": False, "key_hint": None}}
+                )
+            using_starter = False
+        has_personal_key = bool(context.config.ai.key_saved and not using_starter)
+        return False, not has_personal_key, 0
+
+    if using_starter and expires_at is not None and ai.clerk_user_id:
+        days_left = max(1, math.ceil((expires_at - now) / 86_400))
+        return True, False, days_left
+
+    days_left = (
+        max(0, math.ceil((expires_at - now) / 86_400))
+        if expires_at is not None and expires_at > now
+        else 0
+    )
+    return False, False, days_left
+
+
 def config_out(context: AppContext) -> ConfigOut:
+    trial_active, trial_expired, trial_days_remaining = _sync_starter_trial_state(
+        context
+    )
     hint = _backfill_key_hint(context)
     config = context.config
     ai_data = config.ai.model_dump(exclude={"key_saved"})
     ai_data["has_api_key"] = config.ai.key_saved and secrets.available()
     ai_data["key_hint"] = hint
+    ai_data["trial_active"] = trial_active
+    ai_data["trial_expired"] = trial_expired
+    ai_data["trial_days_remaining"] = trial_days_remaining
+    ai_data["free_models"] = list(FREE_STARTER_MODELS)
     return ConfigOut(
         profile_name=config.profile_name,
         timezone=config.timezone,
@@ -168,6 +215,37 @@ def update_config(context: AppContext, update: ConfigUpdate) -> ConfigOut:
             # A saved key must never follow the app to a different server.
             secrets.delete_api_key()
             key_cleared = True
+
+        stored_key = None if key_cleared else secrets.get_api_key()
+        if is_starter_key(stored_key):
+            if not is_allowed_free_starter_model(update.ai.model):
+                raise ConfigValidationError(
+                    [
+                        {
+                            "field": "ai.model",
+                            "message": (
+                                "Free starter access only allows free models "
+                                "(:free or openrouter/free). Add your own API key "
+                                "to use paid models."
+                            ),
+                        }
+                    ]
+                )
+            if update.ai.chat_models:
+                for idx, item in enumerate(update.ai.chat_models):
+                    if not is_allowed_free_starter_model(item.model):
+                        raise ConfigValidationError(
+                            [
+                                {
+                                    "field": f"ai.chat_models.{idx}.model",
+                                    "message": (
+                                        f"Model '{item.model}' requires a personal API key. "
+                                        "Only :free models are allowed on the 7-day starter plan."
+                                    ),
+                                }
+                            ]
+                        )
+
         ai_patch = update.ai.model_dump()
         if "chat_models" not in update.ai.model_fields_set:
             ai_patch.pop("chat_models", None)
@@ -213,6 +291,104 @@ def clear_api_key(context: AppContext) -> ConfigOut:
     return config_out(context)
 
 
+def activate_starter_trial(
+    context: AppContext, request: StarterTrialActivateRequest
+) -> ConfigOut:
+    """Activate 7-day free starter AI access for a Clerk-authenticated user."""
+    user_id = request.clerk_user_id.strip()
+    user_email = request.clerk_user_email.strip()
+    if not user_id or not user_email or "@" not in user_email:
+        raise ConfigValidationError(
+            [
+                {
+                    "field": "clerk_user_email",
+                    "message": "Sign in first to activate free starter AI access.",
+                }
+            ]
+        )
+
+    now = int(time.time())
+    existing_started = context.config.ai.trial_started_at
+    started_at = existing_started if existing_started is not None else now
+    expires_at = started_at + STARTER_TRIAL_SECONDS
+
+    if now >= expires_at:
+        raise ConfigValidationError(
+            [
+                {
+                    "field": "starter_trial",
+                    "message": (
+                        "Your 7-day free starter access has ended. "
+                        "Add your personal API key in Settings to continue."
+                    ),
+                }
+            ]
+        )
+
+    token_part = (request.clerk_session_token or "verified").strip()[:120]
+    starter_key = f"{STARTER_KEY_PREFIX}{user_id}:{started_at}:{token_part}"
+    secrets.set_api_key(starter_key)
+
+    current_model = context.config.ai.model
+    chosen_model = (
+        current_model
+        if is_allowed_free_starter_model(current_model)
+        else FREE_STARTER_MODELS[0]
+    )
+
+    starter_chat_models = [
+        {
+            "id": "openrouter-free",
+            "label": "OpenRouter Free Router (Auto)",
+            "model": "openrouter/free",
+            "supports_tools": True,
+        },
+        {
+            "id": "gemma-4-31b-free",
+            "label": "Google Gemma 4 31B (Free)",
+            "model": "google/gemma-4-31b-it:free",
+            "supports_tools": True,
+        },
+    ]
+
+    context.config_store.update(
+        {
+            "ai": {
+                "enabled": True,
+                "provider": "openrouter",
+                "base_url": "https://openrouter.ai/api/v1",
+                "model": chosen_model,
+                "chat_models": starter_chat_models,
+                "default_chat_model": "openrouter-free",
+                "key_saved": True,
+                "key_hint": "openrouter",
+                "clerk_user_id": user_id,
+                "clerk_user_email": user_email,
+                "trial_started_at": started_at,
+                "trial_expires_at": expires_at,
+            }
+        }
+    )
+    return config_out(context)
+
+
+def revoke_starter_trial(context: AppContext) -> ConfigOut:
+    """Sign out of Clerk starter access without resetting the 7-day trial clock."""
+    if is_starter_key(secrets.get_api_key()):
+        secrets.delete_api_key()
+    context.config_store.update(
+        {
+            "ai": {
+                "key_saved": False,
+                "key_hint": None,
+                "clerk_user_id": None,
+                "clerk_user_email": None,
+            }
+        }
+    )
+    return config_out(context)
+
+
 def list_models(context: AppContext, request: AIModelsRequest) -> AIModelsResponse:
     """Ask the configured (or typed) endpoint for its live model ids."""
     saved = context.config.ai
@@ -221,7 +397,15 @@ def list_models(context: AppContext, request: AIModelsRequest) -> AIModelsRespon
     if not base_url:
         return AIModelsResponse(models=[], message="Add a base URL first.")
     try:
-        config = AIConfig(provider=provider, base_url=base_url, model=saved.model)
+        config = AIConfig(
+            provider=provider,
+            base_url=base_url,
+            model=saved.model,
+            clerk_user_id=saved.clerk_user_id,
+            clerk_user_email=saved.clerk_user_email,
+            trial_started_at=saved.trial_started_at,
+            trial_expires_at=saved.trial_expires_at,
+        )
     except ValidationError as exc:
         raise ConfigValidationError(format_validation_errors(exc)) from exc
 
@@ -284,6 +468,10 @@ def test_ai(
                     if request.max_tokens is not None
                     else saved.max_tokens
                 ),
+                clerk_user_id=saved.clerk_user_id,
+                clerk_user_email=saved.clerk_user_email,
+                trial_started_at=saved.trial_started_at,
+                trial_expires_at=saved.trial_expires_at,
             )
         except ValidationError as exc:
             raise ConfigValidationError(format_validation_errors(exc)) from exc
