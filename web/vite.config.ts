@@ -81,14 +81,5 @@ export default defineConfig({
     outDir: "dist",
     sourcemap: true,
     chunkSizeWarningLimit: 1600,
-    rollupOptions: {
-      output: {
-        manualChunks(id) {
-          if (id.includes("@clerk")) {
-            return "clerk";
-          }
-        },
-      },
-    },
   },
 });
