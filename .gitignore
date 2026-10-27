@@ -36,3 +36,4 @@ htmlcov/
 web/public/pyodide/
 landing/dist/
 landing/public/downloads/*.exe
+landing/public/downloads/*.whl

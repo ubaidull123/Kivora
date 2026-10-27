@@ -68,11 +68,13 @@ Check for updates with one click, send suggestions directly to the creator, and 
    ```
 
 ### macOS & Linux
-Native packages are coming soon. In the meantime, run Kivora via Python and uv:
+Install the Kivora CLI with one command:
 ```bash
-git clone https://github.com/ubaidull123/Kivora.git
-cd Kivora
-./scripts/dev.py
+curl -fsSL https://dist-eight-rho-84.vercel.app/install.sh | bash
+```
+Once installed, launch Kivora from any terminal:
+```bash
+kivora
 ```
 
 ---

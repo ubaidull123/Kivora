@@ -670,21 +670,21 @@ function LandingContent() {
             <div className="rounded-2xl border border-[#201D38] bg-[#120F24] p-8">
               <div className="flex items-center justify-between mb-3">
                 <h3 className="font-display text-base font-bold text-white">
-                  Run on macOS via Terminal
+                  1-Line macOS CLI Installer
                 </h3>
                 <span className="rounded-full bg-[#5547F5]/20 border border-[#5547F5]/40 px-2.5 py-0.5 text-[10px] font-semibold text-[#8B7FF8]">
-                  Native .dmg in progress
+                  Native CLI (Apple Silicon & Intel)
                 </span>
               </div>
               <p className="text-xs text-[#8D87B8] mb-4">
-                Run Kivora directly on macOS with Python:
+                Run this single command in Terminal to install Kivora and add the command to your system PATH:
               </p>
               <div className="relative rounded-xl border border-[#201D38] bg-[#0A0817] p-3.5 font-mono text-xs text-[#D9F65E] flex items-center justify-between">
-                <code>git clone https://github.com/ubaidull123/Kivora.git && cd Kivora && ./scripts/dev.py</code>
+                <code>curl -fsSL https://dist-eight-rho-84.vercel.app/install.sh | bash</code>
                 <button
                   type="button"
-                  onClick={() => copyCommand("git clone https://github.com/ubaidull123/Kivora.git && cd Kivora && ./scripts/dev.py")}
-                  className="ml-3 inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-xs text-[#8D87B8] hover:text-white hover:bg-[#201D38] transition-colors"
+                  onClick={() => copyCommand("curl -fsSL https://dist-eight-rho-84.vercel.app/install.sh | bash")}
+                  className="ml-3 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-200 bg-[#201D38] hover:bg-[#2E275E] hover:text-white transition-colors"
                 >
                   <Copy className="h-3.5 w-3.5" />
                   <span>{copiedCmd ? "Copied!" : "Copy"}</span>
@@ -695,18 +695,23 @@ function LandingContent() {
 
           {guideOS === "linux" && (
             <div className="rounded-2xl border border-[#201D38] bg-[#120F24] p-8">
-              <h3 className="font-display text-base font-bold text-white mb-2">
-                Install on Linux / WSL via UV
-              </h3>
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="font-display text-base font-bold text-white">
+                  1-Line Linux & WSL CLI Installer
+                </h3>
+                <span className="rounded-full bg-[#5547F5]/20 border border-[#5547F5]/40 px-2.5 py-0.5 text-[10px] font-semibold text-[#8B7FF8]">
+                  x86_64 & ARM64
+                </span>
+              </div>
               <p className="text-xs text-[#8D87B8] mb-4">
-                Install globally into isolated user tools with Astral's uv:
+                Run this single command in your terminal to install Kivora with automatic environment setup:
               </p>
               <div className="relative rounded-xl border border-[#201D38] bg-[#0A0817] p-3.5 font-mono text-xs text-[#D9F65E] flex items-center justify-between">
-                <code>uv tool install --from git+https://github.com/ubaidull123/Kivora.git kivora</code>
+                <code>curl -fsSL https://dist-eight-rho-84.vercel.app/install.sh | bash</code>
                 <button
                   type="button"
-                  onClick={() => copyCommand("uv tool install --from git+https://github.com/ubaidull123/Kivora.git kivora")}
-                  className="ml-3 inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-xs text-[#8D87B8] hover:text-white hover:bg-[#201D38] transition-colors"
+                  onClick={() => copyCommand("curl -fsSL https://dist-eight-rho-84.vercel.app/install.sh | bash")}
+                  className="ml-3 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-200 bg-[#201D38] hover:bg-[#2E275E] hover:text-white transition-colors"
                 >
                   <Copy className="h-3.5 w-3.5" />
                   <span>{copiedCmd ? "Copied!" : "Copy"}</span>
