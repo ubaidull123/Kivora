@@ -404,7 +404,7 @@ export default function SetupPage() {
                     const callback = encodeURIComponent(
                       `${window.location.origin}/setup?step=1`
                     );
-                    window.location.href = `https://dist-eight-rho-84.vercel.app/auth?callback=${callback}`;
+                    window.location.href = `https://kivora.ubaidullahsaeed.me/auth?callback=${callback}`;
                   }}
                   disabled={activateMutation.isPending}
                 >

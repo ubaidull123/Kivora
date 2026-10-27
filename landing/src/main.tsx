@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import ReactDOM from "react-dom/client";
 import {
   ClerkProvider,
@@ -32,6 +32,8 @@ const CLERK_PUBLISHABLE_KEY =
 
 const WINDOWS_EXE_URL = "/downloads/Kivora-Setup-0.1.1.exe";
 const CLI_INSTALL_CMD = "curl -fsSL https://dist-eight-rho-84.vercel.app/install.sh | bash";
+const CANONICAL_AUTH_ORIGIN = "https://kivora.ubaidullahsaeed.me";
+const IS_VERCEL_HOST = window.location.hostname.endsWith(".vercel.app");
 
 function ClerkNav() {
   if (!CLERK_PUBLISHABLE_KEY) {
@@ -40,14 +42,23 @@ function ClerkNav() {
   return (
     <div className="flex items-center gap-2">
       <SignedOut>
-        <SignInButton mode="modal">
-          <button
-            type="button"
+        {IS_VERCEL_HOST ? (
+          <a
+            href={`${CANONICAL_AUTH_ORIGIN}/auth`}
             className="rounded-full border border-[#2E275E] bg-[#15122B] px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:border-[#8B7FF8]"
           >
             Sign in
-          </button>
-        </SignInButton>
+          </a>
+        ) : (
+          <SignInButton mode="modal">
+            <button
+              type="button"
+              className="rounded-full border border-[#2E275E] bg-[#15122B] px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:border-[#8B7FF8]"
+            >
+              Sign in
+            </button>
+          </SignInButton>
+        )}
       </SignedOut>
       <SignedIn>
         <UserButton />
@@ -1077,7 +1088,29 @@ export default function App() {
     window.location.pathname.startsWith("/auth") ||
     window.location.pathname.startsWith("/auth.html");
 
-  const content = isAuthRoute ? <AuthPage /> : <LandingContent />;
+  // Clerk production keys are bound to ubaidullahsaeed.me and its subdomains,
+  // so the sign-in page has to be served from there. Everyone (including
+  // older desktop builds that still open the *.vercel.app URL) is bounced to
+  // the canonical origin with the callback parameters intact.
+  const needsCanonicalAuth =
+    isAuthRoute && window.location.hostname.endsWith(".vercel.app");
+
+  useEffect(() => {
+    if (!needsCanonicalAuth) return;
+    window.location.replace(
+      `${CANONICAL_AUTH_ORIGIN}${window.location.pathname}${window.location.search}${window.location.hash}`
+    );
+  }, [needsCanonicalAuth]);
+
+  const content = needsCanonicalAuth ? (
+    <div className="flex min-h-screen items-center justify-center bg-[#070512] text-sm text-[#8D87B8]">
+      Redirecting to secure sign-in…
+    </div>
+  ) : isAuthRoute ? (
+    <AuthPage />
+  ) : (
+    <LandingContent />
+  );
 
   if (CLERK_PUBLISHABLE_KEY) {
     return (
