@@ -41,7 +41,12 @@ jobs:
       - run: pnpm --dir web build
         env:
           CI: "true"
+          VITE_SUPPORT_API_URL: ${{ vars.KIVORA_SUPPORT_API_URL }}
+          VITE_TURNSTILE_SITE_KEY: ${{ vars.KIVORA_TURNSTILE_SITE_KEY }}
       - run: python3 scripts/check_bundle_size.py
+      - run: pnpm install --dir support-worker --frozen-lockfile
+      - run: pnpm --dir support-worker check
+      - run: pnpm --dir support-worker exec wrangler deploy --dry-run
 
   e2e:
     name: Browser tests
@@ -66,6 +71,9 @@ jobs:
       - run: uv sync --all-extras --frozen
       - run: pnpm install --dir web --frozen-lockfile
       - run: pnpm --dir web build
+        env:
+          VITE_SUPPORT_API_URL: ${{ vars.KIVORA_SUPPORT_API_URL }}
+          VITE_TURNSTILE_SITE_KEY: ${{ vars.KIVORA_TURNSTILE_SITE_KEY }}
       - name: Cache Playwright browsers
         uses: actions/cache@v4
         with:
@@ -117,6 +125,9 @@ jobs:
       - run: uv sync --all-extras --frozen
       - run: pnpm install --dir web --frozen-lockfile
       - run: pnpm --dir web build
+        env:
+          VITE_SUPPORT_API_URL: ${{ vars.KIVORA_SUPPORT_API_URL }}
+          VITE_TURNSTILE_SITE_KEY: ${{ vars.KIVORA_TURNSTILE_SITE_KEY }}
       - run: uv run pyinstaller kivora.spec --noconfirm
       - name: Sign packaged executable (optional)
         shell: pwsh
@@ -224,7 +235,12 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          SUPPORT_API_URL: ${{ vars.KIVORA_SUPPORT_API_URL }}
+          TURNSTILE_SITE_KEY: ${{ vars.KIVORA_TURNSTILE_SITE_KEY }}
         run: |
+          if (-not $env:SUPPORT_API_URL -or -not $env:TURNSTILE_SITE_KEY) {
+            throw "Set KIVORA_SUPPORT_API_URL and KIVORA_TURNSTILE_SITE_KEY repository variables before publishing a desktop release."
+          }
           $installer = Get-ChildItem dist\installer\Kivora-Setup-*.exe | Select-Object -First 1
           if (-not $installer) { throw "Installer was not built" }
           gh release create $env:GITHUB_REF_NAME $installer.FullName `

@@ -1,5 +1,5 @@
 import { Component, type ReactNode } from "react";
-import { issueReportUrl } from "../lib/issueReport";
+import { SupportReportDialog } from "./SupportReportDialog";
 
 interface AppErrorBoundaryProps {
   children: ReactNode;
@@ -8,29 +8,29 @@ interface AppErrorBoundaryProps {
 interface AppErrorBoundaryState {
   hasError: boolean;
   errorType: string;
+  showReport: boolean;
 }
 
 export class AppErrorBoundary extends Component<
   AppErrorBoundaryProps,
   AppErrorBoundaryState
 > {
-  state: AppErrorBoundaryState = { hasError: false, errorType: "Error" };
+  state: AppErrorBoundaryState = {
+    hasError: false,
+    errorType: "Error",
+    showReport: false,
+  };
 
   static getDerivedStateFromError(error: Error): AppErrorBoundaryState {
     return {
       hasError: true,
       errorType: error?.name?.slice(0, 80) || "Error",
+      showReport: false,
     };
   }
 
   render() {
     if (!this.state.hasError) return this.props.children;
-
-    const reportUrl = issueReportUrl({
-      title: "Kivora app error",
-      path: window.location.pathname,
-      errorType: this.state.errorType,
-    });
 
     return (
       <main className="flex min-h-screen items-center justify-center bg-paper px-5 py-10 text-ink-1">
@@ -56,20 +56,26 @@ export class AppErrorBoundary extends Component<
             >
               Reload Kivora
             </button>
-            <a
-              href={reportUrl}
-              target="_blank"
-              rel="noreferrer"
+            <button
+              type="button"
+              onClick={() => this.setState({ showReport: true })}
               className="inline-flex h-9 items-center justify-center rounded-xl border border-border px-3.5 text-[13px] font-medium text-ink-2 hover:bg-surface-2"
             >
               Report app problem
-            </a>
+            </button>
           </div>
           <p className="mt-4 text-xs text-ink-3">
             The report form includes only the page, error type, and time. It
             excludes your files, chat, and API keys.
           </p>
         </section>
+        {this.state.showReport ? (
+          <SupportReportDialog
+            page={window.location.pathname}
+            errorType={this.state.errorType}
+            onClose={() => this.setState({ showReport: false })}
+          />
+        ) : null}
       </main>
     );
   }

@@ -1,0 +1,15 @@
+name = "kivora-support"
+main = "src/index.mjs"
+compatibility_date = "2026-10-26"
+workers_dev = true
+
+[vars]
+GITHUB_REPOSITORY = "ubaidull123/Kivora"
+
+[[ratelimits]]
+name = "REPORT_LIMIT"
+namespace_id = "730042"
+
+  [ratelimits.simple]
+  limit = 5
+  period = 60

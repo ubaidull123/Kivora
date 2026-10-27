@@ -171,13 +171,13 @@ def create_app(
             "Content-Security-Policy",
             (
                 "default-src 'self'; "
-                f"script-src {script_src}; "
+                f"script-src {script_src} https://challenges.cloudflare.com; "
                 "worker-src 'self'; "
                 f"style-src {style_src}; "
                 "img-src 'self' data: blob:; "
                 "font-src 'self' data:; "
-                "connect-src 'self'; "
-                "frame-src 'self' blob: data:; "
+                "connect-src 'self' https://challenges.cloudflare.com https://*.workers.dev; "
+                "frame-src 'self' blob: data: https://challenges.cloudflare.com; "
                 "object-src 'none'; "
                 "base-uri 'none'; "
                 "form-action 'self'; "

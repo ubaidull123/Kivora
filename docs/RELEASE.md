@@ -10,6 +10,8 @@ complete.
 - Version is updated in `src/kivora/__init__.py` and
   `installer/kivora.iss` (they must match).
 - CI is green on the release commit.
+- The Cloudflare support Worker is deployed and the repository variables
+  `KIVORA_SUPPORT_API_URL` and `KIVORA_TURNSTILE_SITE_KEY` are set.
 - The Windows installer artifact and `SHA256SUMS.txt` were uploaded.
 - A backup of the current release data has been taken for the upgrade test.
 

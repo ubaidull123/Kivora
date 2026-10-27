@@ -5,7 +5,6 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleHelp,
-  FileQuestion,
   Layers3,
   ListChecks,
   MessagesSquare,
@@ -16,7 +15,6 @@ import { Link } from "react-router-dom";
 import { PageHeader } from "../components/PageHeader";
 import { Button } from "../components/ui/Button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/Card";
-import { issueReportUrl } from "../lib/issueReport";
 
 const tour = [
   {
@@ -121,19 +119,10 @@ export default function Help() {
       <div className="grid gap-4 md:grid-cols-2">
         <Card>
           <CardHeader>
-            <div className="flex items-center gap-2 text-accent"><FileQuestion className="h-4 w-4" /><CardTitle>Report an app problem</CardTitle></div>
+            <div className="flex items-center gap-2 text-accent"><CircleHelp className="h-4 w-4" /><CardTitle>When something goes wrong</CardTitle></div>
           </CardHeader>
           <CardContent>
-            <p className="text-sm leading-6 text-ink-2">Use this for reproducible app problems such as a broken button or screen. AI provider/API failures, invalid inputs, and unsupported files are handled separately.</p>
-            <a
-              href={issueReportUrl({ path: window.location.pathname })}
-              target="_blank"
-              rel="noreferrer"
-              className="mt-4 inline-flex h-8 items-center gap-1.5 rounded-xl bg-surface-2 px-3 text-xs font-medium text-ink-1 hover:bg-border"
-            >
-              Open report form <ArrowRight className="h-3.5 w-3.5" />
-            </a>
-            <p className="mt-3 text-xs leading-5 text-ink-3">Reports contain no course files, chats, API keys, or personal details. GitHub sign-in and access to the Kivora repository are required.</p>
+            <p className="text-sm leading-6 text-ink-2">A report button appears if Kivora itself crashes or a screen fails to render. Provider/API connection problems, invalid entries, and unsupported uploads stay in their own troubleshooting flows.</p>
           </CardContent>
         </Card>
 

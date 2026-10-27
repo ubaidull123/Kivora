@@ -1,0 +1,13 @@
+{
+  "name": "kivora-support-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "check": "node --check src/index.mjs && node --test src/index.test.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "4.36.0"
+  }
+}

@@ -30,6 +30,7 @@ test-results/
 coverage/
 htmlcov/
 .coverage
+.wrangler/
 
 # Pyodide WASM sandbox runtime (copied from node_modules by Vite)
 web/public/pyodide/

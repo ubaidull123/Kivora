@@ -367,8 +367,8 @@ export default function CourseDetail() {
       ) : null}
 
       <>
-      <input ref={bookInputRef} type="file" accept=".pdf,application/pdf" className="sr-only" onChange={(event) => { void uploadCourseFiles(Array.from(event.target.files ?? []), "course_book"); event.currentTarget.value = ""; }} />
-      <input ref={slidesInputRef} type="file" multiple accept=".pdf,.pptx,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation" className="sr-only" onChange={(event) => { void uploadCourseFiles(Array.from(event.target.files ?? []), "lecture_slides"); event.currentTarget.value = ""; }} />
+      <input ref={bookInputRef} type="file" accept=".pdf,application/pdf" aria-label="Upload course book PDF" className="sr-only" onChange={(event) => { void uploadCourseFiles(Array.from(event.target.files ?? []), "course_book"); event.currentTarget.value = ""; }} />
+      <input ref={slidesInputRef} type="file" multiple accept=".pdf,.pptx,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation" aria-label="Upload lecture slides" className="sr-only" onChange={(event) => { void uploadCourseFiles(Array.from(event.target.files ?? []), "lecture_slides"); event.currentTarget.value = ""; }} />
         <Card>
           <CardHeader className="flex flex-wrap items-start justify-between gap-3"><div><CardTitle>Course materials</CardTitle><CardDescription>Reference files are included when the Agent works with this course.</CardDescription></div><div className="flex gap-2"><Button size="sm" variant="secondary" onClick={() => bookInputRef.current?.click()} disabled={uploadingMaterials}><Paperclip className="h-3.5 w-3.5" /> Add book</Button><Button size="sm" variant="secondary" onClick={() => slidesInputRef.current?.click()} disabled={uploadingMaterials}><Paperclip className="h-3.5 w-3.5" /> Add slides</Button></div></CardHeader>
           <CardContent className="flex flex-wrap gap-2">
