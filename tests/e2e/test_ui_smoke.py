@@ -223,10 +223,10 @@ def test_first_run_setup_pipeline_redirects_and_completes(page: Page) -> None:
 
     page.goto(base_url)
     expect(page.get_by_role("heading", name="Sign in to Kivora")).to_be_visible()
-
-    page.get_by_label("Email").fill("ubaidi@university.edu")
-    page.get_by_label("Password").fill("secret123")
-    page.get_by_role("button", name="Sign in", exact=True).click()
+    # Sign-in itself happens on the hosted Clerk page; verify the hand-off
+    # button exists, then walk the wizard through its local no-AI path.
+    expect(page.get_by_role("button", name="Verify Email & Sign In")).to_be_visible()
+    page.get_by_role("button", name="Skip AI Setup →", exact=True).click()
 
     expect(page.get_by_role("heading", name="What should we call you?")).to_be_visible()
 
@@ -234,10 +234,10 @@ def test_first_run_setup_pipeline_redirects_and_completes(page: Page) -> None:
     page.get_by_role("button", name="Next", exact=True).click()
 
     expect(page.get_by_role("heading", name="Setup AI Model")).to_be_visible()
-    page.get_by_label("API Key").fill("sk-or-v1-testkey1234567890")
-    expect(page.get_by_label("Provider")).to_have_value("openrouter")
+    page.get_by_label("Personal API Key").fill("sk-or-v1-testkey1234567890")
+    expect(page.get_by_label("AI Provider")).to_have_value("openrouter")
 
-    page.get_by_role("button", name="Set up later").click()
+    page.get_by_role("button", name="Skip AI Setup", exact=True).click()
     expect(page.get_by_role("heading", name="Good to see you, Ubaidullah.")).to_be_visible()
 
 
