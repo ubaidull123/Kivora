@@ -1,5 +1,5 @@
 #define MyAppName "Kivora"
-#define MyAppVersion "0.1.0"
+#define MyAppVersion "0.1.1"
 #define MyAppPublisher "Kivora"
 #define MyAppExeName "Kivora.exe"
 
@@ -82,6 +82,11 @@ begin
   if CurStep = ssPostInstall then
   begin
     AddToUserPath(ExpandConstant('{app}'));
+    SaveStringToFile(
+      ExpandConstant('{app}\kivora.cmd'),
+      '@echo off' + #13#10 + '"' + ExpandConstant('{app}\{#MyAppExeName}') + '" %*' + #13#10,
+      False
+    );
     DefaultWorkspace := ExpandConstant('{localappdata}\Ubaidullah Saeed\Kivora');
     SelectedWorkspace := Trim(WorkspaceDirPage.Values[0]);
     if SelectedWorkspace <> '' then

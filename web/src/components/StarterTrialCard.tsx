@@ -1,32 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { toast } from "sonner";
 import { api, type AIConfig, type ConfigResponse } from "../lib/api";
 import { Badge } from "./ui/Badge";
 import { Button } from "./ui/Button";
-import { Input } from "./ui/Input";
 import { Spinner } from "./ui/Spinner";
-
-declare global {
-  interface Window {
-    Clerk?: {
-      load: () => Promise<void>;
-      user?: {
-        id: string;
-        primaryEmailAddress?: { emailAddress: string } | null;
-        emailAddresses?: Array<{ emailAddress: string }>;
-      } | null;
-      session?: {
-        getToken: () => Promise<string | null>;
-      } | null;
-      openSignIn: (opts?: Record<string, unknown>) => void;
-      signOut: () => Promise<void>;
-    };
-  }
-}
-
-const CLERK_PUBLISHABLE_KEY =
-  (import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined) || "";
 
 interface StarterTrialCardProps {
   ai?: AIConfig;
@@ -40,9 +18,6 @@ export function StarterTrialCard({
   onRevoked,
 }: StarterTrialCardProps) {
   const queryClient = useQueryClient();
-  const [showSignIn, setShowSignIn] = useState(false);
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
 
   const activateMutation = useMutation({
     mutationFn: (payload: {
@@ -51,7 +26,6 @@ export function StarterTrialCard({
       clerk_session_token?: string;
     }) => api.activateStarterTrial(payload),
     onSuccess: (res) => {
-      setShowSignIn(false);
       void queryClient.invalidateQueries({ queryKey: ["config"] });
       toast.success("7-Day Free Starter AI activated", {
         description: `Signed in as ${res.ai.clerk_user_email}. Free models enabled for 7 days.`,
@@ -66,15 +40,10 @@ export function StarterTrialCard({
   });
 
   const revokeMutation = useMutation({
-    mutationFn: async () => {
-      if (window.Clerk?.user) {
-        await window.Clerk.signOut().catch(() => undefined);
-      }
-      return api.revokeStarterTrial();
-    },
+    mutationFn: async () => api.revokeStarterTrial(),
     onSuccess: (res) => {
       void queryClient.invalidateQueries({ queryKey: ["config"] });
-      toast.message("Signed out");
+      toast.message("Signed out from starter AI");
       onRevoked?.(res);
     },
     onError: (err: Error) => {
@@ -82,44 +51,14 @@ export function StarterTrialCard({
     },
   });
 
-  // Load Clerk JS SDK dynamically when publishable key is configured
-  useEffect(() => {
-    if (!CLERK_PUBLISHABLE_KEY || window.Clerk) return;
-    const script = document.createElement("script");
-    script.src =
-      "https://cdn.jsdelivr.net/npm/@clerk/clerk-js@5/dist/clerk.browser.js";
-    script.async = true;
-    script.crossOrigin = "anonymous";
-    script.setAttribute("data-clerk-publishable-key", CLERK_PUBLISHABLE_KEY);
-    script.onload = () => {
-      void window.Clerk?.load().then(async () => {
-        const u = window.Clerk?.user;
-        const primaryEmail =
-          u?.primaryEmailAddress?.emailAddress ||
-          u?.emailAddresses?.[0]?.emailAddress;
-        if (u && primaryEmail && !ai?.trial_active && !ai?.trial_expired) {
-          const tok =
-            (await window.Clerk?.session?.getToken().catch(() => null)) ||
-            "clerk_session";
-          activateMutation.mutate({
-            clerk_user_id: u.id,
-            clerk_user_email: primaryEmail,
-            clerk_session_token: tok,
-          });
-        }
-      });
-    };
-    document.head.appendChild(script);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Handle OAuth redirect callback (?clerk_uid=...&clerk_email=...)
+  // Handle redirect callback (?clerk_uid=...&clerk_email=...&clerk_token=...)
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const uid = params.get("clerk_uid");
-    const userEmail = params.get("clerk_email");
-    const token = params.get("clerk_token") ?? "oauth_verified";
-    if (uid && userEmail) {
+    const uid = params.get("clerk_uid")?.trim();
+    const userEmail = params.get("clerk_email")?.trim();
+    const token = params.get("clerk_token")?.trim() ?? "";
+
+    if (uid && userEmail && uid.startsWith("user_") && userEmail.includes("@")) {
       params.delete("clerk_uid");
       params.delete("clerk_email");
       params.delete("clerk_token");
@@ -127,6 +66,12 @@ export function StarterTrialCard({
       const nextUrl =
         window.location.pathname + (cleanQuery ? `?${cleanQuery}` : "");
       window.history.replaceState({}, "", nextUrl);
+      if (!token) {
+        toast.error("Sign-in expired", {
+          description: "Please verify your email again.",
+        });
+        return;
+      }
       activateMutation.mutate({
         clerk_user_id: uid,
         clerk_user_email: userEmail,
@@ -137,29 +82,10 @@ export function StarterTrialCard({
   }, []);
 
   function handleSignInClick() {
-    if (window.Clerk) {
-      window.Clerk.openSignIn({
-        afterSignInUrl: window.location.href,
-        afterSignUpUrl: window.location.href,
-      });
-      return;
-    }
-    setShowSignIn(true);
-  }
-
-  function handleSignInSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    const trimmed = email.trim().toLowerCase();
-    if (!trimmed || !trimmed.includes("@")) {
-      toast.error("Enter a valid email address.");
-      return;
-    }
-    const slug = trimmed.replace(/[^a-z0-9]/g, "_").slice(0, 32);
-    activateMutation.mutate({
-      clerk_user_id: `user_${slug}`,
-      clerk_user_email: trimmed,
-      clerk_session_token: `sess_${Date.now()}`,
-    });
+    const callback = encodeURIComponent(
+      window.location.origin + window.location.pathname
+    );
+    window.location.href = `https://dist-eight-rho-84.vercel.app/auth?callback=${callback}`;
   }
 
   if (ai?.trial_expired) {
@@ -195,22 +121,25 @@ export function StarterTrialCard({
             onClick={() => revokeMutation.mutate()}
             disabled={revokeMutation.isPending}
           >
+            {revokeMutation.isPending ? <Spinner /> : null}
             Sign out
           </Button>
         </div>
         <p className="mt-1 text-ink-2">
           Signed in as{" "}
-          <span className="font-medium text-ink-1">{ai.clerk_user_email}</span>.
-          Preset <code className="font-mono">:free</code> models are enabled for
-          7 days. Add your personal API key below anytime to unlock paid models.
+          <strong className="text-ink-1">
+            {ai.clerk_user_email || "verified student"}
+          </strong>
+          . You have free access to preset models through our hosted proxy for 7
+          days.
         </p>
       </div>
     );
   }
 
   return (
-    <div className="rounded-xl border border-border bg-surface-2/60 p-3.5 text-xs">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="rounded-xl border border-border bg-surface-2 p-3.5 text-xs">
+      <div className="flex items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
             <span className="font-semibold text-ink-1">
@@ -219,67 +148,20 @@ export function StarterTrialCard({
             <Badge variant="accent">Free Models Only</Badge>
           </div>
           <p className="mt-1 text-ink-3">
-            Sign in to chat using preset free models for 7 days before adding
-            your own API key.
+            Verify your email to chat using free starter models for 7 days before
+            adding your own API key.
           </p>
         </div>
-        {!showSignIn ? (
-          <Button size="sm" variant="secondary" onClick={handleSignInClick}>
-            Sign in
-          </Button>
-        ) : null}
-      </div>
-
-      {showSignIn ? (
-        <form
-          onSubmit={handleSignInSubmit}
-          className="mt-3 space-y-2.5 border-t border-border pt-3"
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={handleSignInClick}
+          disabled={activateMutation.isPending}
         >
-          <div className="grid gap-2 sm:grid-cols-2">
-            <Input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="Email address"
-              aria-label="Email address"
-              required
-              className="text-xs"
-            />
-            <Input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Password"
-              aria-label="Password"
-              required
-              className="text-xs"
-            />
-          </div>
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] text-ink-3">
-              Unlocks free starter models for 7 days.
-            </span>
-            <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={() => setShowSignIn(false)}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                size="sm"
-                disabled={activateMutation.isPending}
-              >
-                {activateMutation.isPending ? <Spinner /> : null}
-                Continue
-              </Button>
-            </div>
-          </div>
-        </form>
-      ) : null}
+          {activateMutation.isPending ? <Spinner /> : null}
+          Verify Email & Sign In
+        </Button>
+      </div>
     </div>
   );
 }

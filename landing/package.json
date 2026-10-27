@@ -5,8 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
-    "preview": "vite preview"
+    "build": "tsc && vite build && mkdir -p dist/auth && cp dist/index.html dist/auth/index.html && cp dist/index.html dist/auth.html",
+    "preview": "vite preview",
+    "test": "node --test test/*.test.js"
   },
   "dependencies": {
     "@clerk/clerk-react": "^5.61.3",

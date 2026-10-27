@@ -48,7 +48,7 @@ def detect_key_provider(key: str | None) -> str | None:
     """Infer a provider from the key prefix without exposing the key."""
     if not key:
         return None
-    if key.startswith(("sk-or-v1-", "kivora_starter_v1:")):
+    if key.startswith(("sk-or-v1-", "kivora_starter_v2.", "kivora_starter_v1:")):
         return "openrouter"
     if key.startswith("gsk_"):
         return "groq"

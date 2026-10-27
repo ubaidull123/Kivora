@@ -77,7 +77,7 @@ fi
 echo -e "${GREEN}✓${NC} Found uv: $(uv --version)"
 
 # Default wheel download endpoint
-WHEEL_URL="${KIVORA_WHEEL_URL:-https://dist-eight-rho-84.vercel.app/downloads/kivora-0.1.0-py3-none-any.whl}"
+WHEEL_URL="${KIVORA_WHEEL_URL:-https://dist-eight-rho-84.vercel.app/downloads/kivora-0.1.1-py3-none-any.whl}"
 
 echo -e "Downloading and installing Kivora..."
 uv tool install --force --reinstall --no-cache --python 3.12 "$WHEEL_URL"
@@ -86,12 +86,19 @@ uv tool install --force --reinstall --no-cache --python 3.12 "$WHEEL_URL"
 uv tool update-shell >/dev/null 2>&1 || true
 
 echo -e "\n${GREEN}${BOLD}✓ Kivora installed successfully!${NC}\n"
-echo -e "To launch Kivora, run:"
-echo -e "  ${CYAN}${BOLD}kivora${NC}\n"
-echo -e "Additional commands:"
-echo -e "  ${BOLD}kivora --web${NC}        Launch Kivora in your default browser"
-echo -e "  ${BOLD}kivora --headless${NC}   Start API server in background without GUI"
-echo -e "  ${BOLD}kivora --help${NC}       View all options and configuration flags"
+echo -e "${BOLD}How to run Kivora from your terminal:${NC}"
+echo -e "  ${CYAN}${BOLD}kivora${NC}                  Launch Kivora (prompts for Desktop window or Browser)"
+echo -e "  ${CYAN}${BOLD}kivora --web${NC}            Open Kivora directly in your default web browser"
+echo -e "  ${CYAN}${BOLD}kivora --desktop${NC}        Open Kivora in the native desktop window"
+echo -e "  ${CYAN}${BOLD}kivora setup${NC}            Open the 4-step installation & sign-in wizard (/setup)"
+echo -e "  ${CYAN}${BOLD}kivora --headless${NC}       Start local API server only (http://127.0.0.1:4317)"
+echo -e "  ${CYAN}${BOLD}kivora --port 8080${NC}      Start Kivora on a custom local port"
+echo -e "  ${CYAN}${BOLD}kivora --data-dir PATH${NC}  Run in portable mode with a custom workspace folder"
+echo -e "  ${CYAN}${BOLD}kivora --help${NC}           View all CLI flags and options"
 echo
-echo -e "${YELLOW}Note:${NC} If 'kivora' is not recognized immediately, restart your terminal or run:"
-echo -e "  ${BOLD}source ~/.zshrc${NC}  (or ~/.bashrc)"
+echo -e "${BOLD}First-time launch:${NC}"
+echo -e "  Run ${CYAN}${BOLD}kivora${NC} (or ${CYAN}${BOLD}kivora --web${NC}) to open the setup wizard:"
+echo -e "  1. Sign In (7-Day Free AI)  ->  2. Profile & Workspace  ->  3. AI Setup"
+echo
+echo -e "${YELLOW}Note:${NC} If 'kivora' is not found in your current shell session, run:"
+echo -e "  ${BOLD}export PATH=\"\$HOME/.local/bin:\$PATH\"${NC}   (or restart your terminal / run ${BOLD}source ~/.zshrc${NC} or ${BOLD}source ~/.bashrc${NC})"
