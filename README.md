@@ -1,206 +1,135 @@
 # Kivora
 
-Kivora is a local-first student workspace. It runs as a Windows desktop app with
-the same web UI available in a browser on the local machine. Courses hold
-assignments and notes, and notes or requests can become real downloadable files.
+<div align="center">
 
-There is no cloud account, no external database, and no telemetry. Data lives in
-one app-data folder, backed by SQLite.
+<img src="src/kivora/assets/icon.png" alt="Kivora Logo" width="96" height="96" />
 
-## Status
+### The Local-First AI Study Copilot
 
-**Release candidate — Phase 18 complete.** Courses, assignments, checklists, notes with
-autosave, FTS5 search, attachments, the home dashboard, Upcoming, and Calendar
-are working alongside the full artifact set: DOCX, PDF, PPTX, XLSX, CSV, JSON,
-Jupyter notebooks, Python/JS/TS/SQL, ZIP, Mermaid SVG, and static SVG.
+A private, syllabus-grounded academic workspace for students. Organize courses, attach textbooks and lecture slides, and generate verified study deliverables against university grading rubrics.
 
-An approved work plan can now be produced in one click: the Agent creates each
-declared deliverable, documents are completed with validation evidence,
-notebooks are executed in the browser sandbox, and the verified files arrive in
-a neutral ZIP package with a manifest. The plan is the approval scope, so no
-second approval is needed for a file the plan already declared.
+[![Windows Setup](https://img.shields.io/badge/Windows-Setup_.exe-5547F5?logo=windows&logoColor=white)](https://kivora-study.vercel.app)
+[![Local First](https://img.shields.io/badge/Storage-100%25_Local_SQLite-D9F65E?labelColor=0C0A1D&color=D9F65E)](https://kivora-study.vercel.app)
+[![Privacy](https://img.shields.io/badge/Privacy-Encrypted_Keyring-201D38)](https://kivora-study.vercel.app)
+[![Release](https://img.shields.io/badge/Release-v0.1.0-5547F5)](https://github.com/ubaidull123/Kivora/releases/latest)
 
-The shell now collapses to an icon rail (remembered between visits), segmented
-controls are legible in both themes, and the Agent is always on once a provider
-is configured. OpenRouter works with a live model list instead of a retired
-preset, and the Files library has categories, search, and sorting.
+[**Visit Official Landing Page**](https://kivora-study.vercel.app) · [**Download Windows Installer (.exe)**](https://github.com/ubaidull123/Kivora/releases/latest) · [**Report Issue / Suggestion**](https://github.com/ubaidull123/Kivora/issues)
 
-Everything can be exported as JSON, CSV, or a ZIP with files; imports are
-validated before writing; local backups can be restored; and the whole workspace
-can be reset behind a typed confirmation. AI is optional and off by default:
-summaries, assignment breakdowns, and artifact planning use an
-OpenAI-compatible provider with deterministic fallbacks, editable quotas, and a
-local `AgentRun` audit trail.
+</div>
 
-Hardening includes CSP/security headers, a CI secret scan, an axe-core WCAG A/AA
-gate, a bundle-size budget, and a bundled Unicode PDF font. The Windows CI job
-installs, launches, and uninstalls the real installer and emits a checksum
-manifest.
+---
 
-The interface uses a restrained semantic theme system, a stable compact shell,
-explicit pagination, responsive mobile navigation, and a persistent Agent
-workspace. Ask mode answers with selected workspace context; Work mode shows a
-plan and uses real built-in tools to search the workspace, update a note,
-break down an assignment, or create a validated file. Conversations survive
-restart, stream typed events, and can be searched, renamed, archived, retried,
-and cancelled. One to five pinned chat models share the existing provider
-connection. Notes hold multiple previewable attachments, courses support
-persisted manual ordering, and the calendar has a week view with drag and
-keyboard rescheduling. See [`docs/PHASE-14.5.md`](docs/PHASE-14.5.md).
+## What is Kivora?
 
-The release candidate is ready for automated checks. A manual Windows GUI pass
-and code-signing certificates remain before the 0.1.0 tag; see
-[`docs/RELEASE.md`](docs/RELEASE.md).
+Generic chatbots hallucinate textbook citations, demand expensive monthly cloud subscriptions, and scrape your private notes to train their models.
 
-See:
+**Kivora is different:**
+- **100% Local & Private**: All notes, textbooks, slides, and chats live in an SQLite database on your device. Zero external cloud tracking.
+- **Course Syllabus Grounding**: Attach reference textbooks, PDFs, and slide decks to each course so the AI answers from your actual materials.
+- **Academic Rubric Verification**: Breaks down complex assignment briefs into actionable steps, executes Python analysis in a client-side WASM sandbox, and verifies criteria against your grading rubric.
+- **Bring Your Own Model or Run Offline**: Connect your preferred provider (OpenAI, OpenRouter, Groq) or run 100% free and offline using a local Ollama model.
+- **Direct Installer Setup**: Packaged as a clean `.exe` Windows installer that auto-configures system PATH with zero manual zip extraction.
 
-- [`docs/IMPLEMENTATION.md`](docs/IMPLEMENTATION.md) — architecture and build plan
-- [`docs/PHASE-0.md`](docs/PHASE-0.md) — foundation and AI connection work
-- [`docs/PHASE-1.md`](docs/PHASE-1.md) — courses, assignments, dashboard, calendar
-- [`docs/PHASE-2.md`](docs/PHASE-2.md) — notes, autosave, search, attachments
-- [`docs/PHASE-3.md`](docs/PHASE-3.md) — Office, notebook, code, ZIP, and SVG formats
-- [`docs/PHASE-4.md`](docs/PHASE-4.md) — AI summaries, breakdowns, Creator, quotas, and audit runs
-- [`docs/PHASE-5.md`](docs/PHASE-5.md) — export/import, backup/restore, reset, hardening, and accessibility
-- [`docs/PHASE-6.md`](docs/PHASE-6.md) — release candidate, installer validation, and remaining release blockers
-- [`docs/PHASE-7.md`](docs/PHASE-7.md) — premium UI/UX redesign, themes, pagination, assistant, and screenshot QA
-- [`docs/PHASE-8.md`](docs/PHASE-8.md) — multiple attachments, text previews, and manual assignment order
-- [`docs/PHASE-9.md`](docs/PHASE-9.md) — calendar week planning, rescheduling, and Activity filters
-- [`docs/PHASE-10.md`](docs/PHASE-10.md) — summary history, stale markers, Breakdown deduplication, streamed assistant tasks
-- [`docs/PHASE-11.md`](docs/PHASE-11.md) — note tags, server-paged search, substring fallback
-- [`docs/PHASE-12.md`](docs/PHASE-12.md) — portable JSON with files and summary history
-- [`docs/PHASE-13.md`](docs/PHASE-13.md) — backup retention and automatic safety snapshots
-- [`docs/PHASE-14.5.md`](docs/PHASE-14.5.md) — persistent streaming Agent workspace, Ask/Work modes, pinned models
-- [`docs/PHASE-15.md`](docs/PHASE-15.md) — assignment agent capability: file ingestion, structured plans, sandboxed execution, vertical slice
-- [`docs/PHASE-16.md`](docs/PHASE-16.md) — premium UX and visual redesign: tokens, hierarchy, Activity/Settings/Assistant
-- [`docs/PHASE-17.md`](docs/PHASE-17.md) — Assignment Studio: one approval, one-click multi-file packages, plan-scoped runs, review gates
-- [`docs/PHASE-18.md`](docs/PHASE-18.md) — visible controls, retractable sidebar, always-on Agent, OpenRouter models, Files categories
-- [`docs/agent/execution-sandbox.md`](docs/agent/execution-sandbox.md) — the execution sandbox assessment and decision (D-24)
-- [`docs/agent/architecture.md`](docs/agent/architecture.md), [`tool-registry.md`](docs/agent/tool-registry.md), [`benchmark-suite.md`](docs/agent/benchmark-suite.md), [`security-evidence.md`](docs/agent/security-evidence.md), [`requirements-evidence.md`](docs/agent/requirements-evidence.md) — the Phase 15 evidence pack
-- [`RELEASE_NOTES.md`](RELEASE_NOTES.md) — what is in 0.1.0 and what is known
-- [`docs/RELEASE.md`](docs/RELEASE.md) — the release, Windows QA, signing, and rollback runbook
-- [`docs/BACKLOG.md`](docs/BACKLOG.md) — every deferred item, the phase-based work rule, and debugging/upgrade ownership
-- [`docs/DECISIONS.md`](docs/DECISIONS.md) — locked decisions
-- [`docs/API.md`](docs/API.md), [`docs/ARTIFACTS.md`](docs/ARTIFACTS.md), [`docs/AI.md`](docs/AI.md)
-- [`docs/BUILD.md`](docs/BUILD.md) — dev, bundle, and Windows installer
+---
 
-The original planning pack remains in `cogstone-planning-pack/` for product
-context. The cloud-specific implementation choices there are superseded by
-`docs/IMPLEMENTATION.md`.
+## App Interface
 
-## Requirements
+### Home Dashboard
+A clean overview of your courses, upcoming assignment deadlines, and quick file generators.
+![Kivora Home Dashboard](assets/screenshots/app_home.png)
 
-- Windows 10/11, macOS, or Linux
-- Node.js 22+ (24 LTS recommended), pnpm 10+ for the web build
-- [uv](https://docs.astral.sh/uv/) for the Python runtime and CLI install
-- Python 3.12 (uv can install it)
+### Course Assistant & Multi-Step Reasoning
+Ask questions with direct context from your textbooks and lecture slides. Transparent reasoning and tool receipts let you audit every action.
+![Kivora Course Assistant](assets/screenshots/app_assistant.png)
 
-Everything runs locally. There is no cloud account, no hosted database, and no
-required external service. AI is optional and uses whatever provider the user
-configures.
+### Assignments & Rubric Breakdown
+Deconstruct instructor prompts into clear checklists and auto-evaluate submissions against academic criteria.
+![Kivora Assignments and Rubrics](assets/screenshots/app_assignments.png)
 
-## Install from source (CLI)
+### First-Run 30-Second Setup
+Clean first-run onboarding: pick your workspace, enter your profile name, and connect your model (or skip and set up later).
+![Kivora Setup Wizard](assets/screenshots/app_setup.png)
 
+### Help, Updates & Direct Feedback
+Check for updates with one click, send suggestions directly to the creator, and read notes from the developer.
+![Kivora Help and Support](assets/screenshots/app_help.png)
+
+---
+
+## Installation & Getting Started
+
+### Windows 10 / 11
+1. Visit the [**Official Kivora Landing Page**](https://kivora-study.vercel.app) or [**GitHub Releases**](https://github.com/ubaidull123/Kivora/releases/latest).
+2. Download `Kivora-Setup-0.1.0.exe` (no zip file required).
+3. Run the installer. It will automatically install Kivora into your user profile and register `kivora` on your system PATH.
+4. Launch Kivora from your Start Menu or terminal:
+   ```bash
+   kivora
+   ```
+
+### macOS & Linux
+Native packages are coming soon. In the meantime, run Kivora via Python and uv:
 ```bash
-./scripts/install.sh        # macOS / Linux
-.\scripts\install.ps1       # Windows PowerShell
+git clone https://github.com/ubaidull123/Kivora.git
+cd Kivora
+./scripts/dev.py
 ```
 
-Then run:
+---
 
+## Developer Quick Start
+
+To develop or inspect Kivora locally:
+
+### Prerequisites
+- Python 3.11+
+- Node.js 20+ & pnpm
+- [Astral `uv`](https://docs.astral.sh/uv/)
+
+### Setup & Run
 ```bash
-kivora
+# 1. Clone repository
+git clone https://github.com/ubaidull123/Kivora.git
+cd Kivora
+
+# 2. Install backend & frontend dependencies
+uv sync --all-extras
+pnpm --dir web install
+
+# 3. Build frontend
+pnpm --dir web build
+
+# 4. Start Kivora in desktop window mode
+uv run python -m kivora
 ```
 
-Kivora asks whether to open the **desktop window** or the **browser**. You can
-skip the prompt with:
-
+To run in headless or browser mode:
 ```bash
-kivora --desktop
-kivora --web
-kivora --headless   # for scripts/diagnostics; no window or browser
+uv run python -m kivora --web
+# or
+uv run python -m kivora --headless --port 4317
 ```
 
-Other options: `--data-dir <path>`, `--port <port>`, `--host <address>`,
-`--no-browser`, `--debug`, `--version`.
+---
 
-Shell completions are built in:
-
-```bash
-kivora --completions bash
-kivora --completions zsh
-kivora --completions fish
-kivora --completions powershell
-```
-
-The install script builds the web UI, installs the Python package into the uv
-tool environment, and exposes the `kivora` command. If the command is not on
-your PATH, run `uv tool update-shell`.
-
-A prebuilt Windows installer remains available from the GitHub Actions
-artifacts for machines that do not have Python, Node, or pnpm.
-
-## Develop
-
-```bash
-pnpm bootstrap    # pnpm install + uv sync + Playwright Chromium
-pnpm dev          # FastAPI + Vite + pywebview window
-pnpm dev:web      # FastAPI + Vite + browser at http://127.0.0.1:5173
-pnpm dev:headless # services only, for CI/smoke tests
-uv run kivora     # the installed-style CLI from the source tree
-uv run kivora --completions zsh   # print a shell completion script
-```
-
-`pnpm dev` is the one command that starts everything. The browser UI and the
-desktop window share the same React app and API.
-
-Development data lives in `.kivora-data/` (git-ignored). The packaged app uses
-the standard OS folder:
+## Architecture Overview
 
 ```
-Windows: %LOCALAPPDATA%\Kivora\
-macOS:   ~/Library/Application Support/Kivora/
-Linux:   ~/.local/share/kivora/
+Kivora/
+├── src/kivora/             # Core Python backend (FastAPI, SQLite, SQLAlchemy, AI providers)
+│   ├── ai/                 # Multi-provider LLM integrations (OpenAI, OpenRouter, Groq, Ollama)
+│   ├── api/                # REST endpoints and Server-Sent Event streaming routes
+│   ├── core/               # Application context, encrypted OS keyring secrets, paths
+│   ├── desktop.py          # Native pywebview desktop window shell
+│   └── services/           # Academic business logic (courses, notes, rubrics, work plans)
+├── web/                    # React 19 single-page app (Tailwind CSS, Vite, Radix UI)
+├── landing/                # Dedicated landing page website deployed to Vercel
+├── installer/              # Inno Setup Windows installer configuration (kivora.iss)
+└── tests/                  # End-to-end Playwright tests, accessibility (axe-core), and unit tests
 ```
 
-Contents: `config.json`, `settings.json`, `kivora.db`, `artifacts/`,
-`attachments/`, `backups/`, `logs/`. API keys live in the OS credential store
-through `keyring`, never in the config or database.
+---
 
-`settings.json` holds Kivora's own limits and is safe to edit by hand:
-`chat_per_minute`, `agent_tool_call_limit`, `agent_wall_seconds`, and
-`agent_recursion_limit`. It is created with defaults on first run; restart
-Kivora to apply edits. Provider settings (base URL, model, key) stay in the
-Settings page and the provider's own console.
+## Support & Suggestions
 
-Use `--data-dir <path>` for portable mode.
-
-## Checks
-
-```bash
-pnpm test          # pytest
-pnpm lint          # ruff + ESLint
-pnpm typecheck     # pyright + tsc
-uv run python scripts/secret_scan.py
-pnpm --dir web build && uv run python scripts/check_bundle_size.py
-KIVORA_E2E_URL=http://127.0.0.1:4317 uv run pytest tests/e2e -q
-```
-
-## Build
-
-```bash
-pnpm build        # frontend build + PyInstaller bundle
-```
-
-The Windows installer is built in GitHub Actions on `windows-latest` with Inno
-Setup. See [`docs/BUILD.md`](docs/BUILD.md).
-
-## Project layout
-
-```
-src/kivora/     Python backend, artifact engine, AI provider, desktop launcher
-web/            React + Vite + Tailwind UI
-alembic/        SQLite migrations and FTS5 triggers
-tests/          pytest and Playwright
-docs/           canonical implementation docs
-installer/      Inno Setup script
-```
+Found an issue or have a suggestion? Use the in-app **Help & Support** tab or submit a ticket directly on [**GitHub Issues**](https://github.com/ubaidull123/Kivora/issues).
