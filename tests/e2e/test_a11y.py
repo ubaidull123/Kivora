@@ -41,6 +41,7 @@ def test_primary_screens_have_no_wcag_aa_violations(page: Page) -> None:
         "/assistant",
         "/activity",
         "/settings",
+        "/setup",
         "/search",
     ):
         page.goto(f"{BASE_URL}{path}")
@@ -93,6 +94,7 @@ def test_dark_theme_screens_have_no_axe_violations(page: Page) -> None:
         "/assistant",
         "/activity",
         "/settings",
+        "/setup",
         "/search",
     ):
         page.goto(f"{BASE_URL}{path}")

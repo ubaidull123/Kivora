@@ -15,6 +15,7 @@ import Notes from "./routes/Notes";
 import NotFound from "./routes/NotFound";
 import SearchPage from "./routes/Search";
 import Settings from "./routes/Settings";
+import SetupPage from "./routes/Setup";
 import Upcoming from "./routes/Upcoming";
 import Workspace from "./routes/Workspace";
 
@@ -23,6 +24,7 @@ export default function App() {
     <Routes>
       <Route element={<AppShell />}>
         <Route index element={<Home />} />
+        <Route path="setup" element={<SetupPage />} />
         <Route path="courses" element={<Courses />} />
         <Route path="courses/:id" element={<CourseDetail />} />
         <Route path="assignments" element={<Assignments />} />

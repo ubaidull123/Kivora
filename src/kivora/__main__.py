@@ -108,6 +108,18 @@ def build_parser() -> argparse.ArgumentParser:
         prog="kivora",
         description="Kivora — a local-first student workspace.",
     )
+    parser.add_argument(
+        "command",
+        nargs="?",
+        choices=("run", "setup", "install"),
+        default="run",
+        help="Run Kivora normally or open the setup & installation wizard.",
+    )
+    parser.add_argument(
+        "--setup",
+        action="store_true",
+        help="Open the installation and user setup wizard.",
+    )
     parser.add_argument("--data-dir", help="Use a custom data folder (portable mode).")
     parser.add_argument("--port", type=int, default=4317, help="Local API port.")
     parser.add_argument("--host", default="127.0.0.1", help="Bind address (local only by default).")
@@ -169,6 +181,8 @@ def choose_mode(args: argparse.Namespace) -> str:
         return "web"
     if args.desktop:
         return "desktop"
+    if getattr(args, "setup", False) or getattr(args, "command", "run") in {"setup", "install"}:
+        return "desktop"
     if not sys.stdin.isatty():
         return "desktop"
 
@@ -203,6 +217,15 @@ def main(argv: list[str] | None = None) -> int:
     app = create_app(context, allowed_hosts={args.host})
     base_url = f"http://{args.host}:{port}"
     health_url = f"{base_url}/api/health"
+    needs_setup = (
+        args.setup
+        or args.command in {"setup", "install"}
+        or (
+            not context.config.onboarding_completed
+            and not context.config.profile_name.strip()
+        )
+    )
+    launch_url = f"{base_url}/setup" if needs_setup else base_url
 
     logger.info("Kivora %s starting at %s", __version__, base_url)
     logger.info("Data folder: %s", context.paths.root)
@@ -218,7 +241,7 @@ def main(argv: list[str] | None = None) -> int:
         if not args.no_browser:
             threading.Thread(
                 target=_open_browser_when_ready,
-                args=(base_url, health_url),
+                args=(launch_url, health_url),
                 daemon=True,
             ).start()
         try:
@@ -241,7 +264,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     try:
-        run_window(base_url, debug=args.debug)
+        run_window(launch_url, debug=args.debug)
     finally:
         server.should_exit = True
         thread.join(timeout=10)

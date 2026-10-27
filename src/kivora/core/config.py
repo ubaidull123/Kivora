@@ -195,6 +195,8 @@ class AppConfig(BaseModel):
     locale: str = "en-US"
     backup_auto: bool = False
     backup_keep: int = 10
+    onboarding_completed: bool = False
+    install_dir: str = ""
     ai: AIConfig = Field(default_factory=AIConfig)
 
 

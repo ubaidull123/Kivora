@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import contextlib
+import sys
+from pathlib import Path
 
 from pydantic import ValidationError
 from sqlalchemy import select
@@ -20,6 +22,7 @@ from kivora.core.config import (
     format_validation_errors,
 )
 from kivora.core.context import AppContext
+from kivora.core.paths import AppPaths, default_install_dir
 from kivora.core.secrets import detect_key_provider
 from kivora.models import Profile
 from kivora.schemas import (
@@ -32,6 +35,8 @@ from kivora.schemas import (
     AITestResponse,
     ConfigOut,
     ConfigUpdate,
+    SetupInstallRequest,
+    SetupInstallResponse,
 )
 from kivora.services.time import validate_timezone
 
@@ -117,6 +122,8 @@ def config_out(context: AppContext) -> ConfigOut:
         locale=config.locale,
         backup_auto=config.backup_auto,
         backup_keep=config.backup_keep,
+        onboarding_completed=config.onboarding_completed,
+        install_dir=config.install_dir or str(default_install_dir()),
         ai=AIConfigOut(**ai_data),
         keyring_available=secrets.available(),
         data_dir=str(context.paths.root),
@@ -125,7 +132,16 @@ def config_out(context: AppContext) -> ConfigOut:
 
 def update_config(context: AppContext, update: ConfigUpdate) -> ConfigOut:
     patch: dict = {}
-    for field in ("profile_name", "timezone", "theme", "locale", "backup_auto", "backup_keep"):
+    for field in (
+        "profile_name",
+        "timezone",
+        "theme",
+        "locale",
+        "backup_auto",
+        "backup_keep",
+        "onboarding_completed",
+        "install_dir",
+    ):
         value = getattr(update, field)
         if value is not None:
             patch[field] = value
@@ -325,4 +341,69 @@ def test_ai(
         message=result.message,
         latency_ms=result.latency_ms,
         model=result.model,
+    )
+
+
+def run_setup_install(
+    context: AppContext, request: SetupInstallRequest
+) -> SetupInstallResponse:
+    """Configure installation and workspace directories and register CLI launcher."""
+    if request.install_mode == "custom":
+        raw_install = (request.install_dir or "").strip()
+        if not raw_install:
+            raise ConfigValidationError(
+                [{"field": "install_dir", "message": "Enter an installation folder path."}]
+            )
+        target_install = Path(raw_install).expanduser().resolve()
+    else:
+        target_install = default_install_dir()
+
+    if request.workspace_mode == "custom":
+        raw_workspace = (request.workspace_dir or "").strip()
+        if not raw_workspace:
+            raise ConfigValidationError(
+                [{"field": "workspace_dir", "message": "Enter a workspace folder path."}]
+            )
+        target_workspace = Path(raw_workspace).expanduser().resolve()
+    else:
+        target_workspace = context.paths.root.resolve()
+
+    try:
+        target_install.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise ConfigValidationError(
+            [{"field": "install_dir", "message": f"Could not create installation folder: {exc}"}]
+        ) from exc
+
+    try:
+        AppPaths(target_workspace).ensure()
+    except OSError as exc:
+        raise ConfigValidationError(
+            [{"field": "workspace_dir", "message": f"Could not create workspace folder: {exc}"}]
+        ) from exc
+
+    # Write a CLI launcher script into the installation folder so `kivora` works
+    # when that folder (or ~/.local/bin) is on PATH.
+    path_configured = False
+    with contextlib.suppress(OSError):
+        if sys.platform == "win32":
+            launcher = target_install / "kivora.cmd"
+            launcher.write_text(
+                f'@echo off\r\n"{sys.executable}" -m kivora --data-dir "{target_workspace}" %*\r\n',
+                encoding="utf-8",
+            )
+        else:
+            launcher = target_install / "kivora"
+            launcher.write_text(
+                f'#!/bin/sh\nexec "{sys.executable}" -m kivora --data-dir "{target_workspace}" "$@"\n',
+                encoding="utf-8",
+            )
+            launcher.chmod(0o755)
+        path_configured = True
+
+    context.config_store.update({"install_dir": str(target_install)})
+    return SetupInstallResponse(
+        install_dir=str(target_install),
+        workspace_dir=str(target_workspace),
+        path_configured=path_configured,
     )

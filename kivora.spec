@@ -97,12 +97,15 @@ a = Analysis(  # noqa: F821
 )
 pyz = PYZ(a.pure)  # noqa: F821
 
+ICON_ICO = SRC / "kivora" / "assets" / "icon.ico"
+
 exe = EXE(  # noqa: F821
     pyz,
     a.scripts,
     [],
     exclude_binaries=True,
     name="Kivora",
+    icon=str(ICON_ICO) if ICON_ICO.is_file() else None,
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

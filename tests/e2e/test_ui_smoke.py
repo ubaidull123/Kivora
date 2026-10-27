@@ -162,3 +162,87 @@ def test_saved_key_mismatch_shows_a_switch_action(page: Page) -> None:
         page.get_by_text("Your saved key looks like it belongs to OpenRouter")
     ).to_have_count(0)
     expect(page.get_by_label("Provider")).to_have_value("openrouter")
+
+
+def test_first_run_setup_pipeline_redirects_and_completes(page: Page) -> None:
+    base_url = os.environ["KIVORA_E2E_URL"]
+    config = {
+        "profile_name": "",
+        "timezone": "UTC",
+        "theme": "system",
+        "locale": "en-US",
+        "backup_auto": False,
+        "backup_keep": 10,
+        "onboarding_completed": False,
+        "install_dir": "/tmp/kivora-app",
+        "ai": {
+            "enabled": True,
+            "provider": "openai",
+            "base_url": "https://api.openai.com/v1",
+            "model": "gpt-4.1-mini",
+            "temperature": 0.2,
+            "max_tokens": 2048,
+            "summary_per_minute": 30,
+            "breakdown_per_minute": 20,
+            "plan_per_minute": 20,
+            "create_per_minute": 30,
+            "create_per_day": 500,
+            "daily_token_cap": 2000000,
+            "chat_models": [],
+            "default_chat_model": None,
+            "has_api_key": False,
+            "key_hint": None,
+        },
+        "keyring_available": True,
+        "data_dir": "/tmp/kivora-test",
+    }
+
+    def handle_config(route) -> None:  # noqa: ANN001
+        if route.request.method == "PUT":
+            payload = route.request.post_data_json or {}
+            for key in ("profile_name", "timezone", "onboarding_completed", "install_dir"):
+                if key in payload:
+                    config[key] = payload[key]
+            if "ai" in payload and isinstance(payload["ai"], dict):
+                config["ai"].update(payload["ai"])
+        route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=json.dumps(config),
+        )
+
+    page.route("**/api/config", handle_config)
+    page.route(
+        "**/api/setup/install",
+        lambda route: route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=json.dumps(
+                {
+                    "install_dir": "/tmp/kivora-app",
+                    "workspace_dir": "/tmp/kivora-test",
+                    "path_configured": True,
+                }
+            ),
+        ),
+    )
+
+    page.goto(base_url)
+    expect(page.get_by_role("heading", name="Install Kivora")).to_be_visible()
+
+    page.get_by_role("button", name="Install", exact=True).click()
+    expect(
+        page.get_by_role("heading", name="What should we call you?")
+    ).to_be_visible()
+
+    page.get_by_label("Your Name").fill("Ubaidullah")
+    page.get_by_role("button", name="Next", exact=True).click()
+
+    expect(page.get_by_role("heading", name="Setup AI Model")).to_be_visible()
+    page.get_by_label("API Key").fill("sk-or-v1-testkey1234567890")
+    expect(page.get_by_label("Provider")).to_have_value("openrouter")
+
+    page.get_by_role("button", name="Set up later").click()
+    expect(
+        page.get_by_role("heading", name="Good to see you, Ubaidullah.")
+    ).to_be_visible()

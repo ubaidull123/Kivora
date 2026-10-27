@@ -1,10 +1,21 @@
 from __future__ import annotations
 
 import logging
+import sys
 import time
 import urllib.request
+from pathlib import Path
 
 logger = logging.getLogger(__name__)
+
+
+def _resolve_icon_path() -> str | None:
+    assets_dir = Path(__file__).resolve().parent / "assets"
+    preferred = assets_dir / ("icon.ico" if sys.platform == "win32" else "icon.png")
+    if preferred.is_file():
+        return str(preferred)
+    fallback = assets_dir / "icon.png"
+    return str(fallback) if fallback.is_file() else None
 
 
 def wait_for_url(url: str, timeout: float = 30.0) -> bool:
@@ -33,4 +44,4 @@ def run_window(url: str, debug: bool = False) -> None:
         min_size=(960, 640),
         background_color="#FAFAF7",
     )
-    webview.start(debug=debug)
+    webview.start(debug=debug, icon=_resolve_icon_path())

@@ -37,9 +37,24 @@ export interface ConfigResponse {
   locale: string;
   backup_auto: boolean;
   backup_keep: number;
+  onboarding_completed?: boolean;
+  install_dir?: string;
   ai: AIConfig;
   keyring_available: boolean;
   data_dir: string;
+}
+
+export interface SetupInstallPayload {
+  install_mode: "auto" | "custom";
+  install_dir?: string;
+  workspace_mode: "auto" | "custom";
+  workspace_dir?: string;
+}
+
+export interface SetupInstallResponse {
+  install_dir: string;
+  workspace_dir: string;
+  path_configured: boolean;
 }
 
 export interface AIConfigUpdate {
@@ -66,6 +81,8 @@ export interface ConfigUpdate {
   locale?: string;
   backup_auto?: boolean;
   backup_keep?: number;
+  onboarding_completed?: boolean;
+  install_dir?: string;
   ai?: AIConfigUpdate;
 }
 
@@ -863,6 +880,11 @@ export const api = {
   updateConfig: (payload: ConfigUpdate) =>
     request<ConfigResponse>("/api/config", {
       method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  setupInstall: (payload: SetupInstallPayload) =>
+    request<SetupInstallResponse>("/api/setup/install", {
+      method: "POST",
       body: JSON.stringify(payload),
     }),
   saveApiKey: (apiKey: string) =>

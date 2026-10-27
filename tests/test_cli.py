@@ -58,3 +58,54 @@ def test_completions_print_without_starting_the_app(capsys) -> None:
     output = capsys.readouterr().out
     assert "complete -F _kivora kivora" in output
     assert "Kivora data root" not in output
+
+
+def test_setup_command_and_flag_default_to_desktop_without_prompt() -> None:
+    parser = build_parser()
+    assert choose_mode(parser.parse_args(["setup"])) == "desktop"
+    assert choose_mode(parser.parse_args(["install"])) == "desktop"
+    assert choose_mode(parser.parse_args(["--setup"])) == "desktop"
+
+
+def test_setup_install_endpoint_and_icons(client, tmp_path) -> None:
+    from pathlib import Path
+
+    install_dir = tmp_path / "custom-app"
+    workspace_dir = tmp_path / "custom-workspace"
+    resp = client.post(
+        "/api/setup/install",
+        json={
+            "install_mode": "custom",
+            "install_dir": str(install_dir),
+            "workspace_mode": "custom",
+            "workspace_dir": str(workspace_dir),
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["install_dir"] == str(install_dir.resolve())
+    assert body["workspace_dir"] == str(workspace_dir.resolve())
+    assert body["path_configured"] is True
+    assert install_dir.is_dir()
+    assert workspace_dir.is_dir()
+
+    cfg = client.put(
+        "/api/config",
+        json={
+            "profile_name": "Ubaidullah",
+            "timezone": "Asia/Karachi",
+            "onboarding_completed": True,
+        },
+    )
+    assert cfg.status_code == 200, cfg.text
+    cfg_json = cfg.json()
+    assert cfg_json["profile_name"] == "Ubaidullah"
+    assert cfg_json["onboarding_completed"] is True
+    assert cfg_json["install_dir"] == str(install_dir.resolve())
+
+    root = Path(__file__).resolve().parents[1]
+    assert (root / "src" / "kivora" / "assets" / "icon.ico").is_file()
+    assert (root / "src" / "kivora" / "assets" / "icon.png").is_file()
+    assert (root / "src" / "kivora" / "assets" / "icon.svg").is_file()
+    assert (root / "web" / "public" / "favicon.svg").is_file()
+    assert (root / "web" / "public" / "favicon.ico").is_file()

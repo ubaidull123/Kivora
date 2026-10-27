@@ -58,6 +58,8 @@ class ConfigOut(BaseModel):
     locale: str
     backup_auto: bool
     backup_keep: int
+    onboarding_completed: bool = False
+    install_dir: str = ""
     ai: AIConfigOut
     keyring_available: bool
     data_dir: str
@@ -86,7 +88,22 @@ class ConfigUpdate(BaseModel):
     locale: str | None = None
     backup_auto: bool | None = None
     backup_keep: int | None = Field(default=None, ge=1, le=50)
+    onboarding_completed: bool | None = None
+    install_dir: str | None = Field(default=None, max_length=500)
     ai: AIConfigUpdate | None = None
+
+
+class SetupInstallRequest(BaseModel):
+    install_mode: Literal["auto", "custom"] = "auto"
+    install_dir: str | None = Field(default=None, max_length=500)
+    workspace_mode: Literal["auto", "custom"] = "auto"
+    workspace_dir: str | None = Field(default=None, max_length=500)
+
+
+class SetupInstallResponse(BaseModel):
+    install_dir: str
+    workspace_dir: str
+    path_configured: bool
 
 
 class APIKeyUpdate(BaseModel):

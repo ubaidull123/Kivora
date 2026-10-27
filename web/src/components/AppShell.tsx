@@ -358,6 +358,8 @@ export function AppShell() {
   const navigate = useNavigate();
   const location = useLocation();
   const isChatPage = location.pathname === "/assistant";
+  const isSetupPage = location.pathname === "/setup";
+  const configQuery = useQuery({ queryKey: ["config"], queryFn: api.config });
   const [search, setSearch] = useState("");
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => {
@@ -367,6 +369,19 @@ export function AppShell() {
       return false;
     }
   });
+
+  useEffect(() => {
+    const cfg = configQuery.data;
+    if (
+      !isSetupPage &&
+      location.pathname === "/" &&
+      cfg &&
+      cfg.onboarding_completed === false &&
+      !cfg.profile_name?.trim()
+    ) {
+      navigate("/setup", { replace: true });
+    }
+  }, [configQuery.data, isSetupPage, location.pathname, navigate]);
 
   useEffect(() => {
     try {
@@ -410,6 +425,20 @@ export function AppShell() {
       setSearch("");
       setDrawerOpen(false);
     }
+  }
+
+  if (isSetupPage) {
+    return (
+      <div className="min-h-screen bg-paper text-ink-1">
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="mx-auto w-full max-w-[1200px] px-4 py-5 md:px-8 md:py-6"
+        >
+          <Outlet />
+        </main>
+      </div>
+    );
   }
 
   return (

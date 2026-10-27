@@ -16,6 +16,8 @@ from kivora.schemas import (
     APIKeyUpdate,
     ConfigOut,
     ConfigUpdate,
+    SetupInstallRequest,
+    SetupInstallResponse,
 )
 from kivora.services import settings as settings_service
 
@@ -129,4 +131,23 @@ def test_ai(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={"code": "secret_store_failed", "message": str(exc)},
+        ) from exc
+
+
+@router.post("/setup/install", response_model=SetupInstallResponse)
+def setup_install(
+    payload: SetupInstallRequest,
+    context: AppContext = Depends(get_context),
+) -> SetupInstallResponse:
+    try:
+        return settings_service.run_setup_install(context, payload)
+    except ConfigValidationError as exc:
+        raise _config_validation_error(exc) from exc
+    except ConfigWriteError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail={
+                "code": "config_write_failed",
+                "message": str(exc),
+            },
         ) from exc
