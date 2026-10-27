@@ -166,13 +166,45 @@ def build_export(
                 select(AgentRun).order_by(AgentRun.started_at.desc()).limit(500)
             ).all()
         )
+        course_ids = [course.id for course in courses]
+        assignment_ids = [assignment.id for assignment in assignments]
+        target_attachments = list(
+            session.scalars(
+                select(Attachment)
+                .where(
+                    Attachment.target_type.in_(["course", "assignment"]),
+                )
+                .order_by(Attachment.created_at, Attachment.id)
+            ).all()
+        )
+        course_attachments: dict[str, list[Attachment]] = {}
+        assignment_attachments: dict[str, list[Attachment]] = {}
+        for item in target_attachments:
+            if item.target_type == "course" and item.target_id in course_ids:
+                course_attachments.setdefault(item.target_id, []).append(item)
+            elif item.target_type == "assignment" and item.target_id in assignment_ids:
+                assignment_attachments.setdefault(item.target_id, []).append(item)
+
+        def _serialize_attachment(attachment: Attachment) -> dict[str, Any]:
+            return {
+                "file_name": attachment.file_name,
+                "mime": attachment.mime,
+                "size_bytes": attachment.size_bytes,
+                "sha256": attachment.sha256,
+                "storage_path": attachment.storage_path,
+                "purpose": attachment.purpose,
+            }
 
         counts = {
             "courses": len(courses),
             "assignments": len(assignments),
             "notes": len(notes),
             "artifacts": len(artifacts),
-            "attachments": sum(len(note.attachments or []) for note in notes),
+            "attachments": (
+                sum(len(note.attachments or []) for note in notes)
+                + sum(len(items) for items in course_attachments.values())
+                + sum(len(items) for items in assignment_attachments.values())
+            ),
             "agent_runs": len(runs),
         }
         data: dict[str, Any] = {
@@ -193,6 +225,10 @@ def build_export(
                     "position": course.position,
                     "created_at": _iso(course.created_at),
                     "updated_at": _iso(course.updated_at),
+                    "attachments": [
+                        _serialize_attachment(attachment)
+                        for attachment in course_attachments.get(course.id, [])
+                    ],
                 }
                 for course in courses
             ],
@@ -220,6 +256,10 @@ def build_export(
                             key=lambda item: item.position,
                         )
                     ],
+                    "attachments": [
+                        _serialize_attachment(attachment)
+                        for attachment in assignment_attachments.get(assignment.id, [])
+                    ],
                 }
                 for assignment in assignments
             ],
@@ -229,6 +269,7 @@ def build_export(
                     "course_id": note.course_id,
                     "assignment_id": note.assignment_id,
                     "title": note.title,
+                    "lecture_title": note.lecture_title,
                     "body": note.body,
                     "body_bytes": note.body_bytes,
                     "version": note.version,
@@ -251,26 +292,14 @@ def build_export(
                     "created_at": _iso(note.created_at),
                     "updated_at": _iso(note.updated_at),
                     "attachments": [
-                        {
-                            "file_name": attachment.file_name,
-                            "mime": attachment.mime,
-                            "size_bytes": attachment.size_bytes,
-                            "sha256": attachment.sha256,
-                            "storage_path": attachment.storage_path,
-                        }
+                        _serialize_attachment(attachment)
                         for attachment in sorted(
                             note.attachments or [],
                             key=lambda item: (item.created_at, item.id),
                         )
                     ],
                     "attachment": (
-                        {
-                            "file_name": note.attachments[0].file_name,
-                            "mime": note.attachments[0].mime,
-                            "size_bytes": note.attachments[0].size_bytes,
-                            "sha256": note.attachments[0].sha256,
-                            "storage_path": note.attachments[0].storage_path,
-                        }
+                        _serialize_attachment(note.attachments[0])
                         if note.attachments
                         else None
                     ),
@@ -319,19 +348,28 @@ def build_export(
         data["file_warnings"] = []
         if include_files:
             budget = MAX_JSON_EMBED_BYTES
-            for note in data["notes"]:
-                for attachment in note.get("attachments") or []:
-                    encoded, budget = _embed_file(
-                        context.paths.attachments,
-                        attachment.get("storage_path"),
-                        budget,
-                    )
-                    if encoded is None:
-                        data["file_warnings"].append(
-                            f"Attachment {attachment.get('file_name', 'file')} skipped: JSON file budget exceeded."
+            for group in (data["courses"], data["assignments"], data["notes"]):
+                for owner in group:
+                    for attachment in owner.get("attachments") or []:
+                        encoded, budget = _embed_file(
+                            context.paths.attachments,
+                            attachment.get("storage_path"),
+                            budget,
                         )
-                    else:
-                        attachment["content_base64"] = encoded
+                        if encoded is None:
+                            data["file_warnings"].append(
+                                f"Attachment {attachment.get('file_name', 'file')} skipped: JSON file budget exceeded."
+                            )
+                        else:
+                            attachment["content_base64"] = encoded
+                    if (
+                        isinstance(owner.get("attachment"), dict)
+                        and owner.get("attachments")
+                        and "content_base64" in owner["attachments"][0]
+                    ):
+                        owner["attachment"]["content_base64"] = owner["attachments"][0][
+                            "content_base64"
+                        ]
             for artifact in data["artifacts"]:
                 encoded, budget = _embed_file(
                     context.paths.artifacts,
@@ -465,17 +503,36 @@ def _write_zip(
             if source.is_file():
                 archive.write(source, f"artifacts/{Path(storage_path).name}")
 
-        for note in data["notes"]:
-            attachments = note.get("attachments") or []
-            if not attachments and note.get("attachment"):
-                attachments = [note["attachment"]]
-            for attachment in attachments:
-                source = context.paths.attachments / attachment["storage_path"]
+        written_attachments: set[str] = set()
+        for group in (data.get("courses") or [], data.get("assignments") or [], data.get("notes") or []):
+            for owner in group:
+                attachments = owner.get("attachments") or []
+                if not attachments and owner.get("attachment"):
+                    attachments = [owner["attachment"]]
+                for attachment in attachments:
+                    storage_path = attachment.get("storage_path")
+                    if not storage_path:
+                        continue
+                    arcname = f"attachments/{Path(storage_path).name}"
+                    if arcname in written_attachments:
+                        continue
+                    source = context.paths.attachments / storage_path
+                    if source.is_file():
+                        archive.write(source, arcname)
+                        written_attachments.add(arcname)
+        if database is not None:
+            with context.db.session() as session:
+                all_paths = list(session.scalars(select(Attachment.storage_path)).all())
+            for storage_path in all_paths:
+                if not storage_path:
+                    continue
+                arcname = f"attachments/{Path(storage_path).name}"
+                if arcname in written_attachments:
+                    continue
+                source = context.paths.attachments / storage_path
                 if source.is_file():
-                    archive.write(
-                        source,
-                        f"attachments/{Path(attachment['storage_path']).name}",
-                    )
+                    archive.write(source, arcname)
+                    written_attachments.add(arcname)
     return buffer.getvalue()
 
 
@@ -652,14 +709,14 @@ def _safe_extract(archive: zipfile.ZipFile, target: Path) -> None:
             shutil.copyfileobj(source, output)
 
 
-def _validate_backup_database(path: Path) -> None:
+def _validate_sqlite_integrity(path: Path, label: str = "backup database") -> set[str]:
     try:
         connection = sqlite3.connect(path)
         try:
             integrity = connection.execute("PRAGMA integrity_check").fetchone()
             if not integrity or integrity[0] != "ok":
-                raise DataRestoreError("The backup database failed its integrity check")
-            tables = {
+                raise DataRestoreError(f"The {label} failed its integrity check")
+            return {
                 row[0]
                 for row in connection.execute(
                     "SELECT name FROM sqlite_master WHERE type = 'table'"
@@ -668,7 +725,11 @@ def _validate_backup_database(path: Path) -> None:
         finally:
             connection.close()
     except sqlite3.DatabaseError as exc:
-        raise DataRestoreError("The backup database is not a valid SQLite file") from exc
+        raise DataRestoreError(f"The {label} is not a valid SQLite file") from exc
+
+
+def _validate_backup_database(path: Path) -> None:
+    tables = _validate_sqlite_integrity(path, "backup database")
     required = {"courses", "assignments", "notes", "artifacts", "attachments"}
     if not required.issubset(tables):
         raise DataRestoreError("The backup database is missing Kivora tables")
@@ -722,7 +783,7 @@ def restore_backup(context: AppContext, payload: bytes) -> dict[str, Any]:
         _validate_backup_database(staged_db)
         staged_checkpoints = staging / "agent-checkpoints.sqlite3"
         if staged_checkpoints.is_file():
-            _validate_backup_database(staged_checkpoints)
+            _validate_sqlite_integrity(staged_checkpoints, "agent checkpoint database")
         try:
             staged_data = json.loads((staging / "data.json").read_text("utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
@@ -1072,6 +1133,114 @@ def _resolve_course(
     return course
 
 
+_IMPORT_ATTACHMENT_MIMES: dict[str, str] = {
+    ".pdf": "application/pdf",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".txt": "text/plain",
+    ".md": "text/markdown",
+    ".csv": "text/csv",
+    ".py": "text/x-python",
+    ".js": "text/javascript",
+    ".ts": "text/plain",
+    ".sql": "text/plain",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    ".ipynb": "application/x-ipynb+json",
+}
+_VALID_IMPORT_PURPOSES = {
+    "reference",
+    "course_book",
+    "lecture_slides",
+    "assignment_brief",
+    "agent_upload",
+}
+
+
+def _collect_import_attachments(
+    raw: dict[str, Any],
+    *,
+    row: str,
+    owner_label: str,
+    target_type: str,
+    target_id: str,
+    default_purpose: str,
+    note: Note | None,
+    pending_attachments: list[dict[str, Any]],
+    result: ImportResult,
+    errors: list[dict[str, str]],
+) -> None:
+    raw_attachments = raw.get("attachments")
+    if raw_attachments is None and raw.get("attachment"):
+        raw_attachments = [raw["attachment"]]
+    if raw_attachments is None:
+        raw_attachments = []
+    if not isinstance(raw_attachments, list):
+        errors.append({"row": row, "message": "attachments must be a list"})
+        return
+    if len(raw_attachments) > 12:
+        errors.append({"row": row, "message": f"{owner_label} can have at most 12 attachments"})
+        return
+    for attachment_index, attachment_raw in enumerate(raw_attachments):
+        attachment_row = f"{row}.attachments[{attachment_index}]"
+        if not isinstance(attachment_raw, dict):
+            errors.append(
+                {
+                    "row": attachment_row,
+                    "message": "attachment must be an object",
+                }
+            )
+            continue
+        encoded = attachment_raw.get("content_base64")
+        if encoded is None:
+            continue
+        content = _decode_embedded_file(encoded, attachment_row, errors)
+        if content is None:
+            continue
+        file_name = _clean_text(
+            attachment_raw.get("file_name"),
+            "file_name",
+            255,
+            row=attachment_row,
+            errors=errors,
+            required=True,
+        )
+        if not file_name:
+            continue
+        extension = Path(file_name).suffix.lower()
+        if extension not in _IMPORT_ATTACHMENT_MIMES:
+            errors.append(
+                {
+                    "row": attachment_row,
+                    "message": "unsupported attachment type",
+                }
+            )
+            continue
+        mime = attachment_raw.get("mime")
+        if not isinstance(mime, str) or not mime:
+            mime = _IMPORT_ATTACHMENT_MIMES[extension]
+        purpose = attachment_raw.get("purpose")
+        if not isinstance(purpose, str) or purpose not in _VALID_IMPORT_PURPOSES:
+            purpose = default_purpose
+        storage_path = f"{new_id()}{extension}"
+        pending_attachments.append(
+            {
+                "note": note,
+                "target_type": target_type,
+                "target_id": target_id,
+                "purpose": purpose,
+                "file_name": file_name,
+                "mime": mime[:120],
+                "content": content,
+                "storage_path": storage_path,
+                "preview_safe": extension not in {".docx", ".xlsx", ".ipynb"},
+            }
+        )
+        result.attachments_created += 1
+
+
 def _import_payload(
     context: AppContext, payload: dict[str, Any], *, dry_run: bool
 ) -> ImportResult:
@@ -1182,6 +1351,18 @@ def _import_payload(
             courses_by_name[key] = course
             if course.code:
                 courses_by_code[course.code.casefold()] = course
+            _collect_import_attachments(
+                raw,
+                row=row,
+                owner_label="courses",
+                target_type="course",
+                target_id=course.id,
+                default_purpose="course_book",
+                note=None,
+                pending_attachments=pending_attachments,
+                result=result,
+                errors=errors,
+            )
 
         existing_assignments = {
             (assignment.course_id, assignment.title.casefold())
@@ -1325,6 +1506,18 @@ def _import_payload(
                     )
                 )
                 result.checklist_created += 1
+            _collect_import_attachments(
+                raw,
+                row=row,
+                owner_label="assignments",
+                target_type="assignment",
+                target_id=assignment.id,
+                default_purpose="assignment_brief",
+                note=None,
+                pending_attachments=pending_attachments,
+                result=result,
+                errors=errors,
+            )
 
         result.courses_created = len(created_courses)
         for index, raw in enumerate(notes_raw):
@@ -1335,6 +1528,9 @@ def _import_payload(
             title = _clean_text(
                 raw.get("title"), "title", 200, row=row, errors=errors
             ) or "Untitled"
+            lecture_title = _clean_text(
+                raw.get("lecture_title"), "lecture_title", 160, row=row, errors=errors
+            )
             body = raw.get("body", "")
             if not isinstance(body, str):
                 errors.append({"row": row, "message": "body must be text"})
@@ -1434,6 +1630,7 @@ def _import_payload(
                 course_id=course.id if course else None,
                 assignment_id=assignment.id if assignment else None,
                 title=title,
+                lecture_title=lecture_title,
                 body=body,
                 body_bytes=body_bytes,
                 version=1,
@@ -1491,72 +1688,18 @@ def _import_payload(
                         note.summary = first["summary"]
                         note.summary_version = 1
 
-            raw_attachments = raw.get("attachments")
-            if raw_attachments is None and raw.get("attachment"):
-                raw_attachments = [raw["attachment"]]
-            if raw_attachments is None:
-                raw_attachments = []
-            if not isinstance(raw_attachments, list):
-                errors.append({"row": row, "message": "attachments must be a list"})
-            elif len(raw_attachments) > 12:
-                errors.append({"row": row, "message": "notes can have at most 12 attachments"})
-            else:
-                for attachment_index, attachment_raw in enumerate(raw_attachments):
-                    attachment_row = f"{row}.attachments[{attachment_index}]"
-                    if not isinstance(attachment_raw, dict):
-                        errors.append(
-                            {
-                                "row": attachment_row,
-                                "message": "attachment must be an object",
-                            }
-                        )
-                        continue
-                    encoded = attachment_raw.get("content_base64")
-                    if encoded is None:
-                        continue
-                    content = _decode_embedded_file(encoded, attachment_row, errors)
-                    if content is None:
-                        continue
-                    file_name = _clean_text(
-                        attachment_raw.get("file_name"),
-                        "file_name",
-                        255,
-                        row=attachment_row,
-                        errors=errors,
-                        required=True,
-                    )
-                    if not file_name:
-                        continue
-                    extension = Path(file_name).suffix.lower()
-                    if extension not in {".pdf", ".png", ".jpg", ".jpeg", ".txt", ".md"}:
-                        errors.append(
-                            {
-                                "row": attachment_row,
-                                "message": "unsupported attachment type",
-                            }
-                        )
-                        continue
-                    mime = attachment_raw.get("mime")
-                    if not isinstance(mime, str) or not mime:
-                        mime = {
-                            ".pdf": "application/pdf",
-                            ".png": "image/png",
-                            ".jpg": "image/jpeg",
-                            ".jpeg": "image/jpeg",
-                            ".txt": "text/plain",
-                            ".md": "text/markdown",
-                        }[extension]
-                    storage_path = f"{new_id()}{extension}"
-                    pending_attachments.append(
-                        {
-                            "note": note,
-                            "file_name": file_name,
-                            "mime": mime[:120],
-                            "content": content,
-                            "storage_path": storage_path,
-                        }
-                    )
-                    result.attachments_created += 1
+            _collect_import_attachments(
+                raw,
+                row=row,
+                owner_label="notes",
+                target_type="note",
+                target_id=note.id,
+                default_purpose="reference",
+                note=note,
+                pending_attachments=pending_attachments,
+                result=result,
+                errors=errors,
+            )
 
         artifacts_raw = payload.get("artifacts", [])
         if artifacts_raw is None:
@@ -1630,12 +1773,15 @@ def _import_payload(
                 session.add(
                     Attachment(
                         note=item["note"],
+                        target_type=item["target_type"],
+                        target_id=item["target_id"],
+                        purpose=item["purpose"],
                         file_name=item["file_name"],
                         mime=item["mime"],
                         size_bytes=len(item["content"]),
                         storage_path=item["storage_path"],
                         sha256=hashlib.sha256(item["content"]).hexdigest(),
-                        preview_safe=True,
+                        preview_safe=item["preview_safe"],
                     )
                 )
             for item in pending_artifacts:

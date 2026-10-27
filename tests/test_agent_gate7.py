@@ -413,3 +413,241 @@ def test_platform_capability_matrix_reporting() -> None:
     assert caps_proc.supported is True
     assert caps_proc.isolation_level == "degraded"
     assert "env_scrubbing" in caps_proc.features
+
+
+# --------------------------------------------------------------------------
+# 6. Production Critical Regression Tests (Backup Checkpoints, Multi-Target
+#    Attachments, Resilient Learning Tools, Deleted Course Upload Guard)
+# --------------------------------------------------------------------------
+
+def test_backup_restore_with_agent_checkpoints_and_all_attachment_targets(
+    app_context: AppContext, tmp_path: Path
+) -> None:
+    """PASS: Backup/restore succeeds when agent-checkpoints.sqlite3 exists and preserves course/assignment/chat attachments."""
+    import sqlite3
+    from datetime import UTC, datetime
+
+    from kivora.models import Assignment, Attachment
+    from kivora.services.attachments import AttachmentService
+
+    # Create a LangGraph-style checkpoint SQLite database (no Kivora domain tables)
+    conn = sqlite3.connect(app_context.paths.agent_checkpoints)
+    try:
+        conn.execute("CREATE TABLE checkpoints (thread_id TEXT PRIMARY KEY, blob BLOB)")
+        conn.execute("INSERT INTO checkpoints VALUES ('thread_1', X'0102')")
+        conn.commit()
+    finally:
+        conn.close()
+
+    with app_context.db.session() as session:
+        course = Course(name="Machine Learning", code="CS 7641", term="Fall 2026")
+        session.add(course)
+        session.flush()
+
+        assignment = Assignment(
+            course_id=course.id,
+            title="Homework 1",
+            due_at=datetime(2026, 11, 15, 23, 59, tzinfo=UTC),
+        )
+        session.add(assignment)
+        session.flush()
+
+        note = Note(
+            course_id=course.id,
+            assignment_id=assignment.id,
+            title="Lecture 1 Notes",
+            lecture_title="Week 1: Supervised Learning",
+            body="Decision trees and information gain.",
+        )
+        session.add(note)
+        session.flush()
+
+        conv = ChatConversation(title="ML Study Chat")
+        session.add(conv)
+        session.flush()
+
+        files = [
+            ("course", course.id, None, "course_book", "textbook.pdf", "application/pdf", "course_att.pdf", b"%PDF-1.4 textbook"),
+            ("assignment", assignment.id, None, "assignment_brief", "hw1_data.csv", "text/csv", "assign_att.csv", b"x,y\n1,2\n"),
+            ("conversation", conv.id, None, "agent_upload", "chat_ref.txt", "text/plain", "conv_att.txt", b"chat reference"),
+            ("note", note.id, note.id, "reference", "script.py", "text/x-python", "note_att.py", b"print('hello')\n"),
+        ]
+        att_ids: list[str] = []
+        for t_type, t_id, n_id, purpose, fname, mime, spath, payload in files:
+            (app_context.paths.attachments / spath).write_bytes(payload)
+            att = Attachment(
+                note_id=n_id,
+                target_type=t_type,
+                target_id=t_id,
+                purpose=purpose,
+                file_name=fname,
+                mime=mime,
+                size_bytes=len(payload),
+                storage_path=spath,
+                sha256="0" * 64,
+                preview_safe=True,
+            )
+            session.add(att)
+            session.flush()
+            att_ids.append(att.id)
+        session.commit()
+
+    meta = data_service.create_backup(app_context, reason="checkpoint-and-attachments")
+    backup_file = app_context.paths.backups / meta["name"]
+
+    target_context = AppContext.create(data_dir=tmp_path / "restored_full")
+    try:
+        res = data_service.restore_backup(target_context, backup_file.read_bytes())
+        assert res["restored"] is True
+        assert target_context.paths.agent_checkpoints.is_file()
+
+        att_service = AttachmentService(target_context)
+        for att_id in att_ids:
+            _, path = att_service.path_for(att_id)
+            assert path.is_file()
+    finally:
+        target_context.close()
+
+
+def test_export_and_import_preserves_lecture_title_and_course_assignment_attachments(
+    app_context: AppContext, tmp_path: Path
+) -> None:
+    """PASS: JSON export/import round-trips lecture_title and course/assignment/note attachments."""
+    from datetime import UTC, datetime
+
+    from kivora.models import Assignment, Attachment
+    from kivora.services.attachments import AttachmentService
+
+    with app_context.db.session() as session:
+        course = Course(name="Deep Learning", code="CS 7643", term="Fall 2026")
+        session.add(course)
+        session.flush()
+
+        assignment = Assignment(
+            course_id=course.id,
+            title="CNN Project",
+            due_at=datetime(2026, 11, 20, 23, 59, tzinfo=UTC),
+        )
+        session.add(assignment)
+        session.flush()
+
+        note = Note(
+            course_id=course.id,
+            assignment_id=assignment.id,
+            title="Backprop Derivation",
+            lecture_title="Lecture 4: Chain Rule",
+            body="Gradient flow through layers.",
+        )
+        session.add(note)
+        session.flush()
+
+        (app_context.paths.attachments / "dl_book.txt").write_bytes(b"Deep learning book chapter")
+        session.add(
+            Attachment(
+                target_type="course",
+                target_id=course.id,
+                purpose="course_book",
+                file_name="dl_book.txt",
+                mime="text/plain",
+                size_bytes=26,
+                storage_path="dl_book.txt",
+                sha256="a" * 64,
+                preview_safe=True,
+            )
+        )
+        (app_context.paths.attachments / "metrics.csv").write_bytes(b"epoch,loss\n1,0.5\n")
+        session.add(
+            Attachment(
+                target_type="assignment",
+                target_id=assignment.id,
+                purpose="assignment_brief",
+                file_name="metrics.csv",
+                mime="text/csv",
+                size_bytes=17,
+                storage_path="metrics.csv",
+                sha256="b" * 64,
+                preview_safe=True,
+            )
+        )
+        (app_context.paths.attachments / "train.py").write_bytes(b"import torch\n")
+        session.add(
+            Attachment(
+                note_id=note.id,
+                target_type="note",
+                target_id=note.id,
+                purpose="reference",
+                file_name="train.py",
+                mime="text/x-python",
+                size_bytes=13,
+                storage_path="train.py",
+                sha256="c" * 64,
+                preview_safe=True,
+            )
+        )
+        session.commit()
+
+    exported = data_service.export_json_bytes(app_context, include_files=True)
+    target_context = AppContext.create(data_dir=tmp_path / "imported_workspace")
+    try:
+        import_res = data_service.import_json(target_context, exported, dry_run=False)
+        assert import_res.courses_created == 1
+        assert import_res.assignments_created == 1
+        assert import_res.notes_created == 1
+        assert import_res.attachments_created == 3
+
+        with target_context.db.session() as session:
+            restored_course = session.query(Course).filter_by(name="Deep Learning").one()
+            restored_assignment = session.query(Assignment).filter_by(title="CNN Project").one()
+            restored_note = session.query(Note).filter_by(title="Backprop Derivation").one()
+            assert restored_note.lecture_title == "Lecture 4: Chain Rule"
+
+        att_service = AttachmentService(target_context)
+        assert len(att_service.list_for_target("course", restored_course.id)) == 1
+        assert len(att_service.list_for_target("assignment", restored_assignment.id)) == 1
+        assert len(att_service.list_for_note(restored_note.id)) == 1
+    finally:
+        target_context.close()
+
+
+def test_learning_tools_return_structured_error_on_malformed_input(
+    app_context: AppContext,
+) -> None:
+    """PASS: generate_flashcards and generate_quiz return JSON error instead of raising uncaught exceptions."""
+    import json
+    from threading import Event
+
+    from kivora.agent.guard import ToolLoopGuard
+    from kivora.agent.tool_registry import ToolRegistry
+
+    registry = ToolRegistry(
+        app_context,
+        guard=ToolLoopGuard(max_calls=10),
+        model_name="test-model",
+        run_id="run_test",
+        conversation_id="conv_test",
+        context_type=None,
+        context_id=None,
+        cancel_event=Event(),
+    )
+    tools = {t.name: t for t in registry.build_tools()}
+
+    bad_quiz_out = json.loads(
+        tools["generate_quiz"].invoke(
+            {
+                "title": "Broken Quiz",
+                "questions": [{"question": "Missing options and answer index"}],
+            }
+        )
+    )
+    assert "error" in bad_quiz_out
+
+    bad_cards_out = json.loads(
+        tools["generate_flashcards"].invoke(
+            {
+                "title": "Broken Deck",
+                "concepts": [{"front": "", "back": ""}],
+            }
+        )
+    )
+    assert "error" in bad_cards_out
+

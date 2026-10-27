@@ -1749,7 +1749,7 @@ export default function AssistantPage() {
       setModeOverride("work");
       void sendMessage(
         `The previous quiz “${item.item.title}” contained only ${item.item.questions.length} questions, but I requested ${targetCount}. Create a complete source-grounded interactive quiz with exactly ${targetCount} multiple-choice questions. Use the generate_quiz tool and include a topic, four options, correct answer, teaching explanation, and source reference for every question.`,
-        { mode: "work" },
+        { mode: "work", attachmentIds: sourceMessage?.attachment_ids },
       );
       return;
     }

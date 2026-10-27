@@ -97,7 +97,11 @@ class AttachmentService:
                 )
             )
         else:
-            target = session.scalar(select(Course).where(Course.id == target_id))
+            target = session.scalar(
+                select(Course).where(
+                    Course.id == target_id, Course.deleted_at.is_(None)
+                )
+            )
         if target is None:
             raise AttachmentNotFoundError(f"{target_type.capitalize()} not found")
         return target

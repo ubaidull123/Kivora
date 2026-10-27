@@ -1195,6 +1195,7 @@ class ChatService:
                 model_id=assistant.model_id,
                 context_type=assistant.context_type,  # type: ignore[arg-type]
                 context_id=assistant.context_id,
+                attachment_ids=list(user.attachment_ids or []),
             )
         return self.start_message(
             conversation_id,

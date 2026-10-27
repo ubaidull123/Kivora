@@ -34,13 +34,22 @@ class LearningService:
         source_document: str = "",
     ) -> FlashcardDeck:
         """Create a source-grounded flashcard deck with verified citations."""
+        if not concept_pairs:
+            raise ValueError("Provide at least one flashcard concept with 'front' and 'back'.")
         cards: list[FlashcardItem] = []
-        for front, back, ref in concept_pairs:
+        for index, (front, back, ref) in enumerate(concept_pairs, start=1):
+            cleaned_front = str(front or "").strip()
+            cleaned_back = str(back or "").strip()
+            cleaned_ref = str(ref or "").strip()
+            if not cleaned_front or not cleaned_back:
+                raise ValueError(
+                    f"Flashcard {index} must include non-empty 'front' and 'back' text."
+                )
             card = FlashcardItem(
                 id=new_id(),
-                front=front.strip(),
-                back=back.strip(),
-                source_reference=ref.strip(),
+                front=cleaned_front,
+                back=cleaned_back,
+                source_reference=cleaned_ref or "Selected study material",
                 review_interval=1,
                 ease_factor=2.5,
                 repetitions=0,
@@ -49,7 +58,7 @@ class LearningService:
 
         return FlashcardDeck(
             id=new_id(),
-            title=title.strip() or "Course Flashcards",
+            title=(title or "").strip() or "Course Flashcards",
             cards=cards,
             source_document=source_document,
             course_id=course_id,
@@ -64,27 +73,42 @@ class LearningService:
         source_document: str = "",
     ) -> Quiz:
         """Create a verified quiz with difficulty distribution and source references."""
+        if not questions_data:
+            raise ValueError("Provide at least one quiz question.")
         questions: list[QuizQuestion] = []
-        for q in questions_data:
-            options = [str(opt).strip() for opt in q["options"]]
-            correct_answer_index = int(q["correct_answer_index"])
+        for index, q in enumerate(questions_data, start=1):
+            if not isinstance(q, dict):
+                raise ValueError(f"Quiz question {index} must be an object.")
+            raw_question = str(q.get("question") or "").strip()
+            if not raw_question:
+                raise ValueError(f"Quiz question {index} is missing 'question' text.")
+            raw_options = q.get("options")
+            if not isinstance(raw_options, list):
+                raise ValueError(f"Quiz question {index} must provide an 'options' list.")
+            options = [str(opt).strip() for opt in raw_options if str(opt).strip()]
+            try:
+                correct_answer_index = int(q["correct_answer_index"])
+            except (KeyError, TypeError, ValueError) as exc:
+                raise ValueError(
+                    f"Quiz question {index} needs an integer 'correct_answer_index'."
+                ) from exc
             if len(options) < 2 or not 0 <= correct_answer_index < len(options):
                 raise ValueError("Each quiz question needs answer choices and a valid correct answer.")
             question = QuizQuestion(
                 id=new_id(),
-                question=q["question"].strip(),
+                question=raw_question,
                 options=options,
                 correct_answer_index=correct_answer_index,
-                explanation=q.get("explanation", "").strip(),
-                source_reference=q.get("source_reference", "").strip(),
-                topic=(q.get("topic") or "General").strip() or "General",
-                difficulty=q.get("difficulty", "medium"),
+                explanation=str(q.get("explanation") or "").strip(),
+                source_reference=str(q.get("source_reference") or "").strip() or "Selected study material",
+                topic=str(q.get("topic") or "General").strip() or "General",
+                difficulty=str(q.get("difficulty") or "medium").strip() or "medium",
             )
             questions.append(question)
 
         return Quiz(
             id=new_id(),
-            title=title.strip() or "Course Quiz",
+            title=(title or "").strip() or "Course Quiz",
             questions=questions,
             source_document=source_document,
             course_id=course_id,

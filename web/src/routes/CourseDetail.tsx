@@ -177,6 +177,16 @@ export default function CourseDetail() {
       }),
   });
 
+  const removeMaterial = useMutation({
+    mutationFn: (attachmentId: string) => api.deleteAttachment(attachmentId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["attachments", "course", id] });
+      toast.success("Material removed");
+    },
+    onError: (error: Error) =>
+      toast.error("Could not remove material", { description: error.message }),
+  });
+
   async function uploadCourseFiles(files: File[], purpose: "course_book" | "lecture_slides") {
     if (!id || !files.length) return;
     setUploadingMaterials(true);
@@ -372,7 +382,7 @@ export default function CourseDetail() {
         <Card>
           <CardHeader className="flex flex-wrap items-start justify-between gap-3"><div><CardTitle>Course materials</CardTitle><CardDescription>Reference files are included when the Agent works with this course.</CardDescription></div><div className="flex gap-2"><Button size="sm" variant="secondary" onClick={() => bookInputRef.current?.click()} disabled={uploadingMaterials}><Paperclip className="h-3.5 w-3.5" /> Add book</Button><Button size="sm" variant="secondary" onClick={() => slidesInputRef.current?.click()} disabled={uploadingMaterials}><Paperclip className="h-3.5 w-3.5" /> Add slides</Button></div></CardHeader>
           <CardContent className="flex flex-wrap gap-2">
-            {courseMaterials.data?.length ? courseMaterials.data.map((file) => <span key={file.id} className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-1 px-3 py-2 text-xs text-ink-2"><span className="font-medium text-ink-1">{file.file_name}</span><span className="text-ink-3">{file.purpose === "course_book" ? "Course book" : file.purpose === "lecture_slides" ? "Lecture slides" : "Reference"}</span></span>) : <p className="text-xs text-ink-3">Add a book or slides to give the Agent course-specific material.</p>}
+            {courseMaterials.data?.length ? courseMaterials.data.map((file) => <span key={file.id} className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-1 px-3 py-2 text-xs text-ink-2"><a href={file.download_url} className="font-medium text-ink-1 hover:text-accent hover:underline">{file.file_name}</a><span className="text-ink-3">{file.purpose === "course_book" ? "Course book" : file.purpose === "lecture_slides" ? "Lecture slides" : "Reference"}</span><button type="button" aria-label={`Remove ${file.file_name}`} onClick={() => removeMaterial.mutate(file.id)} disabled={removeMaterial.isPending} className="rounded p-0.5 text-ink-3 hover:bg-danger-soft hover:text-danger"><Trash2 className="h-3.5 w-3.5" /></button></span>) : <p className="text-xs text-ink-3">Add a book or slides to give the Agent course-specific material.</p>}
           </CardContent>
         </Card>
       </>

@@ -24,6 +24,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_column("notes", "lecture_title")
-    op.drop_column("chat_messages", "attachment_ids")
-    op.drop_column("attachments", "purpose")
+    with op.batch_alter_table("notes") as batch:
+        batch.drop_column("lecture_title")
+    with op.batch_alter_table("chat_messages") as batch:
+        batch.drop_column("attachment_ids")
+    with op.batch_alter_table("attachments") as batch:
+        batch.drop_column("purpose")

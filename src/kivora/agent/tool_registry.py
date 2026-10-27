@@ -923,16 +923,28 @@ class ToolRegistry:
             Each concept item must include 'front', 'back', and 'source_reference' (e.g. 'page 2').
             """
             def run() -> str:
-                pairs = [(c.get("front", ""), c.get("back", ""), c.get("source_reference", "")) for c in concepts]
-                deck = learning_service.generate_flashcards(
-                    title=title,
-                    concept_pairs=pairs,
-                    course_id=course_id or None,
-                    source_document=source_document,
-                )
-                return _safe_json(deck.to_dict())
+                try:
+                    if not isinstance(concepts, list):
+                        return _safe_json({"error": "concepts must be a list of objects."})
+                    pairs = [
+                        (
+                            str(c.get("front", "")) if isinstance(c, dict) else "",
+                            str(c.get("back", "")) if isinstance(c, dict) else "",
+                            str(c.get("source_reference", "")) if isinstance(c, dict) else "",
+                        )
+                        for c in concepts
+                    ]
+                    deck = learning_service.generate_flashcards(
+                        title=title,
+                        concept_pairs=pairs,
+                        course_id=course_id or None,
+                        source_document=source_document,
+                    )
+                    return _safe_json(deck.to_dict())
+                except Exception as exc:  # noqa: BLE001
+                    return _safe_json({"error": str(exc)})
 
-            return guard.run("generate_flashcards", {"title": title, "count": len(concepts)}, run)
+            return guard.run("generate_flashcards", {"title": title, "count": len(concepts) if isinstance(concepts, list) else 0}, run)
 
         @tool
         def generate_quiz(
@@ -947,15 +959,20 @@ class ToolRegistry:
             'correct_answer_index', 'explanation', and 'source_reference'.
             """
             def run() -> str:
-                quiz = learning_service.generate_quiz(
-                    title=title,
-                    questions_data=questions,
-                    course_id=course_id or None,
-                    source_document=source_document,
-                )
-                return _safe_json(quiz.to_dict())
+                try:
+                    if not isinstance(questions, list):
+                        return _safe_json({"error": "questions must be a list of question objects."})
+                    quiz = learning_service.generate_quiz(
+                        title=title,
+                        questions_data=questions,
+                        course_id=course_id or None,
+                        source_document=source_document,
+                    )
+                    return _safe_json(quiz.to_dict())
+                except Exception as exc:  # noqa: BLE001
+                    return _safe_json({"error": str(exc)})
 
-            return guard.run("generate_quiz", {"title": title, "count": len(questions)}, run)
+            return guard.run("generate_quiz", {"title": title, "count": len(questions) if isinstance(questions, list) else 0}, run)
 
         @tool
         def list_plugins() -> str:
