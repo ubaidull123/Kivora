@@ -67,7 +67,7 @@ def test_setup_command_and_flag_default_to_desktop_without_prompt() -> None:
     assert choose_mode(parser.parse_args(["--setup"])) == "desktop"
 
 
-def test_setup_install_endpoint_and_icons(client, tmp_path) -> None:
+def test_setup_install_endpoint_and_icons(client, tmp_path, monkeypatch) -> None:
     from pathlib import Path
 
     install_dir = tmp_path / "custom-app"
@@ -124,3 +124,10 @@ def test_setup_install_endpoint_and_icons(client, tmp_path) -> None:
     issue_body = issue_resp.json()
     assert issue_body["report_id"] == 1
     assert issue_body["kind"] == "suggestion"
+
+    monkeypatch.setenv("KIVORA_UPDATE_URL", "")
+    update_resp = client.post("/api/updates/check")
+    assert update_resp.status_code == 200, update_resp.text
+    update_body = update_resp.json()
+    assert update_body["current_version"]
+    assert update_body["update_available"] is False

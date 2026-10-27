@@ -74,6 +74,7 @@ export async function submitSupportReport(
 
   const localData = (await localResp.json().catch(() => ({}))) as {
     report_id?: number;
+    github_issue_number?: number | null;
     detail?: string | { message?: string };
   };
   if (!localResp.ok || !localData.report_id) {
@@ -83,5 +84,8 @@ export async function submitSupportReport(
         : localData.detail?.message;
     throw new Error(msg ?? "The report could not be saved. Try again.");
   }
-  return { issueNumber: localData.report_id, mode: "local" };
+  return {
+    issueNumber: localData.github_issue_number ?? localData.report_id,
+    mode: localData.github_issue_number ? "remote" : "local",
+  };
 }

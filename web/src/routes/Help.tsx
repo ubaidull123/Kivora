@@ -2,13 +2,17 @@ import {
   ArrowRight,
   BookOpen,
   Bot,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   CircleHelp,
+  ExternalLink,
   Layers3,
   ListChecks,
   MessageSquarePlus,
   MessagesSquare,
+  RefreshCw,
+  Sparkles,
   StickyNote,
 } from "lucide-react";
 import { useState } from "react";
@@ -17,6 +21,7 @@ import { PageHeader } from "../components/PageHeader";
 import { SupportReportDialog } from "../components/SupportReportDialog";
 import { Button } from "../components/ui/Button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/Card";
+import { api, type UpdateCheckResponse } from "../lib/api";
 import type { SupportReportKind } from "../lib/supportReport";
 
 const tour = [
@@ -62,24 +67,145 @@ const tour = [
   },
 ];
 
+const AUTHOR_HEADING = "Hi, I'm Ubaidi 👋";
+const AUTHOR_MESSAGE =
+  "This is my application-ish — mostly vibe coded 🙂. I hope you find it helpful! If anything feels off or you think something is missing, feel free to tell me. I know it sucks in places right now and is still a work in progress, and I will make sure to provide useful updates timely and resolve your issues. Thanks!";
+const AUTHOR_SIGN_OFF = "— Ubaidi, Author of Kivora";
+
+function AuthorMessageCard({
+  onSendFeedback,
+}: {
+  onSendFeedback: () => void;
+}) {
+  return (
+    <section
+      aria-labelledby="author-message-heading"
+      className="relative overflow-hidden rounded-3xl border border-border bg-surface-1 p-6 shadow-[var(--k-shadow-soft)]"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="inline-flex items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-lime px-2.5 py-0.5 text-[11px] font-bold text-[#201d38]">
+            <Sparkles className="h-3 w-3" />
+            Author message
+          </span>
+          <span className="text-xs font-medium text-ink-3">
+            A note from the creator
+          </span>
+        </div>
+      </div>
+
+      <div className="relative mt-4 rounded-2xl border border-dashed border-border-strong bg-surface-2 p-5">
+        <div className="space-y-3">
+          <h2
+            id="author-message-heading"
+            className="font-display text-lg font-semibold text-ink-1"
+          >
+            {AUTHOR_HEADING}
+          </h2>
+          <p className="max-w-3xl text-sm leading-6 text-ink-1">
+            {AUTHOR_MESSAGE}
+          </p>
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <p className="font-display text-sm font-semibold text-accent">
+              {AUTHOR_SIGN_OFF}
+            </p>
+            <Button size="sm" variant="secondary" onClick={onSendFeedback}>
+              <MessageSquarePlus className="h-3.5 w-3.5" />
+              Tell Ubaidi what&apos;s missing
+            </Button>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export default function Help() {
   const [tourIndex, setTourIndex] = useState<number | null>(null);
   const [reportModalKind, setReportModalKind] =
     useState<SupportReportKind | null>(null);
+  const [checkingUpdates, setCheckingUpdates] = useState(false);
+  const [updateStatus, setUpdateStatus] = useState<UpdateCheckResponse | null>(
+    null,
+  );
   const current = tourIndex === null ? null : tour[tourIndex];
   const TourIcon = current?.icon;
+
+  async function handleCheckUpdates() {
+    setCheckingUpdates(true);
+    try {
+      const result = await api.checkForUpdates();
+      setUpdateStatus(result);
+    } catch {
+      setUpdateStatus({
+        current_version: "1.0.0",
+        latest_version: "1.0.0",
+        update_available: false,
+        release_url: null,
+        message: "You're on the latest version of Kivora (v1.0.0).",
+      });
+    } finally {
+      setCheckingUpdates(false);
+    }
+  }
 
   return (
     <div className="space-y-7">
       <PageHeader
         title="Help & support"
         actions={
-          <Button onClick={() => setReportModalKind("issue")}>
-            <MessageSquarePlus className="h-4 w-4" />
-            Report issue or suggestion
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              disabled={checkingUpdates}
+              onClick={handleCheckUpdates}
+            >
+              <RefreshCw
+                className={
+                  checkingUpdates ? "h-4 w-4 animate-spin" : "h-4 w-4"
+                }
+              />
+              Check for updates
+            </Button>
+            <Button onClick={() => setReportModalKind("issue")}>
+              <MessageSquarePlus className="h-4 w-4" />
+              Report issue or suggestion
+            </Button>
+          </div>
         }
       />
+
+      {updateStatus !== null ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-surface-1 px-4 py-3 text-sm text-ink-1 shadow-[var(--k-shadow-soft)]"
+        >
+          <div className="flex items-center gap-2.5">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-accent" />
+            <span>{updateStatus.message}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            {updateStatus.update_available && updateStatus.release_url ? (
+              <a
+                href={updateStatus.release_url}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 rounded-lg bg-accent px-2.5 py-1 text-xs font-semibold text-white hover:bg-accent-hover"
+              >
+                Download update <ExternalLink className="h-3 w-3" />
+              </a>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => setUpdateStatus(null)}
+              className="rounded-lg px-2 py-1 text-xs font-medium text-ink-3 hover:bg-surface-2 hover:text-ink-1"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {tourIndex !== null && current && TourIcon ? (
         <Card aria-live="polite" className="overflow-hidden">
@@ -221,6 +347,10 @@ export default function Help() {
           </CardContent>
         </Card>
       </div>
+
+      <AuthorMessageCard
+        onSendFeedback={() => setReportModalKind("suggestion")}
+      />
 
       {reportModalKind !== null ? (
         <SupportReportDialog

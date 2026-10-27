@@ -20,6 +20,7 @@ from kivora.schemas import (
     SetupInstallResponse,
     SupportReportOut,
     SupportReportRequest,
+    UpdateCheckOut,
 )
 from kivora.services import settings as settings_service
 
@@ -165,3 +166,8 @@ def submit_support_report(
     context: AppContext = Depends(get_context),
 ) -> SupportReportOut:
     return settings_service.save_support_report(context, payload)
+
+
+@router.post("/updates/check", response_model=UpdateCheckOut)
+def check_updates() -> UpdateCheckOut:
+    return settings_service.check_for_updates()

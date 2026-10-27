@@ -256,6 +256,21 @@ def test_help_and_support_allows_reporting_issue_or_suggestion(
     page.goto(f"{base_url}/help")
     expect(page.get_by_role("heading", name="Help & support")).to_be_visible()
 
+    page.get_by_role("button", name="Check for updates").click()
+    expect(
+        page.get_by_text("You're on the latest version of Kivora")
+    ).to_be_visible()
+
+    expect(
+        page.get_by_role("heading", name=re.compile("Hi, I'm Ubaidi"))
+    ).to_be_visible()
+    expect(
+        page.get_by_text(re.compile("mostly vibe coded"))
+    ).to_be_visible()
+    expect(
+        page.get_by_role("button", name="Tell Ubaidi what's missing")
+    ).to_be_visible()
+
     page.get_by_role("button", name="Send a suggestion").click()
     expect(
         page.get_by_role("heading", name="Send a suggestion")

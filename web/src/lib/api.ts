@@ -57,6 +57,14 @@ export interface SetupInstallResponse {
   path_configured: boolean;
 }
 
+export interface UpdateCheckResponse {
+  current_version: string;
+  latest_version: string;
+  update_available: boolean;
+  release_url: string | null;
+  message: string;
+}
+
 export interface AIConfigUpdate {
   enabled: boolean;
   provider: string;
@@ -886,6 +894,10 @@ export const api = {
     request<SetupInstallResponse>("/api/setup/install", {
       method: "POST",
       body: JSON.stringify(payload),
+    }),
+  checkForUpdates: () =>
+    request<UpdateCheckResponse>("/api/updates/check", {
+      method: "POST",
     }),
   saveApiKey: (apiKey: string) =>
     request<ConfigResponse>("/api/config/ai-key", {

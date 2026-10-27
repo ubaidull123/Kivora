@@ -39,6 +39,7 @@ from kivora.schemas import (
     SetupInstallResponse,
     SupportReportOut,
     SupportReportRequest,
+    UpdateCheckOut,
 )
 from kivora.services.time import validate_timezone
 
@@ -411,16 +412,116 @@ def run_setup_install(
     )
 
 
+def _resolve_github_token() -> str | None:
+    import os
+    import shutil
+    import subprocess
+
+    for env_key in ("KIVORA_GITHUB_TOKEN", "GITHUB_TOKEN", "GH_TOKEN"):
+        val = os.environ.get(env_key, "").strip()
+        if val:
+            return val
+    gh_bin = shutil.which("gh")
+    if not gh_bin:
+        return None
+    with contextlib.suppress(Exception):
+        proc = subprocess.run(
+            [gh_bin, "auth", "token"],
+            capture_output=True,
+            text=True,
+            timeout=3,
+            check=False,
+        )
+        if proc.returncode == 0 and proc.stdout.strip():
+            return proc.stdout.strip()
+    return None
+
+
 def save_support_report(
     context: AppContext, payload: SupportReportRequest
 ) -> SupportReportOut:
-    """Persist an in-app issue report or suggestion locally with secret redaction."""
+    """Create a GitHub issue on ubaidull123/Kivora and persist a redacted local copy."""
     import json
+    import os
     from datetime import UTC, datetime
+
+    import httpx
 
     from kivora.ai.provider import redact
 
     now = datetime.now(UTC)
+    clean_title = redact(payload.title.strip())
+    clean_description = redact(payload.description.strip())
+    page = payload.page.strip() or "/"
+    error_type = payload.error_type.strip() or "UserReport"
+
+    github_issue_number: int | None = None
+    github_issue_url: str | None = None
+
+    is_test_env = (
+        bool(os.environ.get("PYTEST_CURRENT_TEST"))
+        or os.environ.get("CI") == "true"
+        or context.paths.root.name
+        in {".e2e-data", ".ci-data", ".ci-installed-data"}
+    )
+    explicit_issues_url = os.environ.get("KIVORA_GITHUB_ISSUES_URL", "").strip()
+
+    if explicit_issues_url or not is_test_env:
+        token = _resolve_github_token()
+        repo = (
+            os.environ.get("KIVORA_GITHUB_REPOSITORY", "ubaidull123/Kivora").strip()
+            or "ubaidull123/Kivora"
+        )
+        issues_url = (
+            explicit_issues_url
+            or f"https://api.github.com/repos/{repo}/issues"
+        )
+        if token:
+            is_suggestion = (
+                payload.kind == "suggestion"
+                or error_type.lower() == "suggestion"
+            )
+            issue_prefix = "[Suggestion]" if is_suggestion else "[App bug]"
+            issue_labels = ["enhancement"] if is_suggestion else ["bug"]
+            issue_body = "\n".join(
+                [
+                    "## Suggestion" if is_suggestion else "## What happened",
+                    clean_description,
+                    "",
+                    "## App context",
+                    f"- Page: {page}",
+                    f"- Error type: {error_type}",
+                    f"- Reported: {now.isoformat()}",
+                    "",
+                    "Submitted from Kivora's in-app support report. No files, chat content, or API credentials were attached.",
+                ]
+            )
+            with contextlib.suppress(Exception):
+                resp = httpx.post(
+                    issues_url,
+                    headers={
+                        "Accept": "application/vnd.github+json",
+                        "Authorization": f"Bearer {token}",
+                        "X-GitHub-Api-Version": "2022-11-28",
+                        "User-Agent": "Kivora-Support",
+                    },
+                    json={
+                        "title": f"{issue_prefix} {clean_title}",
+                        "body": issue_body,
+                        "labels": issue_labels,
+                    },
+                    timeout=6.0,
+                )
+                if resp.status_code in (200, 201):
+                    data = resp.json()
+                    if isinstance(data, dict) and isinstance(
+                        data.get("number"), int
+                    ):
+                        github_issue_number = int(data["number"])
+                        raw_html_url = data.get("html_url")
+                        if isinstance(raw_html_url, str) and raw_html_url:
+                            github_issue_url = raw_html_url
+
     reports_file = context.paths.root / "support-reports.jsonl"
     existing_count = 0
     if reports_file.is_file():
@@ -430,14 +531,16 @@ def save_support_report(
                 for line in reports_file.read_text(encoding="utf-8").splitlines()
                 if line.strip()
             )
-    report_id = existing_count + 1
+    report_id = github_issue_number or (existing_count + 1)
     record = {
         "report_id": report_id,
         "kind": payload.kind,
-        "title": redact(payload.title.strip()),
-        "description": redact(payload.description.strip()),
-        "page": payload.page.strip() or "/",
-        "error_type": payload.error_type.strip() or "UserReport",
+        "title": clean_title,
+        "description": clean_description,
+        "page": page,
+        "error_type": error_type,
+        "github_issue_number": github_issue_number,
+        "github_issue_url": github_issue_url,
         "created_at": now.isoformat(),
     }
     with contextlib.suppress(OSError):
@@ -447,5 +550,72 @@ def save_support_report(
     return SupportReportOut(
         report_id=report_id,
         kind=payload.kind,
+        github_issue_number=github_issue_number,
+        github_issue_url=github_issue_url,
         created_at=now,
+    )
+
+
+def _version_tuple(raw: str) -> tuple[int, ...]:
+    import re
+
+    parts = [int(item) for item in re.findall(r"\d+", raw)[:3]]
+    while len(parts) < 3:
+        parts.append(0)
+    return tuple(parts)
+
+
+def check_for_updates() -> UpdateCheckOut:
+    """Check whether a newer version of Kivora is available."""
+    import os
+
+    import httpx
+
+    from kivora import __version__
+
+    current = __version__
+    default_releases_page = "https://github.com/ubaidull123/Kivora/releases"
+    update_url = os.environ.get(
+        "KIVORA_UPDATE_URL",
+        "https://api.github.com/repos/ubaidull123/Kivora/releases/latest",
+    ).strip()
+
+    latest = current
+    release_url = default_releases_page
+    if update_url:
+        with contextlib.suppress(Exception):
+            response = httpx.get(
+                update_url,
+                timeout=3.0,
+                headers={
+                    "Accept": "application/vnd.github+json",
+                    "User-Agent": f"Kivora/{current}",
+                },
+            )
+            if response.status_code == 200:
+                payload = response.json()
+                if isinstance(payload, dict):
+                    raw_tag = str(
+                        payload.get("tag_name") or payload.get("version") or ""
+                    ).strip()
+                    if raw_tag:
+                        latest = raw_tag.lstrip("vV")
+                    raw_url = str(payload.get("html_url") or "").strip()
+                    if raw_url:
+                        release_url = raw_url
+
+    update_available = _version_tuple(latest) > _version_tuple(current)
+    if update_available:
+        message = (
+            f"Update available: Kivora v{latest} is ready to download "
+            f"(you have v{current})."
+        )
+    else:
+        message = f"You're on the latest version of Kivora (v{current})."
+    return UpdateCheckOut(
+        current_version=current,
+        latest_version=latest,
+        update_available=update_available,
+        release_url=release_url,
+        message=message,
     )

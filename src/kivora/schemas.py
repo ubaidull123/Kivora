@@ -117,7 +117,17 @@ class SupportReportRequest(BaseModel):
 class SupportReportOut(BaseModel):
     report_id: int
     kind: Literal["issue", "suggestion", "crash"]
+    github_issue_number: int | None = None
+    github_issue_url: str | None = None
     created_at: datetime
+
+
+class UpdateCheckOut(BaseModel):
+    current_version: str
+    latest_version: str
+    update_available: bool
+    release_url: str | None = None
+    message: str
 
 
 class APIKeyUpdate(BaseModel):

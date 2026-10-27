@@ -124,15 +124,6 @@ export function SupportReportDialog({
     }
   }
 
-  const githubIssueUrl = (() => {
-    const prefix = kind === "suggestion" ? "[Suggestion]" : "[Issue]";
-    const issueTitle = encodeURIComponent(`${prefix} ${title.trim()}`);
-    const issueBody = encodeURIComponent(
-      `${description.trim()}\n\n---\nPage: ${page}\nType: ${kind}`,
-    );
-    return `https://github.com/ubaidull123/Kivora/issues/new?title=${issueTitle}&body=${issueBody}`;
-  })();
-
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-ink-1/45 p-4 backdrop-blur-sm">
       <section
@@ -155,17 +146,9 @@ export function SupportReportDialog({
             <p className="mt-2 text-sm leading-6 text-ink-2">
               {result.mode === "remote"
                 ? `Thanks for helping improve Kivora. Issue #${result.issueNumber} was created on the project support board.`
-                : `Thanks for helping improve Kivora. Your ${kind === "suggestion" ? "suggestion" : "report"} (#${result.issueNumber}) has been saved.`}
+                : `Thanks for helping improve Kivora. Your ${kind === "suggestion" ? "suggestion" : "report"} (#${result.issueNumber}) has been submitted.`}
             </p>
-            <div className="mt-6 flex flex-wrap items-center justify-between gap-2">
-              <a
-                href={githubIssueUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="text-xs font-medium text-accent hover:underline"
-              >
-                Also post on GitHub Issues →
-              </a>
+            <div className="mt-6 flex justify-end">
               <Button onClick={onClose}>Done</Button>
             </div>
           </>
