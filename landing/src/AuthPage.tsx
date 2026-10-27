@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import {
+  ClerkLoaded,
+  ClerkLoading,
   SignIn,
   SignUp,
   useClerk,
@@ -46,6 +48,15 @@ export function AuthPage() {
   const [redirectUrl, setRedirectUrl] = useState<string | null>(null);
   const [redirecting, setRedirecting] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+
+  // Clerk's script comes from the production frontend API host. If a network
+  // can't resolve it the prebuilt component renders nothing, so surface a
+  // hint instead of leaving the panel blank.
+  const [authSlow, setAuthSlow] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setAuthSlow(true), 8000);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   // Read callback target from URL params. Only this origin or a loopback
   // address is allowed, so a crafted link cannot send the session token to
@@ -338,19 +349,48 @@ export function AuthPage() {
 
               {/* Clerk Auth Component */}
               <div className="flex justify-center">
-                {authMode === "signup" ? (
-                  <SignUp
-                    routing="hash"
-                    signInUrl="#signin"
-                    appearance={clerkAppearance}
-                  />
-                ) : (
-                  <SignIn
-                    routing="hash"
-                    signUpUrl="#signup"
-                    appearance={clerkAppearance}
-                  />
-                )}
+                <ClerkLoading>
+                  <div className="flex w-full max-w-sm flex-col items-center gap-3 py-8 text-center">
+                    <Loader2 className="h-5 w-5 animate-spin text-[#8B7FF8]" />
+                    <p className="text-xs text-[#8D87B8]">
+                      Connecting to secure sign-in…
+                    </p>
+                    {authSlow ? (
+                      <div className="space-y-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] leading-relaxed text-amber-300">
+                        <p>
+                          This is taking longer than usual. Your network may be
+                          unable to reach{" "}
+                          <span className="font-mono">
+                            clerk.ubaidullahsaeed.me
+                          </span>
+                          .
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => window.location.reload()}
+                          className="font-semibold underline hover:text-amber-200"
+                        >
+                          Retry
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+                </ClerkLoading>
+                <ClerkLoaded>
+                  {authMode === "signup" ? (
+                    <SignUp
+                      routing="hash"
+                      signInUrl="#signin"
+                      appearance={clerkAppearance}
+                    />
+                  ) : (
+                    <SignIn
+                      routing="hash"
+                      signUpUrl="#signup"
+                      appearance={clerkAppearance}
+                    />
+                  )}
+                </ClerkLoaded>
               </div>
 
               {/* Security info footer */}
