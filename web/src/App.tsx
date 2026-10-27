@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { Route, Routes } from "react-router-dom";
 import { AppShell } from "./components/AppShell";
 import ActivityPage from "./routes/Activity";
@@ -19,9 +20,19 @@ import SetupPage from "./routes/Setup";
 import Upcoming from "./routes/Upcoming";
 import Workspace from "./routes/Workspace";
 
+const LandingPage = lazy(() => import("./routes/Landing"));
+
 export default function App() {
   return (
     <Routes>
+      <Route
+        path="landing"
+        element={
+          <Suspense fallback={null}>
+            <LandingPage />
+          </Suspense>
+        }
+      />
       <Route element={<AppShell />}>
         <Route index element={<Home />} />
         <Route path="setup" element={<SetupPage />} />
