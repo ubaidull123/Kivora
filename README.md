@@ -60,7 +60,7 @@ Check for updates with one click, send suggestions directly to the creator, and 
 
 ### Windows 10 / 11
 1. Visit the [**Official Kivora Landing Page**](https://kivora-study.vercel.app) or [**GitHub Releases**](https://github.com/ubaidull123/Kivora/releases/latest).
-2. Download `Kivora-Setup-0.1.0.exe` (no zip file required).
+2. Download `Kivora-Setup-0.1.1.exe` (no zip file required).
 3. Run the installer. It will automatically install Kivora into your user profile and register `kivora` on your system PATH.
 4. Launch Kivora from your Start Menu or terminal:
    ```bash
