@@ -1,102 +1,147 @@
+import {
+  checkRateLimit,
+  corsHeaders,
+  corsPreflight,
+  isAllowedFreeModel,
+  jsonError,
+  nowSeconds,
+  verifyStarterToken,
+} from "../../../lib/starter.js";
+
 export const config = {
   runtime: "edge",
 };
 
-const STARTER_PREFIX = "kivora_starter_v1:";
-const TRIAL_SECONDS = 7 * 86400;
+const MAX_BODY_BYTES = 256 * 1024;
+const MAX_OUTPUT_TOKENS = 4096;
+const DEFAULT_MAX_TOKENS = 2048;
 
-function isAllowedFreeModel(model) {
-  const m = String(model || "").trim();
-  return m === "openrouter/free" || (m.endsWith(":free") && m.includes("/"));
+// Only forward the fields a chat completion actually needs. Everything else
+// (provider routing, fallback model lists, plugins, transforms) could be used
+// to steer the shared upstream key somewhere we did not intend.
+const ALLOWED_FIELDS = new Set([
+  "messages",
+  "model",
+  "temperature",
+  "top_p",
+  "max_tokens",
+  "max_completion_tokens",
+  "stream",
+  "stop",
+  "tools",
+  "tool_choice",
+  "response_format",
+  "seed",
+  "frequency_penalty",
+  "presence_penalty",
+]);
+
+function decoratorHeaders(req) {
+  return { ...corsHeaders(req) };
 }
 
-function jsonError(status, message, type = "invalid_request_error") {
-  return new Response(
-    JSON.stringify({
-      error: {
-        message,
-        type,
-        code: status,
-      },
-    }),
-    {
-      status,
-      headers: {
-        "Content-Type": "application/json",
-        "Access-Control-Allow-Origin": "*",
-      },
-    }
+function buildUpstreamBody(body) {
+  const payload = {};
+  for (const [key, value] of Object.entries(body)) {
+    if (ALLOWED_FIELDS.has(key)) payload[key] = value;
+  }
+  payload.model = String(body.model).trim();
+
+  const requested = Number(
+    payload.max_completion_tokens ?? payload.max_tokens ?? DEFAULT_MAX_TOKENS
   );
+  const capped = Number.isFinite(requested) && requested > 0
+    ? Math.min(Math.floor(requested), MAX_OUTPUT_TOKENS)
+    : DEFAULT_MAX_TOKENS;
+  delete payload.max_completion_tokens;
+  payload.max_tokens = capped;
+
+  return payload;
+}
+
+function envInt(name, fallback) {
+  const parsed = Number(process.env[name]);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : fallback;
 }
 
 export default async function handler(req) {
-  if (req.method === "OPTIONS") {
-    return new Response(null, {
-      status: 204,
-      headers: {
-        "Access-Control-Allow-Origin": "*",
-        "Access-Control-Allow-Methods": "POST, OPTIONS",
-        "Access-Control-Allow-Headers": "Authorization, Content-Type",
-      },
-    });
+  if (req.method === "OPTIONS") return corsPreflight(req);
+  if (req.method !== "POST") {
+    return jsonError(req, 405, "Method not allowed.");
   }
 
-  if (req.method !== "POST") {
-    return jsonError(405, "Method not allowed.");
+  const secret = process.env.KIVORA_STARTER_SECRET;
+  if (!secret) {
+    return jsonError(
+      req,
+      503,
+      "Starter AI proxy is not configured.",
+      "server_error"
+    );
   }
 
   const auth = req.headers.get("authorization") || "";
   const token = auth.replace(/^Bearer\s+/i, "").trim();
-  if (!token.startsWith(STARTER_PREFIX)) {
+  const claims = await verifyStarterToken(token, secret);
+  if (!claims) {
     return jsonError(
+      req,
       401,
-      "Sign in first to use the 7-day free starter AI.",
+      "Your free starter sign-in is invalid or expired. Sign in again in Settings.",
       "authentication_error"
     );
   }
-
-  const parts = token.slice(STARTER_PREFIX.length).split(":");
-  const userId = (parts[0] || "").trim();
-  const startedAt = parseInt(parts[1] || "0", 10);
-  if (!userId || !Number.isFinite(startedAt) || startedAt <= 0) {
+  if (nowSeconds() >= claims.expiresAt) {
     return jsonError(
-      401,
-      "Invalid starter session. Sign in again in Settings.",
-      "authentication_error"
-    );
-  }
-
-  const nowSec = Math.floor(Date.now() / 1000);
-  if (nowSec >= startedAt + TRIAL_SECONDS) {
-    return jsonError(
+      req,
       403,
       "Your 7-day free starter access has ended. Add your personal API key in Settings to continue.",
       "permission_error"
     );
   }
 
-  let body;
-  try {
-    body = await req.json();
-  } catch {
-    return jsonError(400, "Invalid JSON payload.");
+  const raw = await req.text();
+  if (raw.length > MAX_BODY_BYTES) {
+    return jsonError(req, 413, "Request is too large.");
   }
 
-  if (!isAllowedFreeModel(body?.model)) {
+  let body;
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    return jsonError(req, 400, "Invalid JSON payload.");
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return jsonError(req, 400, "Invalid JSON payload.");
+  }
+
+  if (!isAllowedFreeModel(body.model)) {
     return jsonError(
+      req,
       403,
-      `Model '${body?.model || ""}' requires a personal API key. Only :free models are allowed on the 7-day starter tier.`,
+      `Model '${body.model || ""}' requires a personal API key. Only :free models are allowed on the 7-day starter tier.`,
       "permission_error"
+    );
+  }
+
+  const limited = await checkRateLimit(claims.userId, {
+    perMinute: envInt("KIVORA_FREE_PER_MINUTE", 20),
+    perDay: envInt("KIVORA_FREE_PER_DAY", 250),
+    globalPerDay: envInt("KIVORA_FREE_GLOBAL_DAY", 1000),
+  });
+  if (!limited.ok) {
+    return jsonError(
+      req,
+      429,
+      "Free starter rate limit reached. Wait a moment and retry, or add your personal API key in Settings for unlimited access.",
+      "rate_limit_error",
+      { "Retry-After": String(limited.retryAfter || 60) }
     );
   }
 
   const upstreamKey = process.env.OPENROUTER_FREE_API_KEY;
   if (!upstreamKey) {
-    return jsonError(
-      503,
-      "Starter AI proxy is not configured.",
-      "server_error"
-    );
+    return jsonError(req, 503, "Starter AI proxy is not configured.", "server_error");
   }
 
   const upstream = await fetch("https://openrouter.ai/api/v1/chat/completions", {
@@ -104,27 +149,28 @@ export default async function handler(req) {
     headers: {
       Authorization: `Bearer ${upstreamKey}`,
       "Content-Type": "application/json",
-      "HTTP-Referer": "https://kivora-study.vercel.app",
+      "HTTP-Referer": "https://dist-eight-rho-84.vercel.app",
       "X-Title": "Kivora Study Workspace",
     },
-    body: JSON.stringify(body),
+    body: JSON.stringify(buildUpstreamBody(body)),
   });
 
   if (upstream.status === 429 || upstream.status === 402) {
     return jsonError(
+      req,
       429,
       "Free starter rate limit reached. Wait a moment and retry, or add your personal API key in Settings for unlimited access.",
-      "rate_limit_error"
+      "rate_limit_error",
+      { "Retry-After": "60" }
     );
   }
 
   return new Response(upstream.body, {
     status: upstream.status,
     headers: {
-      "Content-Type":
-        upstream.headers.get("content-type") || "application/json",
-      "Cache-Control": "no-cache",
-      "Access-Control-Allow-Origin": "*",
+      "Content-Type": upstream.headers.get("content-type") || "application/json",
+      "Cache-Control": "no-store",
+      ...decoratorHeaders(req),
     },
   });
 }

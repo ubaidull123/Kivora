@@ -14,15 +14,17 @@ from kivora.ai.provider import (
     STARTER_KEY_PREFIX,
     fetch_models,
     is_allowed_free_starter_model,
+    is_current_starter_key,
+    is_legacy_starter_key,
     is_starter_key,
     probe_tool_calling,
     provider_requires_key,
+    starter_proxy_base_url,
     test_connection,
 )
 from kivora.core import secrets
 from kivora.core.config import (
     FREE_STARTER_MODELS,
-    STARTER_TRIAL_SECONDS,
     AIConfig,
     ConfigValidationError,
     base_url_host,
@@ -75,9 +77,7 @@ def probe_model(context: AppContext, model_id: str) -> AIModelProbeOut:
         )
     selected = None
     if config.chat_models:
-        selected = next(
-            (item for item in config.chat_models if item.id == model_id), None
-        )
+        selected = next((item for item in config.chat_models if item.id == model_id), None)
         if selected is None:
             return AIModelProbeOut(
                 model_id=model_id,
@@ -100,14 +100,9 @@ def probe_model(context: AppContext, model_id: str) -> AIModelProbeOut:
             supports_tools=False,
             message="Add an API key in Settings first.",
         )
-    supported, message = probe_tool_calling(
-        config, key, model_name=model_name
-    )
+    supported, message = probe_tool_calling(config, key, model_name=model_name)
     if config.chat_models:
-        updated = [
-            item.model_dump()
-            for item in config.chat_models
-        ]
+        updated = [item.model_dump() for item in config.chat_models]
         for item in updated:
             if item["id"] == model_id:
                 item["supports_tools"] = supported
@@ -126,16 +121,24 @@ def _sync_starter_trial_state(context: AppContext) -> tuple[bool, bool, int]:
     now = int(time.time())
     expires_at = ai.trial_expires_at
     stored_key = secrets.get_api_key() if ai.key_saved else None
-    using_starter = is_starter_key(stored_key)
+
+    if is_legacy_starter_key(stored_key):
+        # Older builds minted an unsigned token locally. Drop it and ask the
+        # user to sign in again; the server keeps their trial clock.
+        with contextlib.suppress(Exception):
+            secrets.delete_api_key()
+        with contextlib.suppress(OSError):
+            context.config_store.update({"ai": {"key_saved": False, "key_hint": None}})
+        stored_key = None
+
+    using_starter = is_current_starter_key(stored_key)
 
     if expires_at is not None and now >= expires_at:
         if using_starter:
             with contextlib.suppress(Exception):
                 secrets.delete_api_key()
             with contextlib.suppress(OSError):
-                context.config_store.update(
-                    {"ai": {"key_saved": False, "key_hint": None}}
-                )
+                context.config_store.update({"ai": {"key_saved": False, "key_hint": None}})
             using_starter = False
         has_personal_key = bool(context.config.ai.key_saved and not using_starter)
         return False, not has_personal_key, 0
@@ -153,9 +156,7 @@ def _sync_starter_trial_state(context: AppContext) -> tuple[bool, bool, int]:
 
 
 def config_out(context: AppContext) -> ConfigOut:
-    trial_active, trial_expired, trial_days_remaining = _sync_starter_trial_state(
-        context
-    )
+    trial_active, trial_expired, trial_days_remaining = _sync_starter_trial_state(context)
     hint = _backfill_key_hint(context)
     config = context.config
     ai_data = config.ai.model_dump(exclude={"key_saved"})
@@ -199,19 +200,13 @@ def update_config(context: AppContext, update: ConfigUpdate) -> ConfigOut:
         try:
             validate_timezone(update.timezone)
         except ValueError as exc:
-            raise ConfigValidationError(
-                [{"field": "timezone", "message": str(exc)}]
-            ) from exc
+            raise ConfigValidationError([{"field": "timezone", "message": str(exc)}]) from exc
 
     key_cleared = False
     if update.ai is not None:
         new_host = base_url_host(update.ai.base_url or "")
         old_host = base_url_host(context.config.ai.base_url)
-        if (
-            update.ai.base_url is not None
-            and new_host != old_host
-            and context.config.ai.key_saved
-        ):
+        if update.ai.base_url is not None and new_host != old_host and context.config.ai.key_saved:
             # A saved key must never follow the app to a different server.
             secrets.delete_api_key()
             key_cleared = True
@@ -279,9 +274,7 @@ def update_config(context: AppContext, update: ConfigUpdate) -> ConfigOut:
 def set_api_key(context: AppContext, api_key: str) -> ConfigOut:
     key = api_key.strip()
     secrets.set_api_key(key)
-    context.config_store.update(
-        {"ai": {"key_saved": True, "key_hint": detect_key_provider(key)}}
-    )
+    context.config_store.update({"ai": {"key_saved": True, "key_hint": detect_key_provider(key)}})
     return config_out(context)
 
 
@@ -291,49 +284,139 @@ def clear_api_key(context: AppContext) -> ConfigOut:
     return config_out(context)
 
 
-def activate_starter_trial(
-    context: AppContext, request: StarterTrialActivateRequest
-) -> ConfigOut:
-    """Activate 7-day free starter AI access for a Clerk-authenticated user."""
-    user_id = request.clerk_user_id.strip()
-    user_email = request.clerk_user_email.strip()
-    if not user_id or not user_email or "@" not in user_email:
-        raise ConfigValidationError(
-            [
-                {
-                    "field": "clerk_user_email",
-                    "message": "Sign in first to activate free starter AI access.",
-                }
-            ]
+def _mint_starter_session(clerk_session_token: str) -> dict:
+    """Exchange a Clerk session token for a server-signed starter token.
+
+    The hosted proxy verifies the Clerk session and decides when the trial
+    started, so the desktop app can no longer mint this credential itself.
+    """
+    import httpx
+
+    url = f"{starter_proxy_base_url()}/starter/session"
+    try:
+        response = httpx.post(
+            url,
+            headers={
+                "Authorization": f"Bearer {clerk_session_token}",
+                "Accept": "application/json",
+            },
+            timeout=20.0,
         )
-
-    now = int(time.time())
-    existing_started = context.config.ai.trial_started_at
-    started_at = existing_started if existing_started is not None else now
-    expires_at = started_at + STARTER_TRIAL_SECONDS
-
-    if now >= expires_at:
+    except Exception as exc:  # noqa: BLE001
         raise ConfigValidationError(
             [
                 {
                     "field": "starter_trial",
                     "message": (
-                        "Your 7-day free starter access has ended. "
-                        "Add your personal API key in Settings to continue."
+                        "Could not reach the Kivora sign-in service. Check your "
+                        "internet connection and try again."
+                    ),
+                }
+            ]
+        ) from exc
+
+    if response.status_code != 200:
+        message = "Could not verify your sign-in. Please try again."
+        with contextlib.suppress(ValueError):
+            payload = response.json()
+            error = payload.get("error") if isinstance(payload, dict) else None
+            if isinstance(error, dict) and isinstance(error.get("message"), str):
+                message = error["message"]
+        raise ConfigValidationError(
+            [{"field": "starter_trial", "message": message}]
+        )
+
+    try:
+        data = response.json()
+    except ValueError as exc:
+        raise ConfigValidationError(
+            [
+                {
+                    "field": "starter_trial",
+                    "message": "The Kivora sign-in service returned an unexpected response.",
+                }
+            ]
+        ) from exc
+
+    token = data.get("token") if isinstance(data, dict) else None
+    user_id = str(data.get("user_id") or "").strip() if isinstance(data, dict) else ""
+    user_email = (
+        str(data.get("email") or "").strip().lower() if isinstance(data, dict) else ""
+    )
+    started_at = data.get("trial_started_at") if isinstance(data, dict) else None
+    expires_at = data.get("trial_expires_at") if isinstance(data, dict) else None
+    if (
+        not isinstance(token, str)
+        or not token.startswith(STARTER_KEY_PREFIX)
+        or not user_id.startswith("user_")
+        or "@" not in user_email
+        or not isinstance(started_at, int)
+        or not isinstance(expires_at, int)
+        or expires_at <= started_at
+    ):
+        raise ConfigValidationError(
+            [
+                {
+                    "field": "starter_trial",
+                    "message": "The Kivora sign-in service returned an unexpected response.",
+                }
+            ]
+        )
+
+    return {
+        "token": token,
+        "user_id": user_id,
+        "email": user_email,
+        "started_at": started_at,
+        "expires_at": expires_at,
+    }
+
+
+def activate_starter_trial(context: AppContext, request: StarterTrialActivateRequest) -> ConfigOut:
+    """Activate 7-day free starter AI access for a Clerk-authenticated user."""
+    user_id = request.clerk_user_id.strip()
+    user_email = request.clerk_user_email.strip().lower()
+    if (
+        not user_id.startswith("user_")
+        or len(user_id) < 8
+        or not user_email
+        or "@" not in user_email
+        or "." not in user_email.split("@")[1]
+    ):
+        raise ConfigValidationError(
+            [
+                {
+                    "field": "clerk_user_email",
+                    "message": "Valid verified email authentication is required.",
+                }
+            ]
+        )
+
+    session_token = (request.clerk_session_token or "").strip()
+    if not session_token:
+        raise ConfigValidationError(
+            [
+                {
+                    "field": "starter_trial",
+                    "message": (
+                        "Your sign-in could not be verified. Return to Settings "
+                        "and sign in again."
                     ),
                 }
             ]
         )
 
-    token_part = (request.clerk_session_token or "verified").strip()[:120]
-    starter_key = f"{STARTER_KEY_PREFIX}{user_id}:{started_at}:{token_part}"
-    secrets.set_api_key(starter_key)
+    minted = _mint_starter_session(session_token)
+    user_id = minted["user_id"]
+    user_email = minted["email"]
+    started_at = minted["started_at"]
+    expires_at = minted["expires_at"]
+
+    secrets.set_api_key(minted["token"])
 
     current_model = context.config.ai.model
     chosen_model = (
-        current_model
-        if is_allowed_free_starter_model(current_model)
-        else FREE_STARTER_MODELS[0]
+        current_model if is_allowed_free_starter_model(current_model) else FREE_STARTER_MODELS[0]
     )
 
     starter_chat_models = [
@@ -432,17 +515,13 @@ def list_models(context: AppContext, request: AIModelsRequest) -> AIModelsRespon
     except Exception as exc:  # noqa: BLE001
         return AIModelsResponse(models=[], message=str(exc)[:300])
     if not models:
-        return AIModelsResponse(
-            models=[], message="The provider returned no models."
-        )
+        return AIModelsResponse(models=[], message="The provider returned no models.")
     return AIModelsResponse(
         models=[AIModelOptionOut(id=item["id"], name=item["name"]) for item in models]
     )
 
 
-def test_ai(
-    context: AppContext, request: AITestRequest | None = None
-) -> AITestResponse:
+def test_ai(context: AppContext, request: AITestRequest | None = None) -> AITestResponse:
     saved = context.config.ai
 
     if request is None:
@@ -452,21 +531,13 @@ def test_ai(
             config = AIConfig(
                 enabled=True,
                 provider=request.provider or saved.provider,
-                base_url=(
-                    request.base_url
-                    if request.base_url is not None
-                    else saved.base_url
-                ),
+                base_url=(request.base_url if request.base_url is not None else saved.base_url),
                 model=request.model if request.model is not None else saved.model,
                 temperature=(
-                    request.temperature
-                    if request.temperature is not None
-                    else saved.temperature
+                    request.temperature if request.temperature is not None else saved.temperature
                 ),
                 max_tokens=(
-                    request.max_tokens
-                    if request.max_tokens is not None
-                    else saved.max_tokens
+                    request.max_tokens if request.max_tokens is not None else saved.max_tokens
                 ),
                 clerk_user_id=saved.clerk_user_id,
                 clerk_user_email=saved.clerk_user_email,
@@ -503,11 +574,7 @@ def test_ai(
         return AITestResponse(ok=False, message="Add an API key first.")
 
     hint = detect_key_provider(key)
-    if (
-        hint
-        and config.provider in {"openai", "openrouter", "groq"}
-        and hint != config.provider
-    ):
+    if hint and config.provider in {"openai", "openrouter", "groq"} and hint != config.provider:
         if hint == "anthropic":
             return AITestResponse(
                 ok=False,
@@ -535,9 +602,7 @@ def test_ai(
     )
 
 
-def run_setup_install(
-    context: AppContext, request: SetupInstallRequest
-) -> SetupInstallResponse:
+def run_setup_install(context: AppContext, request: SetupInstallRequest) -> SetupInstallResponse:
     """Configure installation and workspace directories and register CLI launcher."""
     if request.install_mode == "custom":
         raw_install = (request.install_dir or "").strip()
@@ -593,6 +658,18 @@ def run_setup_install(
         path_configured = True
 
     context.config_store.update({"install_dir": str(target_install)})
+    if request.workspace_mode == "custom":
+        import os
+
+        from kivora.core.paths import WORKSPACE_POINTER_FILE, default_root
+
+        if not os.environ.get("PYTEST_CURRENT_TEST"):
+            with contextlib.suppress(OSError):
+                base_root = default_root()
+                base_root.mkdir(parents=True, exist_ok=True)
+                (base_root / WORKSPACE_POINTER_FILE).write_text(
+                    str(target_workspace), encoding="utf-8"
+                )
     return SetupInstallResponse(
         install_dir=str(target_install),
         workspace_dir=str(target_workspace),
@@ -625,9 +702,7 @@ def _resolve_github_token() -> str | None:
     return None
 
 
-def save_support_report(
-    context: AppContext, payload: SupportReportRequest
-) -> SupportReportOut:
+def save_support_report(context: AppContext, payload: SupportReportRequest) -> SupportReportOut:
     """Create a GitHub issue on ubaidull123/Kivora and persist a redacted local copy."""
     import json
     import os
@@ -649,8 +724,7 @@ def save_support_report(
     is_test_env = (
         bool(os.environ.get("PYTEST_CURRENT_TEST"))
         or os.environ.get("CI") == "true"
-        or context.paths.root.name
-        in {".e2e-data", ".ci-data", ".ci-installed-data"}
+        or context.paths.root.name in {".e2e-data", ".ci-data", ".ci-installed-data"}
     )
     explicit_issues_url = os.environ.get("KIVORA_GITHUB_ISSUES_URL", "").strip()
 
@@ -660,15 +734,9 @@ def save_support_report(
             os.environ.get("KIVORA_GITHUB_REPOSITORY", "ubaidull123/Kivora").strip()
             or "ubaidull123/Kivora"
         )
-        issues_url = (
-            explicit_issues_url
-            or f"https://api.github.com/repos/{repo}/issues"
-        )
+        issues_url = explicit_issues_url or f"https://api.github.com/repos/{repo}/issues"
         if token:
-            is_suggestion = (
-                payload.kind == "suggestion"
-                or error_type.lower() == "suggestion"
-            )
+            is_suggestion = payload.kind == "suggestion" or error_type.lower() == "suggestion"
             issue_prefix = "[Suggestion]" if is_suggestion else "[App bug]"
             issue_labels = ["enhancement"] if is_suggestion else ["bug"]
             issue_body = "\n".join(
@@ -702,9 +770,7 @@ def save_support_report(
                 )
                 if resp.status_code in (200, 201):
                     data = resp.json()
-                    if isinstance(data, dict) and isinstance(
-                        data.get("number"), int
-                    ):
+                    if isinstance(data, dict) and isinstance(data.get("number"), int):
                         github_issue_number = int(data["number"])
                         raw_html_url = data.get("html_url")
                         if isinstance(raw_html_url, str) and raw_html_url:
@@ -715,9 +781,7 @@ def save_support_report(
     if reports_file.is_file():
         with contextlib.suppress(OSError):
             existing_count = sum(
-                1
-                for line in reports_file.read_text(encoding="utf-8").splitlines()
-                if line.strip()
+                1 for line in reports_file.read_text(encoding="utf-8").splitlines() if line.strip()
             )
     report_id = github_issue_number or (existing_count + 1)
     record = {
@@ -783,9 +847,7 @@ def check_for_updates() -> UpdateCheckOut:
             if response.status_code == 200:
                 payload = response.json()
                 if isinstance(payload, dict):
-                    raw_tag = str(
-                        payload.get("tag_name") or payload.get("version") or ""
-                    ).strip()
+                    raw_tag = str(payload.get("tag_name") or payload.get("version") or "").strip()
                     if raw_tag:
                         latest = raw_tag.lstrip("vV")
                     raw_url = str(payload.get("html_url") or "").strip()
@@ -794,10 +856,7 @@ def check_for_updates() -> UpdateCheckOut:
 
     update_available = _version_tuple(latest) > _version_tuple(current)
     if update_available:
-        message = (
-            f"Update available: Kivora v{latest} is ready to download "
-            f"(you have v{current})."
-        )
+        message = f"Update available: Kivora v{latest} is ready to download (you have v{current})."
     else:
         message = f"You're on the latest version of Kivora (v{current})."
     return UpdateCheckOut(

@@ -10,12 +10,31 @@ from langchain_openai import ChatOpenAI
 
 from kivora.core.config import FREE_STARTER_MODELS, AIConfig
 
-STARTER_KEY_PREFIX = "kivora_starter_v1:"
+STARTER_KEY_PREFIX = "kivora_starter_v2."
+LEGACY_STARTER_KEY_PREFIX = "kivora_starter_v1:"
 STARTER_PROXY_BASE_URL = "https://dist-eight-rho-84.vercel.app/api/v1"
 
 
 def is_starter_key(api_key: str | None) -> bool:
+    """True for both the signed v2 token and the retired unsigned v1 token."""
+    if not api_key:
+        return False
+    cleaned = api_key.strip()
+    return cleaned.startswith((STARTER_KEY_PREFIX, LEGACY_STARTER_KEY_PREFIX))
+
+
+def is_current_starter_key(api_key: str | None) -> bool:
     return bool(api_key and api_key.strip().startswith(STARTER_KEY_PREFIX))
+
+
+def is_legacy_starter_key(api_key: str | None) -> bool:
+    return bool(api_key and api_key.strip().startswith(LEGACY_STARTER_KEY_PREFIX))
+
+
+def starter_proxy_base_url() -> str:
+    return os.environ.get(
+        "KIVORA_STARTER_PROXY_URL", STARTER_PROXY_BASE_URL
+    ).rstrip("/")
 
 
 def is_allowed_free_starter_model(model_name: str) -> bool:
@@ -116,6 +135,11 @@ def build_model(
         raise AIUnavailableError("Add a model name for the AI provider.")
 
     effective_base_url = config.base_url
+    if is_legacy_starter_key(api_key):
+        raise AIUnavailableError(
+            "Your free starter sign-in has expired. Open Settings and sign in "
+            "again to refresh it."
+        )
     if is_starter_key(api_key):
         if not config.clerk_user_id:
             raise AIUnavailableError(
@@ -132,9 +156,7 @@ def build_model(
                 "On the 7-day free starter tier, only :free models are allowed. "
                 "Switch to a free model or add your personal API key in Settings."
             )
-        effective_base_url = os.environ.get(
-            "KIVORA_STARTER_PROXY_URL", STARTER_PROXY_BASE_URL
-        )
+        effective_base_url = starter_proxy_base_url()
 
     key = api_key.strip() if api_key else "not-needed"
     return ChatOpenAI(

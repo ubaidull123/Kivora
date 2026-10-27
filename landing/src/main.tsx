@@ -7,6 +7,7 @@ import {
   SignedOut,
   UserButton,
 } from "@clerk/clerk-react";
+import { AuthPage } from "./AuthPage";
 import {
   Apple,
   BookOpen,
@@ -29,7 +30,7 @@ import "./index.css";
 const CLERK_PUBLISHABLE_KEY =
   import.meta.env.VITE_CLERK_PUBLISHABLE_KEY?.trim() || "";
 
-const WINDOWS_EXE_URL = "/downloads/Kivora-Setup-0.1.0.exe";
+const WINDOWS_EXE_URL = "/downloads/Kivora-Setup-0.1.1.exe";
 const CLI_INSTALL_CMD = "curl -fsSL https://dist-eight-rho-84.vercel.app/install.sh | bash";
 
 function ClerkNav() {
@@ -484,7 +485,7 @@ function LandingContent() {
             <ClerkNav />
             <a
               href={WINDOWS_EXE_URL}
-              download="Kivora-Setup-0.1.0.exe"
+              download="Kivora-Setup-0.1.1.exe"
               className="inline-flex items-center gap-2 rounded-xl bg-[#D9F65E] px-4 py-2 text-xs font-bold text-[#0C0A1D] shadow-md shadow-[#D9F65E]/15 transition-all hover:bg-[#e4fc76]"
             >
               <Download className="h-3.5 w-3.5" />
@@ -571,7 +572,7 @@ function LandingContent() {
               <div className="flex flex-col items-center gap-3">
                 <a
                   href={WINDOWS_EXE_URL}
-                  download="Kivora-Setup-0.1.0.exe"
+                  download="Kivora-Setup-0.1.1.exe"
                   className="inline-flex items-center gap-2.5 rounded-2xl bg-[#5547F5] px-8 py-4 text-sm font-bold text-white shadow-lg shadow-[#5547F5]/25 transition-all transform hover:-translate-y-0.5 hover:bg-[#6355f6]"
                 >
                   <Download className="h-4 w-4" />
@@ -775,7 +776,7 @@ function LandingContent() {
                   </div>
                   <a
                     href={WINDOWS_EXE_URL}
-                    download="Kivora-Setup-0.1.0.exe"
+                    download="Kivora-Setup-0.1.1.exe"
                     className="inline-flex items-center gap-2 rounded-xl bg-[#D9F65E] px-6 py-3 text-sm font-bold text-[#0C0A1D] shadow-md transition-all hover:bg-[#e4fc76] shrink-0"
                   >
                     <Download className="h-4 w-4" />
@@ -790,7 +791,7 @@ function LandingContent() {
                     </div>
                     <h4 className="font-semibold text-sm text-white">Download the .exe</h4>
                     <p className="text-xs text-[#8D87B8] mt-1.5 leading-relaxed">
-                      Click the download button above to get <span className="text-slate-300 font-mono">Kivora-Setup-0.1.0.exe</span> directly onto your computer.
+                      Click the download button above to get <span className="text-slate-300 font-mono">Kivora-Setup-0.1.1.exe</span> directly onto your computer.
                     </p>
                   </div>
 
@@ -808,9 +809,9 @@ function LandingContent() {
                     <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#5547F5]/20 text-[#D9F65E] font-bold text-sm mb-3">
                       3
                     </div>
-                    <h4 className="font-semibold text-sm text-white">Start Studying</h4>
+                    <h4 className="font-semibold text-sm text-white">Sign In & Study</h4>
                     <p className="text-xs text-[#8D87B8] mt-1.5 leading-relaxed">
-                      Launch Kivora from your Start Menu or type <span className="text-slate-300 font-mono">kivora</span> in any terminal. Complete the 30-second onboarding to begin.
+                      Launch Kivora from your Start Menu or type <span className="text-slate-300 font-mono">kivora</span> in PowerShell/CMD. Sign in during setup to unlock 7 days of free starter AI models.
                     </p>
                   </div>
                 </div>
@@ -861,7 +862,7 @@ function LandingContent() {
                     </div>
                     <h4 className="font-semibold text-sm text-white">Run Installer</h4>
                     <p className="text-xs text-[#8D87B8] mt-1.5 leading-relaxed">
-                      Open Terminal, paste the command above, and press Return. It automatically bootstraps isolated dependencies and registers the <span className="text-slate-300 font-mono">kivora</span> command.
+                      Open Terminal, paste the command above, and press Return. It installs Kivora into <span className="text-slate-300 font-mono">~/.local/bin</span> with Python 3.12 automatically.
                     </p>
                   </div>
 
@@ -871,7 +872,7 @@ function LandingContent() {
                     </div>
                     <h4 className="font-semibold text-sm text-white">Launch App</h4>
                     <p className="text-xs text-[#8D87B8] mt-1.5 leading-relaxed">
-                      In Terminal, type <span className="text-slate-300 font-mono">kivora</span> for the native desktop window, or <span className="text-slate-300 font-mono">kivora --web</span> to view in Safari/Chrome.
+                      In Terminal, type <span className="text-slate-300 font-mono">kivora</span> for the native desktop window, or <span className="text-slate-300 font-mono">kivora --web</span> to open in Safari/Chrome.
                     </p>
                   </div>
 
@@ -879,9 +880,9 @@ function LandingContent() {
                     <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#5547F5]/20 text-[#D9F65E] font-bold text-sm mb-3">
                       3
                     </div>
-                    <h4 className="font-semibold text-sm text-white">Configure & Study</h4>
+                    <h4 className="font-semibold text-sm text-white">Sign In & Configure</h4>
                     <p className="text-xs text-[#8D87B8] mt-1.5 leading-relaxed">
-                      Set your student name, select your study folder, and link your preferred AI key (or run 100% offline with local Ollama).
+                      Complete the 4-step setup wizard: choose your folders, sign in to unlock 7-day free starter AI models, or add your own API key.
                     </p>
                   </div>
                 </div>
@@ -942,7 +943,7 @@ function LandingContent() {
                     </div>
                     <h4 className="font-semibold text-sm text-white">Run Kivora</h4>
                     <p className="text-xs text-[#8D87B8] mt-1.5 leading-relaxed">
-                      Launch with <span className="text-slate-300 font-mono">kivora</span>, or run <span className="text-slate-300 font-mono">kivora --web</span> for browser interface. For headless servers, use <span className="text-slate-300 font-mono">kivora --headless</span>.
+                      Launch with <span className="text-slate-300 font-mono">kivora</span> or <span className="text-slate-300 font-mono">kivora --web</span>. First launch opens <span className="text-slate-300 font-mono">/setup</span> automatically.
                     </p>
                   </div>
 
@@ -950,15 +951,58 @@ function LandingContent() {
                     <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#5547F5]/20 text-[#D9F65E] font-bold text-sm mb-3">
                       3
                     </div>
-                    <h4 className="font-semibold text-sm text-white">Setup Courses</h4>
+                    <h4 className="font-semibold text-sm text-white">Sign In & Study</h4>
                     <p className="text-xs text-[#8D87B8] mt-1.5 leading-relaxed">
-                      Create your courses, upload lecture slides, and evaluate assignments against grading rubrics with total local privacy.
+                      Sign in during the 4-step setup wizard to unlock 7 days of free starter AI models, or add your own API key.
                     </p>
                   </div>
                 </div>
               </div>
             </div>
           )}
+
+          {/* Unified CLI Commands Reference (Windows, macOS, Linux) */}
+          <div className="mt-6 rounded-2xl border border-[#201D38] bg-[#120F24] p-6">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
+              <div>
+                <h4 className="font-display text-base font-bold text-white">
+                  CLI Launch Commands (Windows · macOS · Linux)
+                </h4>
+                <p className="text-xs text-[#8D87B8]">
+                  Identical commands across PowerShell, Command Prompt, macOS Terminal, and Linux shells
+                </p>
+              </div>
+              <span className="text-[11px] font-mono text-[#D9F65E]">
+                1. Sign In → 2. Profile → 3. AI Setup
+              </span>
+            </div>
+            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 text-xs">
+              <div className="rounded-xl border border-[#201D38] bg-[#0A0817] p-3">
+                <code className="font-mono font-bold text-[#D9F65E]">kivora</code>
+                <p className="mt-1 text-[#8D87B8]">Interactive launch (prompts for Desktop window or Browser; opens <span className="font-mono text-slate-300">/setup</span> on first run)</p>
+              </div>
+              <div className="rounded-xl border border-[#201D38] bg-[#0A0817] p-3">
+                <code className="font-mono font-bold text-[#D9F65E]">kivora --web</code>
+                <p className="mt-1 text-[#8D87B8]">Launch Kivora directly in your default web browser (<span className="font-mono text-slate-300">http://127.0.0.1:4317</span>)</p>
+              </div>
+              <div className="rounded-xl border border-[#201D38] bg-[#0A0817] p-3">
+                <code className="font-mono font-bold text-[#D9F65E]">kivora --desktop</code>
+                <p className="mt-1 text-[#8D87B8]">Launch directly in the native desktop window (falls back to browser if WebKit is absent)</p>
+              </div>
+              <div className="rounded-xl border border-[#201D38] bg-[#0A0817] p-3">
+                <code className="font-mono font-bold text-[#D9F65E]">kivora setup</code>
+                <p className="mt-1 text-[#8D87B8]">Re-open the 4-step installation, sign-in, and AI setup wizard anytime</p>
+              </div>
+              <div className="rounded-xl border border-[#201D38] bg-[#0A0817] p-3">
+                <code className="font-mono font-bold text-[#D9F65E]">kivora --headless</code>
+                <p className="mt-1 text-[#8D87B8]">Run the local API server in the background without opening a window</p>
+              </div>
+              <div className="rounded-xl border border-[#201D38] bg-[#0A0817] p-3">
+                <code className="font-mono font-bold text-[#D9F65E]">kivora --help</code>
+                <p className="mt-1 text-[#8D87B8]">View all CLI flags (<span className="font-mono text-slate-300">--port</span>, <span className="font-mono text-slate-300">--data-dir</span>, <span className="font-mono text-slate-300">--completions</span>)</p>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -1029,14 +1073,20 @@ function LandingContent() {
 }
 
 export default function App() {
+  const isAuthRoute =
+    window.location.pathname.startsWith("/auth") ||
+    window.location.pathname.startsWith("/auth.html");
+
+  const content = isAuthRoute ? <AuthPage /> : <LandingContent />;
+
   if (CLERK_PUBLISHABLE_KEY) {
     return (
       <ClerkProvider publishableKey={CLERK_PUBLISHABLE_KEY}>
-        <LandingContent />
+        {content}
       </ClerkProvider>
     );
   }
-  return <LandingContent />;
+  return content;
 }
 
 ReactDOM.createRoot(document.getElementById("root")!).render(

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { ArrowRight, CheckCircle2, ShieldCheck, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { StarterTrialCard } from "../components/StarterTrialCard";
 import { Badge } from "../components/ui/Badge";
@@ -55,21 +56,17 @@ export default function SetupPage() {
     queryFn: api.providers,
   });
 
-  const [step, setStep] = useState<0 | 1 | 2 | 3>(() => {
+  const [step, setStep] = useState<0 | 1 | 2>(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("step") === "3" || params.has("clerk_uid")) return 3;
+    if (params.get("step") === "2") return 2;
+    if (params.get("step") === "1" || params.has("clerk_uid")) return 1;
     return 0;
   });
-  const [installMode, setInstallMode] = useState<"auto" | "custom">("auto");
-  const [customInstallDir, setCustomInstallDir] = useState<string | null>(null);
+
   const [workspaceMode, setWorkspaceMode] = useState<"auto" | "custom">("auto");
   const [customWorkspaceDir, setCustomWorkspaceDir] = useState<string | null>(
     null,
   );
-
-  const [loginEmail, setLoginEmail] = useState("");
-  const [loginPassword, setLoginPassword] = useState("");
-
   const [profileNameDraft, setProfileNameDraft] = useState<string | null>(null);
   const [providerDraft, setProviderDraft] = useState<string | null>(null);
   const [customUrlDraft, setCustomUrlDraft] = useState<string | null>(null);
@@ -77,12 +74,7 @@ export default function SetupPage() {
   const [apiKey, setApiKey] = useState("");
 
   const cfg = configQuery.data;
-  const defaultInstallDir = cfg?.install_dir || "~/Applications/Kivora";
   const defaultWorkspaceDir = cfg?.data_dir || "~/.kivora-data";
-  const installDir =
-    installMode === "auto"
-      ? defaultInstallDir
-      : (customInstallDir ?? defaultInstallDir);
   const workspaceDir =
     workspaceMode === "auto"
       ? defaultWorkspaceDir
@@ -118,41 +110,12 @@ export default function SetupPage() {
     }
   }
 
-  const installMutation = useMutation({
-    mutationFn: () =>
-      api.setupInstall({
-        install_mode: installMode,
-        install_dir: installMode === "custom" ? installDir.trim() : undefined,
-        workspace_mode: workspaceMode,
-        workspace_dir:
-          workspaceMode === "custom" ? workspaceDir.trim() : undefined,
-      }),
-    onSuccess: (res) => {
-      setCustomInstallDir(res.install_dir);
-      setCustomWorkspaceDir(res.workspace_dir);
-      void queryClient.invalidateQueries({ queryKey: ["config"] });
-      setStep(1);
-    },
-    onError: (error: Error) => {
-      toast.error("Could not configure folders", {
-        description: error.message,
-      });
-    },
-  });
-
-  const signInMutation = useMutation({
-    mutationFn: () => {
-      const trimmedEmail = loginEmail.trim().toLowerCase();
-      if (!trimmedEmail || !trimmedEmail.includes("@")) {
-        throw new Error("Enter a valid email address to sign in.");
-      }
-      const slug = trimmedEmail.replace(/[^a-z0-9]/g, "_").slice(0, 32);
-      return api.activateStarterTrial({
-        clerk_user_id: `user_${slug}`,
-        clerk_user_email: trimmedEmail,
-        clerk_session_token: `sess_${Date.now()}`,
-      });
-    },
+  const activateMutation = useMutation({
+    mutationFn: (payload: {
+      clerk_user_id: string;
+      clerk_user_email: string;
+      clerk_session_token?: string;
+    }) => api.activateStarterTrial(payload),
     onSuccess: (res) => {
       setProviderDraft("openrouter");
       setModelDraft(res.ai.model || "openrouter/free");
@@ -164,16 +127,56 @@ export default function SetupPage() {
         if (formatted) setProfileNameDraft(formatted);
       }
       void queryClient.invalidateQueries({ queryKey: ["config"] });
-      toast.success("Signed in — 7-day free AI activated");
-      setStep(2);
+      toast.success("Account verified — 7-day free AI unlocked!");
+      setStep(1);
     },
     onError: (error: Error) => {
       toast.error("Sign in failed", { description: error.message });
     },
   });
 
+  // Handle redirect callback from hosted email verification
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const uid = params.get("clerk_uid")?.trim();
+    const email = params.get("clerk_email")?.trim();
+    const token = params.get("clerk_token")?.trim() || "";
+
+    if (uid && email && uid.startsWith("user_") && email.includes("@")) {
+      params.delete("clerk_uid");
+      params.delete("clerk_email");
+      params.delete("clerk_token");
+      params.delete("step");
+      const cleanSearch = params.toString();
+      const nextUrl =
+        window.location.pathname + (cleanSearch ? `?${cleanSearch}` : "");
+      window.history.replaceState({}, "", nextUrl);
+
+      if (!token) {
+        toast.error("Sign-in expired", {
+          description: "Please sign in again to verify your email.",
+        });
+        return;
+      }
+
+      activateMutation.mutate({
+        clerk_user_id: uid,
+        clerk_user_email: email,
+        clerk_session_token: token,
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const profileMutation = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
+      if (workspaceMode === "custom" && workspaceDir.trim()) {
+        await api.setupInstall({
+          install_mode: "auto",
+          workspace_mode: "custom",
+          workspace_dir: workspaceDir.trim(),
+        });
+      }
       const detectedTz =
         Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
       return api.updateConfig({
@@ -183,7 +186,7 @@ export default function SetupPage() {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["config"] });
-      setStep(3);
+      setStep(2);
     },
     onError: (error: Error) => {
       toast.error("Could not save profile", { description: error.message });
@@ -307,17 +310,17 @@ export default function SetupPage() {
           </div>
 
           <div
-            className="flex items-center gap-1 text-xs"
+            className="flex items-center gap-1.5 text-xs"
             aria-label="Setup progress"
           >
             <span
               className={
                 step === 0
-                  ? "rounded-md bg-[#5547f5] px-2 py-1 font-semibold text-white"
-                  : "px-1.5 py-1 font-medium text-ink-3"
+                  ? "rounded-md bg-[#5547f5] px-2.5 py-1 font-semibold text-white"
+                  : "px-2 py-1 font-medium text-ink-3"
               }
             >
-              1. Install
+              1. Sign In
             </span>
             <span className="text-ink-3" aria-hidden="true">
               →
@@ -325,11 +328,11 @@ export default function SetupPage() {
             <span
               className={
                 step === 1
-                  ? "rounded-md bg-[#5547f5] px-2 py-1 font-semibold text-white"
-                  : "px-1.5 py-1 font-medium text-ink-3"
+                  ? "rounded-md bg-[#5547f5] px-2.5 py-1 font-semibold text-white"
+                  : "px-2 py-1 font-medium text-ink-3"
               }
             >
-              2. Sign In
+              2. Profile
             </span>
             <span className="text-ink-3" aria-hidden="true">
               →
@@ -337,252 +340,114 @@ export default function SetupPage() {
             <span
               className={
                 step === 2
-                  ? "rounded-md bg-[#5547f5] px-2 py-1 font-semibold text-white"
-                  : "px-1.5 py-1 font-medium text-ink-3"
+                  ? "rounded-md bg-[#5547f5] px-2.5 py-1 font-semibold text-white"
+                  : "px-2 py-1 font-medium text-ink-3"
               }
             >
-              3. Profile
-            </span>
-            <span className="text-ink-3" aria-hidden="true">
-              →
-            </span>
-            <span
-              className={
-                step === 3
-                  ? "rounded-md bg-[#5547f5] px-2 py-1 font-semibold text-white"
-                  : "px-1.5 py-1 font-medium text-ink-3"
-              }
-            >
-              4. API Setup
+              3. AI Setup
             </span>
           </div>
         </div>
 
         {step === 0 ? (
-          <div className="space-y-5 p-6">
-            <div>
-              <h1 className="text-lg font-semibold text-ink-1">
-                Install Kivora
-              </h1>
-              <p className="mt-1 text-xs text-ink-3">
-                Select installation and workspace folders. The{" "}
-                <code className="font-mono">kivora</code> command is added to{" "}
-                <code className="font-mono">PATH</code> automatically.
-              </p>
+          <div className="space-y-6 p-6">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h1 className="text-xl font-bold tracking-tight text-ink-1">
+                  Sign in to Kivora
+                </h1>
+                <p className="mt-1 text-xs text-ink-3">
+                  Verify your email to unlock 7 days of free starter AI models.
+                </p>
+              </div>
+              <Badge variant="accent">7-Day Free AI</Badge>
             </div>
 
-            <div
-              aria-label="Installer packages"
-              className="grid grid-cols-3 gap-2 text-xs"
-            >
-              <div className="rounded-xl border border-[#5547f5] bg-accent-soft/40 p-2.5">
-                <div className="font-semibold text-ink-1">Windows Setup</div>
-                <div className="mt-0.5 text-ink-2">Kivora-Setup.exe</div>
-              </div>
-              <div className="rounded-xl border border-[#5547f5] bg-accent-soft/40 p-2.5">
-                <div className="font-semibold text-ink-1">CLI Package</div>
-                <div className="mt-0.5 text-ink-2">Win · macOS · Linux</div>
-              </div>
-              <div className="rounded-xl border border-border bg-surface-2/60 p-2.5">
-                <div className="flex items-center justify-between gap-1">
-                  <span className="font-semibold text-ink-2">macOS App</span>
-                  <span className="rounded bg-warn-soft px-1.5 py-0.5 text-[10px] font-semibold text-warn">
-                    Coming soon
-                  </span>
+            {/* Trial Offer Card */}
+            <div className="rounded-xl border border-border bg-surface-2/60 p-5 space-y-4">
+              <div className="flex items-start gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#5547f5]/15 border border-[#5547f5]/30 text-[#5547f5]">
+                  <Sparkles className="h-5 w-5" />
                 </div>
-                <div className="mt-0.5 text-ink-3">Native .dmg installer</div>
-              </div>
-            </div>
-
-            <div className="space-y-4">
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <label
-                    htmlFor="setup-install-dir"
-                    className="text-xs font-medium text-ink-1"
-                  >
-                    Installation Folder
-                  </label>
-                  <div
-                    role="group"
-                    aria-label="Installation folder mode"
-                    className="inline-flex rounded-lg border border-border bg-surface-2 p-0.5 text-xs"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setInstallMode("auto");
-                        setCustomInstallDir(null);
-                      }}
-                      className={
-                        installMode === "auto"
-                          ? "rounded-md bg-[#5547f5] px-2.5 py-0.5 font-medium text-white"
-                          : "rounded-md px-2.5 py-0.5 font-medium text-ink-2"
-                      }
-                    >
-                      Auto
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setInstallMode("custom")}
-                      className={
-                        installMode === "custom"
-                          ? "rounded-md bg-[#5547f5] px-2.5 py-0.5 font-medium text-white"
-                          : "rounded-md px-2.5 py-0.5 font-medium text-ink-2"
-                      }
-                    >
-                      Select folder
-                    </button>
-                  </div>
+                <div className="space-y-1">
+                  <h2 className="text-sm font-semibold text-ink-1">
+                    Free AI Study Assistant Included
+                  </h2>
+                  <p className="text-xs text-ink-3 leading-relaxed">
+                    Kivora includes 7 days of free AI (Meta Llama 3.3 70B & Google
+                    Gemini Flash) for lecture note breakdowns, assignment
+                    planning, and study assistance.
+                  </p>
                 </div>
-                <Input
-                  id="setup-install-dir"
-                  value={installDir}
-                  readOnly={installMode === "auto"}
-                  onChange={(event) => setCustomInstallDir(event.target.value)}
-                  placeholder="~/Applications/Kivora"
-                  className="font-mono text-xs"
-                />
               </div>
 
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <label
-                    htmlFor="setup-workspace-dir"
-                    className="text-xs font-medium text-ink-1"
-                  >
-                    Workspace Folder
-                  </label>
-                  <div
-                    role="group"
-                    aria-label="Workspace folder mode"
-                    className="inline-flex rounded-lg border border-border bg-surface-2 p-0.5 text-xs"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setWorkspaceMode("auto");
-                        setCustomWorkspaceDir(null);
-                      }}
-                      className={
-                        workspaceMode === "auto"
-                          ? "rounded-md bg-[#5547f5] px-2.5 py-0.5 font-medium text-white"
-                          : "rounded-md px-2.5 py-0.5 font-medium text-ink-2"
-                      }
-                    >
-                      Auto
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setWorkspaceMode("custom")}
-                      className={
-                        workspaceMode === "custom"
-                          ? "rounded-md bg-[#5547f5] px-2.5 py-0.5 font-medium text-white"
-                          : "rounded-md px-2.5 py-0.5 font-medium text-ink-2"
-                      }
-                    >
-                      Select folder
-                    </button>
-                  </div>
+              <div className="rounded-lg border border-border/60 bg-surface-1 p-3.5 space-y-2 text-xs">
+                <div className="flex items-center gap-2 text-ink-2 font-medium">
+                  <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />
+                  <span>7 days of free AI models via our secure proxy</span>
                 </div>
-                <Input
-                  id="setup-workspace-dir"
-                  value={workspaceDir}
-                  readOnly={workspaceMode === "auto"}
-                  onChange={(event) =>
-                    setCustomWorkspaceDir(event.target.value)
-                  }
-                  placeholder="~/.kivora-data"
-                  className="font-mono text-xs"
-                />
+                <div className="flex items-center gap-2 text-ink-2 font-medium">
+                  <ShieldCheck className="h-4 w-4 text-emerald-500 shrink-0" />
+                  <span>Real email verification via 6-digit code (no spam)</span>
+                </div>
+                <div className="flex items-center gap-2 text-ink-2 font-medium">
+                  <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />
+                  <span>100% private: your documents stay on your machine</span>
+                </div>
+              </div>
+
+              <div className="pt-1">
+                <Button
+                  type="button"
+                  className="w-full justify-center gap-2 py-3 text-sm font-semibold shadow-md shadow-[#5547f5]/25"
+                  onClick={() => {
+                    const callback = encodeURIComponent(
+                      `${window.location.origin}/setup?step=1`
+                    );
+                    window.location.href = `https://dist-eight-rho-84.vercel.app/auth?callback=${callback}`;
+                  }}
+                  disabled={activateMutation.isPending}
+                >
+                  {activateMutation.isPending ? (
+                    <>
+                      <Spinner />
+                      Activating trial...
+                    </>
+                  ) : (
+                    <>
+                      Verify Email & Sign In
+                      <ArrowRight className="h-4 w-4" />
+                    </>
+                  )}
+                </Button>
               </div>
             </div>
 
-            <div className="flex justify-end border-t border-border pt-4">
+            <div className="flex items-center justify-between border-t border-border pt-4 text-xs">
+              <span className="text-ink-3">
+                Want to use Kivora without AI, or bring your own API key later?
+              </span>
               <Button
-                onClick={() => installMutation.mutate()}
-                disabled={installMutation.isPending}
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setStep(1)}
               >
-                {installMutation.isPending ? <Spinner /> : null}
-                Install
+                Skip AI Setup →
               </Button>
             </div>
           </div>
         ) : null}
 
         {step === 1 ? (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              signInMutation.mutate();
-            }}
-            className="space-y-5 p-6"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h1 className="text-lg font-semibold text-ink-1">
-                  Sign in to Kivora
-                </h1>
-                <p className="mt-1 text-xs text-ink-3">
-                  Sign in to unlock 7 days of free starter AI access with preset
-                  free models.
-                </p>
-              </div>
-              <Badge variant="accent">7-Day Free AI</Badge>
-            </div>
-
-            <div className="space-y-3.5">
-              <Field label="Email" htmlFor="setup-login-email">
-                <Input
-                  id="setup-login-email"
-                  type="email"
-                  value={loginEmail}
-                  onChange={(event) => setLoginEmail(event.target.value)}
-                  placeholder="you@university.edu"
-                  autoFocus
-                  required
-                />
-              </Field>
-              <Field label="Password" htmlFor="setup-login-password">
-                <Input
-                  id="setup-login-password"
-                  type="password"
-                  value={loginPassword}
-                  onChange={(event) => setLoginPassword(event.target.value)}
-                  placeholder="Enter your password"
-                  required
-                />
-              </Field>
-            </div>
-
-            <div className="flex items-center justify-between border-t border-border pt-4">
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => setStep(2)}
-                disabled={signInMutation.isPending}
-              >
-                Skip for now
-              </Button>
-              <Button
-                type="submit"
-                disabled={signInMutation.isPending || !loginEmail.trim()}
-              >
-                {signInMutation.isPending ? <Spinner /> : null}
-                Sign in
-              </Button>
-            </div>
-          </form>
-        ) : null}
-
-        {step === 2 ? (
           <div className="space-y-5 p-6">
             <div>
               <h1 className="text-lg font-semibold text-ink-1">
                 What should we call you?
               </h1>
               <p className="mt-1 text-xs text-ink-3">
-                Enter your name to personalize your workspace.
+                Personalize your workspace and choose where Kivora stores your
+                local notes and files.
               </p>
             </div>
 
@@ -597,6 +462,56 @@ export default function SetupPage() {
               />
             </Field>
 
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <label
+                  htmlFor="setup-workspace-dir"
+                  className="text-xs font-medium text-ink-1"
+                >
+                  Workspace Folder
+                </label>
+                <div
+                  role="group"
+                  aria-label="Workspace folder mode"
+                  className="inline-flex rounded-lg border border-border bg-surface-2 p-0.5 text-xs"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setWorkspaceMode("auto");
+                      setCustomWorkspaceDir(null);
+                    }}
+                    className={
+                      workspaceMode === "auto"
+                        ? "rounded-md bg-[#5547f5] px-2.5 py-0.5 font-medium text-white"
+                        : "rounded-md px-2.5 py-0.5 font-medium text-ink-2"
+                    }
+                  >
+                    Default
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setWorkspaceMode("custom")}
+                    className={
+                      workspaceMode === "custom"
+                        ? "rounded-md bg-[#5547f5] px-2.5 py-0.5 font-medium text-white"
+                        : "rounded-md px-2.5 py-0.5 font-medium text-ink-2"
+                    }
+                  >
+                    Custom folder
+                  </button>
+                </div>
+              </div>
+              <Input
+                id="setup-workspace-dir"
+                value={workspaceDir}
+                readOnly={workspaceMode === "auto"}
+                onChange={(event) => setCustomWorkspaceDir(event.target.value)}
+                placeholder="~/.kivora-data"
+                className="font-mono text-xs"
+              />
+            </div>
+
             <div className="flex justify-end border-t border-border pt-4">
               <Button
                 onClick={() => profileMutation.mutate()}
@@ -609,7 +524,7 @@ export default function SetupPage() {
           </div>
         ) : null}
 
-        {step === 3 ? (
+        {step === 2 ? (
           <div className="space-y-4 p-6">
             <div>
               <h1 className="text-lg font-semibold text-ink-1">
@@ -629,11 +544,12 @@ export default function SetupPage() {
               }}
             />
 
-            <div className="space-y-3.5">
-              <Field label="Provider" htmlFor="setup-ai-provider">
+            <div className="space-y-3 pt-2">
+              <Field label="AI Provider" htmlFor="setup-provider">
                 <Select
-                  id="setup-ai-provider"
+                  id="setup-provider"
                   value={provider}
+                  disabled={isStarterMode}
                   onChange={(event) => selectProvider(event.target.value)}
                 >
                   {availableProviders.map((item) => (
@@ -644,67 +560,86 @@ export default function SetupPage() {
                 </Select>
               </Field>
 
-              {provider !== "ollama" ? (
-                <Field label="API Key" htmlFor="setup-api-key">
-                  <Input
-                    id="setup-api-key"
-                    type="password"
-                    value={apiKey}
-                    onChange={(event) => handleKeyChange(event.target.value)}
-                    placeholder={
-                      isStarterMode
-                        ? "Using 7-day free starter key (paste your own key to upgrade)"
-                        : "Paste your API key"
-                    }
-                    autoComplete="off"
-                    maxLength={500}
-                    className="font-mono text-xs"
-                  />
-                </Field>
-              ) : null}
-
               {provider === "custom" ? (
-                <Field label="API URL" htmlFor="setup-custom-url">
+                <Field
+                  label="Custom Base URL"
+                  htmlFor="setup-custom-url"
+                  hint="OpenAI-compatible /v1 endpoint"
+                >
                   <Input
                     id="setup-custom-url"
                     value={customUrl}
                     onChange={(event) => setCustomUrlDraft(event.target.value)}
-                    placeholder="https://your-server.example.com/v1"
-                    maxLength={500}
-                    className="font-mono text-xs"
+                    placeholder="http://127.0.0.1:11434/v1"
                   />
                 </Field>
               ) : null}
 
-              <Field label="Model" htmlFor="setup-ai-model">
+              <Field
+                label={isStarterMode ? "Free Starter Model" : "Model"}
+                htmlFor="setup-model"
+                hint={
+                  isStarterMode
+                    ? "Choose from curated free models for your 7-day starter period."
+                    : undefined
+                }
+              >
                 <Select
-                  id="setup-ai-model"
+                  id="setup-model"
                   value={model}
                   onChange={(event) => setModelDraft(event.target.value)}
                 >
-                  {modelChoices.map((choice) => (
-                    <option key={choice} value={choice}>
-                      {choice}
+                  {modelChoices.map((item) => (
+                    <option key={item} value={item}>
+                      {item}
                     </option>
                   ))}
                 </Select>
               </Field>
+
+              <Field
+                label="Personal API Key"
+                htmlFor="setup-api-key"
+                hint={
+                  isStarterMode
+                    ? "Optional. Adding a key unlocks paid models and bypasses rate limits."
+                    : provider === "ollama"
+                      ? "Ollama runs locally and does not require an API key."
+                      : "Paste an OpenAI, OpenRouter, Groq, or Together key to unlock unlimited AI features."
+                }
+              >
+                <Input
+                  id="setup-api-key"
+                  type="password"
+                  value={apiKey}
+                  onChange={(event) => handleKeyChange(event.target.value)}
+                  placeholder={
+                    isStarterMode
+                      ? "Optional personal API key (sk-...)"
+                      : provider === "ollama"
+                        ? "Not required for Ollama"
+                        : "sk-..."
+                  }
+                  autoComplete="off"
+                  disabled={provider === "ollama"}
+                />
+              </Field>
             </div>
 
-            <div className="flex items-center justify-end gap-2 border-t border-border pt-4">
+            <div className="flex items-center justify-between border-t border-border pt-4">
               <Button
-                variant="secondary"
+                variant="ghost"
                 onClick={() => finishMutation.mutate(true)}
                 disabled={finishMutation.isPending}
               >
-                Set up later
+                Skip AI Setup
               </Button>
               <Button
                 onClick={() => finishMutation.mutate(false)}
                 disabled={finishMutation.isPending}
               >
                 {finishMutation.isPending ? <Spinner /> : null}
-                Finish
+                Launch Kivora
               </Button>
             </div>
           </div>

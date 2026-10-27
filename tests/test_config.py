@@ -45,9 +45,7 @@ def test_generous_limits_are_accepted_and_clamped(client: TestClient) -> None:
         },
     )
     assert accepted.status_code == 200, accepted.text
-    rejected = client.put(
-        "/api/config", json={"ai": {"create_per_minute": 301}}
-    )
+    rejected = client.put("/api/config", json={"ai": {"create_per_minute": 301}})
     assert rejected.status_code == 422, rejected.text
 
 
@@ -123,9 +121,7 @@ def test_ai_quota_settings_round_trip(client: TestClient) -> None:
     assert ai["daily_token_cap"] == 50_000
 
 
-def test_api_key_is_never_returned(
-    client: TestClient, monkeypatch
-) -> None:
+def test_api_key_is_never_returned(client: TestClient, monkeypatch) -> None:
     stored: dict[str, str] = {}
     monkeypatch.setattr(secrets, "available", lambda: True)
     monkeypatch.setattr(secrets, "set_api_key", lambda value: stored.setdefault("key", value))
@@ -168,9 +164,7 @@ def test_invalid_temperature_returns_422(client: TestClient) -> None:
     assert response.status_code == 422
     body = response.json()
     assert body["detail"]["code"] == "invalid_config"
-    assert any(
-        "temperature" in item["field"] for item in body["detail"]["errors"]
-    )
+    assert any("temperature" in item["field"] for item in body["detail"]["errors"])
 
 
 def test_ai_test_uses_unsaved_form_values(client: TestClient, monkeypatch) -> None:
@@ -185,9 +179,7 @@ def test_ai_test_uses_unsaved_form_values(client: TestClient, monkeypatch) -> No
             {"ok": True, "message": "OK", "latency_ms": 5, "model": "test-model"},
         )()
 
-    monkeypatch.setattr(
-        "kivora.services.settings.test_connection", fake_test_connection
-    )
+    monkeypatch.setattr("kivora.services.settings.test_connection", fake_test_connection)
 
     response = client.post(
         "/api/ai/test",
@@ -237,9 +229,7 @@ def test_saving_a_key_records_the_provider_hint(client: TestClient) -> None:
     assert "sk-or-v1-test-key-long-enough" not in response.text
 
 
-def test_ai_test_requires_a_key_for_remote_providers(
-    client: TestClient, monkeypatch
-) -> None:
+def test_ai_test_requires_a_key_for_remote_providers(client: TestClient, monkeypatch) -> None:
     monkeypatch.setattr(secrets, "available", lambda: True)
     monkeypatch.setattr(secrets, "get_api_key", lambda: None)
 
@@ -269,16 +259,12 @@ def test_provider_presets_are_available(client: TestClient) -> None:
     response = client.get("/api/ai/providers")
     assert response.status_code == 200
     providers = {item["id"]: item for item in response.json()}
-    assert {"openai", "openrouter", "groq", "ollama", "lmstudio", "custom"} <= set(
-        providers
-    )
+    assert {"openai", "openrouter", "groq", "ollama", "lmstudio", "custom"} <= set(providers)
     assert providers["openrouter"]["base_url"] == "https://openrouter.ai/api/v1"
     assert providers["openrouter"]["model"] == "openai/gpt-4.1-mini"
 
 
-def test_ai_test_works_before_saving_settings(
-    client: TestClient, mock_openai_server: str
-) -> None:
+def test_ai_test_works_before_saving_settings(client: TestClient, mock_openai_server: str) -> None:
     # Testing the typed-in connection must work before it is saved.
     response = client.post(
         "/api/ai/test",
@@ -349,26 +335,18 @@ def test_config_write_failure_returns_json_instead_of_plain_500(
     assert "disk is full" in body["detail"]["message"]
 
 
-def test_secret_store_failure_returns_400(
-    client: TestClient, monkeypatch
-) -> None:
+def test_secret_store_failure_returns_400(client: TestClient, monkeypatch) -> None:
     def fail_store(_value: str) -> None:
         raise SecretStoreError("credential store is locked")
 
-    monkeypatch.setattr(
-        "kivora.services.settings.secrets.set_api_key", fail_store
-    )
-    response = client.put(
-        "/api/config/ai-key", json={"api_key": "sk-or-v1-test-key"}
-    )
+    monkeypatch.setattr("kivora.services.settings.secrets.set_api_key", fail_store)
+    response = client.put("/api/config/ai-key", json={"api_key": "sk-or-v1-test-key"})
     assert response.status_code == 400
     body = response.json()
     assert body["detail"]["code"] == "secret_store_failed"
 
 
-def test_unhandled_exception_returns_json(
-    client: TestClient, monkeypatch
-) -> None:
+def test_unhandled_exception_returns_json(client: TestClient, monkeypatch) -> None:
     def fail_config(_context):  # noqa: ANN001
         raise RuntimeError("unexpected")
 
@@ -395,7 +373,9 @@ def test_existing_key_hint_is_backfilled(
 
 def test_open_data_dir_endpoint(client: TestClient, monkeypatch) -> None:
     called: list[str] = []
-    monkeypatch.setattr("kivora.api.routes.diagnostics.subprocess.Popen", lambda args: called.append(args[0]))
+    monkeypatch.setattr(
+        "kivora.api.routes.diagnostics.subprocess.Popen", lambda args: called.append(args[0])
+    )
     response = client.post("/api/diagnostics/open-data-dir")
     assert response.status_code == 200
     assert response.json() == {"ok": True}
@@ -445,8 +425,47 @@ def test_starter_trial_requires_clerk_login_enforces_free_models_and_auto_revoke
     client: TestClient,
     app_context: AppContext,
     fake_secrets: dict[str, str],
+    monkeypatch,
 ) -> None:
     import time
+
+    now = int(time.time())
+    minted_with: list[str] = []
+
+    def fake_mint(session_token: str) -> dict:
+        minted_with.append(session_token)
+        return {
+            "token": "kivora_starter_v2.signed-payload.signature",
+            "user_id": "user_2clerk999",
+            "email": "student@university.edu",
+            "started_at": now,
+            "expires_at": now + 7 * 86_400,
+        }
+
+    monkeypatch.setattr("kivora.services.settings._mint_starter_session", fake_mint)
+
+    # 0. Reject fake or invalid Clerk user IDs
+    bad_id = client.post(
+        "/api/config/starter-trial",
+        json={
+            "clerk_user_id": "fake_user",
+            "clerk_user_email": "student@university.edu",
+        },
+    )
+    assert bad_id.status_code == 422
+    assert "clerk" in str(bad_id.json()).lower() or "authentication" in str(bad_id.json()).lower()
+
+    # 0b. A Clerk user id without a real session token cannot activate anything
+    no_token = client.post(
+        "/api/config/starter-trial",
+        json={
+            "clerk_user_id": "user_2clerk999",
+            "clerk_user_email": "student@university.edu",
+        },
+    )
+    assert no_token.status_code == 422
+    assert "sign-in" in str(no_token.json()).lower()
+    assert minted_with == []
 
     # 1. Activate 7-day starter trial with Clerk login
     res = client.post(
@@ -465,7 +484,8 @@ def test_starter_trial_requires_clerk_login_enforces_free_models_and_auto_revoke
     assert ai["clerk_user_id"] == "user_2clerk999"
     assert ai["clerk_user_email"] == "student@university.edu"
     assert ai["model"] == "openrouter/free"
-    assert fake_secrets["key"].startswith("kivora_starter_v1:user_2clerk999:")
+    assert minted_with == ["sess_tok_123"]
+    assert fake_secrets["key"] == "kivora_starter_v2.signed-payload.signature"
 
     # 2. Attempting to switch to a paid model while on starter trial is rejected
     bad = client.put(
@@ -533,3 +553,67 @@ def test_starter_trial_requires_clerk_login_enforces_free_models_and_auto_revoke
     assert paid_ok.json()["ai"]["trial_expired"] is False
     assert paid_ok.json()["ai"]["model"] == "openai/gpt-4.1"
 
+
+def test_starter_activation_forwards_the_session_to_the_hosted_proxy(
+    client: TestClient, monkeypatch
+) -> None:
+    captured: dict = {}
+
+    class FakeResponse:
+        status_code = 403
+
+        @staticmethod
+        def json() -> dict:
+            return {
+                "error": {
+                    "message": "Your 7-day free starter access has ended."
+                }
+            }
+
+    def fake_post(url, **kwargs):  # noqa: ANN001
+        captured["url"] = url
+        captured.update(kwargs)
+        return FakeResponse()
+
+    monkeypatch.setattr("httpx.post", fake_post)
+    response = client.post(
+        "/api/config/starter-trial",
+        json={
+            "clerk_user_id": "user_2clerk999",
+            "clerk_user_email": "student@university.edu",
+            "clerk_session_token": "session-token-from-clerk",
+        },
+    )
+    assert response.status_code == 422
+    assert "ended" in str(response.json()).lower()
+    assert captured["url"].endswith("/api/v1/starter/session")
+    assert captured["headers"]["Authorization"] == "Bearer session-token-from-clerk"
+
+
+def test_legacy_unsigned_starter_key_is_dropped(
+    client: TestClient,
+    app_context: AppContext,
+    fake_secrets: dict[str, str],
+) -> None:
+    import time
+
+    now = int(time.time())
+    fake_secrets["key"] = "kivora_starter_v1:user_2clerk999:1700000000:verified"
+    app_context.config_store.update(
+        {
+            "ai": {
+                "key_saved": True,
+                "key_hint": "openrouter",
+                "clerk_user_id": "user_2clerk999",
+                "clerk_user_email": "student@university.edu",
+                "trial_started_at": now,
+                "trial_expires_at": now + 7 * 86_400,
+            }
+        }
+    )
+
+    response = client.get("/api/config")
+    assert response.status_code == 200
+    assert response.json()["ai"]["has_api_key"] is False
+    assert response.json()["ai"]["trial_active"] is False
+    assert "key" not in fake_secrets

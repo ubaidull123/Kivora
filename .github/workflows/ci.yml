@@ -132,6 +132,8 @@ jobs:
       - name: Sign packaged executable (optional)
         shell: pwsh
         run: .\scripts\sign_windows.ps1 -Path "dist\Kivora\Kivora.exe"
+      - name: Build CLI wheel
+        run: uv build --wheel --out-dir dist\wheel
       - name: Install Inno Setup
         run: choco install innosetup -y --no-progress
       - name: Build installer
@@ -239,9 +241,13 @@ jobs:
           TURNSTILE_SITE_KEY: ${{ vars.KIVORA_TURNSTILE_SITE_KEY }}
         run: |
           if (-not $env:SUPPORT_API_URL -or -not $env:TURNSTILE_SITE_KEY) {
-            throw "Set KIVORA_SUPPORT_API_URL and KIVORA_TURNSTILE_SITE_KEY repository variables before publishing a desktop release."
+            Write-Warning "KIVORA_SUPPORT_API_URL / KIVORA_TURNSTILE_SITE_KEY are not set; the packaged app ships without in-app issue reporting."
           }
           $installer = Get-ChildItem dist\installer\Kivora-Setup-*.exe | Select-Object -First 1
           if (-not $installer) { throw "Installer was not built" }
-          gh release create $env:GITHUB_REF_NAME $installer.FullName `
-            dist/installer/SHA256SUMS.txt --generate-notes --verify-tag
+          $wheel = Get-ChildItem dist\wheel\kivora-*.whl | Select-Object -First 1
+          if (-not $wheel) { throw "CLI wheel was not built" }
+          # Stable alias so install.sh can always fetch the newest CLI.
+          Copy-Item $wheel.FullName "dist\wheel\kivora-cli.whl"
+          gh release create $env:GITHUB_REF_NAME $installer.FullName $wheel.FullName `
+            dist/wheel/kivora-cli.whl dist/installer/SHA256SUMS.txt --generate-notes --verify-tag

@@ -106,7 +106,18 @@ def find_free_port(preferred: int) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="kivora",
-        description="Kivora — a local-first student workspace.",
+        description="Kivora — a local-first AI study workspace for Windows, macOS, and Linux.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "How to run Kivora:\n"
+            "  kivora                  Launch Kivora (prompts for Desktop window or Browser)\n"
+            "  kivora --desktop        Open Kivora in the native desktop window\n"
+            "  kivora --web            Open Kivora in your default web browser\n"
+            "  kivora setup            Open the post-installation setup & sign-in wizard\n"
+            "  kivora --headless       Run the local API server only (http://127.0.0.1:4317)\n"
+            "  kivora --port 8080      Run Kivora on a custom local port\n"
+            "  kivora --data-dir PATH  Run in portable mode with a custom workspace folder"
+        ),
     )
     parser.add_argument(
         "command",
@@ -186,9 +197,11 @@ def choose_mode(args: argparse.Namespace) -> str:
     if not sys.stdin.isatty():
         return "desktop"
 
+    print(f"\nKivora v{__version__} — Local-First AI Study Workspace")
+    print("CLI commands: kivora --desktop | kivora --web | kivora setup | kivora --help\n")
     print("Open Kivora in:")
-    print("  1. Desktop window")
-    print("  2. Browser")
+    print("  1. Desktop window (default)")
+    print("  2. Web browser")
     try:
         choice = input("Choose [1]: ").strip().lower()
     except EOFError:
@@ -198,7 +211,18 @@ def choose_mode(args: argparse.Namespace) -> str:
     return "desktop"
 
 
+def _print_cli_banner(base_url: str, launch_url: str, mode: str) -> None:
+    print(f"\n╭─ Kivora v{__version__} ({mode} mode) ─────────────────────────────────")
+    print(f"│  App URL:      {base_url}")
+    print(f"│  Setup Wizard: {base_url}/setup")
+    print(f"│  Launching:    {launch_url}")
+    print("│  CLI Options:  kivora --web | kivora --desktop | kivora setup | kivora --help")
+    print("╰─ Press Ctrl+C in this terminal to stop Kivora ──────────────────\n")
+
+
 def main(argv: list[str] | None = None) -> int:
+    import time
+
     args = build_parser().parse_args(argv)
     if args.completions:
         print(completion_script(args.completions), end="")
@@ -220,15 +244,13 @@ def main(argv: list[str] | None = None) -> int:
     needs_setup = (
         args.setup
         or args.command in {"setup", "install"}
-        or (
-            not context.config.onboarding_completed
-            and not context.config.profile_name.strip()
-        )
+        or (not context.config.onboarding_completed and not context.config.profile_name.strip())
     )
     launch_url = f"{base_url}/setup" if needs_setup else base_url
 
     logger.info("Kivora %s starting at %s", __version__, base_url)
     logger.info("Data folder: %s", context.paths.root)
+    _print_cli_banner(base_url, launch_url, mode)
 
     if mode == "headless":
         try:
@@ -250,9 +272,7 @@ def main(argv: list[str] | None = None) -> int:
             context.close()
         return 0
 
-    server = uvicorn.Server(
-        uvicorn.Config(app, host=args.host, port=port, log_config=None)
-    )
+    server = uvicorn.Server(uvicorn.Config(app, host=args.host, port=port, log_config=None))
     thread = threading.Thread(target=server.run, name="kivora-api", daemon=True)
     thread.start()
 
@@ -264,7 +284,18 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     try:
-        run_window(launch_url, debug=args.debug)
+        try:
+            run_window(launch_url, debug=args.debug)
+        except Exception as exc:  # noqa: BLE001
+            print(
+                f"Native desktop window unavailable ({exc}); "
+                f"opening Kivora in your web browser at {launch_url}"
+            )
+            webbrowser.open(launch_url)
+            while thread.is_alive():
+                time.sleep(0.5)
+    except KeyboardInterrupt:
+        pass
     finally:
         server.should_exit = True
         thread.join(timeout=10)
