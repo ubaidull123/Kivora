@@ -12,7 +12,7 @@ from kivora.core.config import FREE_STARTER_MODELS, AIConfig
 
 STARTER_KEY_PREFIX = "kivora_starter_v2."
 LEGACY_STARTER_KEY_PREFIX = "kivora_starter_v1:"
-STARTER_PROXY_BASE_URL = "https://dist-eight-rho-84.vercel.app/api/v1"
+STARTER_PROXY_BASE_URL = "https://kivora.ubaidullahsaeed.me/api/v1"
 
 
 def is_starter_key(api_key: str | None) -> bool:

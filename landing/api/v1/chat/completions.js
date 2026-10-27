@@ -149,7 +149,7 @@ export default async function handler(req) {
     headers: {
       Authorization: `Bearer ${upstreamKey}`,
       "Content-Type": "application/json",
-      "HTTP-Referer": "https://dist-eight-rho-84.vercel.app",
+      "HTTP-Referer": "https://kivora.ubaidullahsaeed.me",
       "X-Title": "Kivora Study Workspace",
     },
     body: JSON.stringify(buildUpstreamBody(body)),

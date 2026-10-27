@@ -31,7 +31,7 @@ const CLERK_PUBLISHABLE_KEY =
   import.meta.env.VITE_CLERK_PUBLISHABLE_KEY?.trim() || "";
 
 const WINDOWS_EXE_URL = "/downloads/Kivora-Setup-0.1.1.exe";
-const CLI_INSTALL_CMD = "curl -fsSL https://dist-eight-rho-84.vercel.app/install.sh | bash";
+const CLI_INSTALL_CMD = "curl -fsSL https://kivora.ubaidullahsaeed.me/install.sh | bash";
 const CANONICAL_AUTH_ORIGIN = "https://kivora.ubaidullahsaeed.me";
 const IS_VERCEL_HOST = window.location.hostname.endsWith(".vercel.app");
 

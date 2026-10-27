@@ -8,12 +8,12 @@
 
 A private, syllabus-grounded academic workspace for students. Organize courses, attach textbooks and lecture slides, and generate verified study deliverables against university grading rubrics.
 
-[![Windows Setup](https://img.shields.io/badge/Windows-Setup_.exe-5547F5?logo=windows&logoColor=white)](https://kivora-study.vercel.app)
-[![Local First](https://img.shields.io/badge/Storage-100%25_Local_SQLite-D9F65E?labelColor=0C0A1D&color=D9F65E)](https://kivora-study.vercel.app)
-[![Privacy](https://img.shields.io/badge/Privacy-Encrypted_Keyring-201D38)](https://kivora-study.vercel.app)
+[![Windows Setup](https://img.shields.io/badge/Windows-Setup_.exe-5547F5?logo=windows&logoColor=white)](https://kivora.ubaidullahsaeed.me)
+[![Local First](https://img.shields.io/badge/Storage-100%25_Local_SQLite-D9F65E?labelColor=0C0A1D&color=D9F65E)](https://kivora.ubaidullahsaeed.me)
+[![Privacy](https://img.shields.io/badge/Privacy-Encrypted_Keyring-201D38)](https://kivora.ubaidullahsaeed.me)
 [![Release](https://img.shields.io/badge/Release-v0.1.0-5547F5)](https://github.com/ubaidull123/Kivora/releases/latest)
 
-[**Visit Official Landing Page**](https://kivora-study.vercel.app) · [**Download Windows Installer (.exe)**](https://github.com/ubaidull123/Kivora/releases/latest) · [**Report Issue / Suggestion**](https://github.com/ubaidull123/Kivora/issues)
+[**Visit Official Landing Page**](https://kivora.ubaidullahsaeed.me) · [**Download Windows Installer (.exe)**](https://github.com/ubaidull123/Kivora/releases/latest) · [**Report Issue / Suggestion**](https://github.com/ubaidull123/Kivora/issues)
 
 </div>
 
@@ -59,7 +59,7 @@ Check for updates with one click, send suggestions directly to the creator, and 
 ## Installation & Getting Started
 
 ### Windows 10 / 11
-1. Visit the [**Official Kivora Landing Page**](https://kivora-study.vercel.app) or [**GitHub Releases**](https://github.com/ubaidull123/Kivora/releases/latest).
+1. Visit the [**Official Kivora Landing Page**](https://kivora.ubaidullahsaeed.me) or [**GitHub Releases**](https://github.com/ubaidull123/Kivora/releases/latest).
 2. Download `Kivora-Setup-0.1.1.exe` (no zip file required).
 3. Run the installer. It will automatically install Kivora into your user profile and register `kivora` on your system PATH.
 4. Launch Kivora from your Start Menu or terminal:
@@ -70,7 +70,7 @@ Check for updates with one click, send suggestions directly to the creator, and 
 ### macOS & Linux
 Install the Kivora CLI with one command:
 ```bash
-curl -fsSL https://dist-eight-rho-84.vercel.app/install.sh | bash
+curl -fsSL https://kivora.ubaidullahsaeed.me/install.sh | bash
 ```
 Once installed, launch Kivora from any terminal:
 ```bash
