@@ -106,6 +106,20 @@ class SetupInstallResponse(BaseModel):
     path_configured: bool
 
 
+class SupportReportRequest(BaseModel):
+    kind: Literal["issue", "suggestion", "crash"] = "issue"
+    title: str = Field(min_length=4, max_length=120)
+    description: str = Field(min_length=8, max_length=3000)
+    page: str = Field(default="/", max_length=200)
+    error_type: str = Field(default="UserReport", max_length=80)
+
+
+class SupportReportOut(BaseModel):
+    report_id: int
+    kind: Literal["issue", "suggestion", "crash"]
+    created_at: datetime
+
+
 class APIKeyUpdate(BaseModel):
     api_key: str = Field(min_length=1, max_length=500)
 

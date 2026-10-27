@@ -109,3 +109,18 @@ def test_setup_install_endpoint_and_icons(client, tmp_path) -> None:
     assert (root / "src" / "kivora" / "assets" / "icon.svg").is_file()
     assert (root / "web" / "public" / "favicon.svg").is_file()
     assert (root / "web" / "public" / "favicon.ico").is_file()
+
+    issue_resp = client.post(
+        "/api/support/report",
+        json={
+            "kind": "suggestion",
+            "title": "Add flashcard shortcuts",
+            "description": "Allow pressing spacebar to flip cards quickly.",
+            "page": "/help",
+            "error_type": "Suggestion",
+        },
+    )
+    assert issue_resp.status_code == 201, issue_resp.text
+    issue_body = issue_resp.json()
+    assert issue_body["report_id"] == 1
+    assert issue_body["kind"] == "suggestion"

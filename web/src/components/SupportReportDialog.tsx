@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { submitSupportReport } from "../lib/supportReport";
+import {
+  submitSupportReport,
+  type SupportReportKind,
+  type SupportReportResult,
+} from "../lib/supportReport";
 import { Button } from "./ui/Button";
 
 interface TurnstileApi {
@@ -25,24 +29,38 @@ declare global {
 export function SupportReportDialog({
   page,
   errorType,
+  initialKind,
   onClose,
 }: {
   page: string;
   errorType: string;
+  initialKind?: SupportReportKind;
   onClose: () => void;
 }) {
   const challengeRef = useRef<HTMLDivElement>(null);
+  const defaultKind: SupportReportKind =
+    initialKind ??
+    (errorType === "Suggestion"
+      ? "suggestion"
+      : errorType === "UserReport"
+        ? "issue"
+        : "crash");
+
+  const [kind, setKind] = useState<SupportReportKind>(defaultKind);
   const [captchaToken, setCaptchaToken] = useState("");
-  const [title, setTitle] = useState("Kivora stopped working");
+  const [title, setTitle] = useState(
+    defaultKind === "crash" ? "Kivora stopped working" : "",
+  );
   const [description, setDescription] = useState("");
   const [error, setError] = useState("");
-  const [issueNumber, setIssueNumber] = useState<number | null>(null);
+  const [result, setResult] = useState<SupportReportResult | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const apiUrl = import.meta.env.VITE_SUPPORT_API_URL?.trim();
   const siteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY?.trim();
+  const remoteConfigured = Boolean(apiUrl && siteKey);
 
   useEffect(() => {
-    if (!siteKey || !apiUrl || !challengeRef.current) return;
+    if (!remoteConfigured || !challengeRef.current || !siteKey) return;
     let widgetId: string | undefined;
     const render = () => {
       if (!window.turnstile || !challengeRef.current || widgetId) return;
@@ -62,7 +80,8 @@ export function SupportReportDialog({
     if (!script) {
       script = document.createElement("script");
       script.id = "kivora-turnstile";
-      script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+      script.src =
+        "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
       script.async = true;
       script.defer = true;
       document.head.append(script);
@@ -73,27 +92,46 @@ export function SupportReportDialog({
       script?.removeEventListener("load", render);
       if (widgetId) window.turnstile?.remove(widgetId);
     };
-  }, [apiUrl, siteKey]);
+  }, [remoteConfigured, siteKey]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
     setSubmitting(true);
     try {
-      const result = await submitSupportReport({
+      const res = await submitSupportReport({
+        kind,
         title: title.trim(),
         description: description.trim(),
         page,
-        errorType,
+        errorType:
+          kind === "suggestion"
+            ? "Suggestion"
+            : kind === "issue"
+              ? "UserReport"
+              : errorType,
         captchaToken,
       });
-      setIssueNumber(result.issueNumber);
+      setResult(res);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "The issue could not be created.");
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "The report could not be submitted.",
+      );
     } finally {
       setSubmitting(false);
     }
   }
+
+  const githubIssueUrl = (() => {
+    const prefix = kind === "suggestion" ? "[Suggestion]" : "[Issue]";
+    const issueTitle = encodeURIComponent(`${prefix} ${title.trim()}`);
+    const issueBody = encodeURIComponent(
+      `${description.trim()}\n\n---\nPage: ${page}\nType: ${kind}`,
+    );
+    return `https://github.com/ubaidull123/Kivora/issues/new?title=${issueTitle}&body=${issueBody}`;
+  })();
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-ink-1/45 p-4 backdrop-blur-sm">
@@ -103,17 +141,86 @@ export function SupportReportDialog({
         aria-labelledby="support-report-title"
         className="w-full max-w-lg rounded-3xl border border-border bg-surface-1 p-6 text-ink-1 shadow-[var(--k-shadow)]"
       >
-        {issueNumber ? (
+        {result ? (
           <>
-            <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-2xl bg-success-soft text-success">✓</div>
-            <h2 id="support-report-title" className="font-display text-xl font-semibold">Report sent</h2>
-            <p className="mt-2 text-sm leading-6 text-ink-2">Thanks for helping improve Kivora. Issue #{issueNumber} was created on the project support board.</p>
-            <div className="mt-6 flex justify-end"><Button onClick={onClose}>Done</Button></div>
+            <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-2xl bg-success-soft text-success">
+              ✓
+            </div>
+            <h2
+              id="support-report-title"
+              className="font-display text-xl font-semibold"
+            >
+              {kind === "suggestion" ? "Suggestion received" : "Report sent"}
+            </h2>
+            <p className="mt-2 text-sm leading-6 text-ink-2">
+              {result.mode === "remote"
+                ? `Thanks for helping improve Kivora. Issue #${result.issueNumber} was created on the project support board.`
+                : `Thanks for helping improve Kivora. Your ${kind === "suggestion" ? "suggestion" : "report"} (#${result.issueNumber}) has been saved.`}
+            </p>
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-2">
+              <a
+                href={githubIssueUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="text-xs font-medium text-accent hover:underline"
+              >
+                Also post on GitHub Issues →
+              </a>
+              <Button onClick={onClose}>Done</Button>
+            </div>
           </>
         ) : (
           <>
-            <h2 id="support-report-title" className="font-display text-xl font-semibold">Report this app problem</h2>
-            <p className="mt-1 text-sm leading-6 text-ink-2">This sends a functional app failure to Kivora support. API/provider errors and invalid user input are not reported here.</p>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2
+                  id="support-report-title"
+                  className="font-display text-xl font-semibold"
+                >
+                  {kind === "suggestion"
+                    ? "Send a suggestion"
+                    : kind === "crash"
+                      ? "Report this app problem"
+                      : "Report an issue"}
+                </h2>
+                <p className="mt-1 text-sm leading-6 text-ink-2">
+                  {kind === "suggestion"
+                    ? "Share a feature idea or workflow improvement for Kivora."
+                    : "Tell us what went wrong so we can fix it."}
+                </p>
+              </div>
+              {defaultKind !== "crash" ? (
+                <div
+                  role="group"
+                  aria-label="Report type"
+                  className="inline-flex shrink-0 rounded-xl border border-border bg-surface-2 p-0.5 text-xs"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setKind("issue")}
+                    className={
+                      kind === "issue"
+                        ? "rounded-lg bg-[#5547f5] px-2.5 py-1 font-semibold text-white"
+                        : "rounded-lg px-2.5 py-1 font-medium text-ink-2"
+                    }
+                  >
+                    Issue
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setKind("suggestion")}
+                    className={
+                      kind === "suggestion"
+                        ? "rounded-lg bg-[#5547f5] px-2.5 py-1 font-semibold text-white"
+                        : "rounded-lg px-2.5 py-1 font-medium text-ink-2"
+                    }
+                  >
+                    Suggestion
+                  </button>
+                </div>
+              ) : null}
+            </div>
+
             <form className="mt-5 space-y-4" onSubmit={submit}>
               <label className="block space-y-1.5 text-xs font-medium text-ink-2">
                 Short summary
@@ -123,36 +230,66 @@ export function SupportReportDialog({
                   maxLength={120}
                   value={title}
                   onChange={(event) => setTitle(event.target.value)}
+                  placeholder={
+                    kind === "suggestion"
+                      ? "e.g. Add keyboard shortcut for flashcards"
+                      : "e.g. Quiz button did not open"
+                  }
                   className="h-10 w-full rounded-xl border border-border bg-paper px-3 text-sm text-ink-1 outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
                 />
               </label>
               <label className="block space-y-1.5 text-xs font-medium text-ink-2">
-                What were you doing when it happened?
+                {kind === "suggestion"
+                  ? "How should it work?"
+                  : "What were you doing when it happened?"}
                 <textarea
                   required
                   minLength={8}
                   maxLength={3000}
                   value={description}
                   onChange={(event) => setDescription(event.target.value)}
+                  placeholder={
+                    kind === "suggestion"
+                      ? "Describe the improvement or feature you'd like to see…"
+                      : "Describe what happened and how to reproduce it…"
+                  }
                   rows={4}
                   className="w-full resize-y rounded-xl border border-border bg-paper px-3 py-2 text-sm leading-5 text-ink-1 outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
                 />
               </label>
-              <div ref={challengeRef} aria-label="Security check" />
-              {!apiUrl || !siteKey ? (
-                <p className="rounded-xl bg-warn-soft px-3 py-2 text-xs leading-5 text-warn">
-                  Remote reporting is not configured for this build yet.
+              {remoteConfigured ? (
+                <div ref={challengeRef} aria-label="Security check" />
+              ) : null}
+              {error ? (
+                <p
+                  role="alert"
+                  className="rounded-xl bg-danger-soft px-3 py-2 text-xs leading-5 text-danger"
+                >
+                  {error}
                 </p>
               ) : null}
-              {error ? <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-xs leading-5 text-danger">{error}</p> : null}
-              <p className="text-[11px] leading-5 text-ink-3">Only your summary, description, page, app error type, and time are sent. Course files, chat content, API keys, and personal account details are not attached.</p>
+              <p className="text-[11px] leading-5 text-ink-3">
+                Only your summary, description, page, and time are included.
+                Course files, chat content, and API keys are never attached.
+              </p>
               <div className="flex justify-end gap-2 pt-1">
-                <Button variant="secondary" onClick={onClose}>Cancel</Button>
-                <Button type="submit" disabled={
-                  submitting || !apiUrl || !siteKey || !captchaToken ||
-                  title.trim().length < 4 || description.trim().length < 8
-                }>
-                  {submitting ? "Sending…" : "Submit report"}
+                <Button variant="secondary" onClick={onClose}>
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={
+                    submitting ||
+                    (remoteConfigured && !captchaToken) ||
+                    title.trim().length < 4 ||
+                    description.trim().length < 8
+                  }
+                >
+                  {submitting
+                    ? "Sending…"
+                    : kind === "suggestion"
+                      ? "Send suggestion"
+                      : "Submit report"}
                 </Button>
               </div>
             </form>

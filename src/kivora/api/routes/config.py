@@ -18,6 +18,8 @@ from kivora.schemas import (
     ConfigUpdate,
     SetupInstallRequest,
     SetupInstallResponse,
+    SupportReportOut,
+    SupportReportRequest,
 )
 from kivora.services import settings as settings_service
 
@@ -151,3 +153,15 @@ def setup_install(
                 "message": str(exc),
             },
         ) from exc
+
+
+@router.post(
+    "/support/report",
+    response_model=SupportReportOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def submit_support_report(
+    payload: SupportReportRequest,
+    context: AppContext = Depends(get_context),
+) -> SupportReportOut:
+    return settings_service.save_support_report(context, payload)

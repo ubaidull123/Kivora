@@ -41,6 +41,7 @@ def test_primary_screens_have_no_wcag_aa_violations(page: Page) -> None:
         "/assistant",
         "/activity",
         "/settings",
+        "/help",
         "/setup",
         "/search",
     ):
@@ -94,6 +95,7 @@ def test_dark_theme_screens_have_no_axe_violations(page: Page) -> None:
         "/assistant",
         "/activity",
         "/settings",
+        "/help",
         "/setup",
         "/search",
     ):

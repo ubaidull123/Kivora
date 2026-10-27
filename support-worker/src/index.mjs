@@ -95,8 +95,11 @@ export async function handle(request, env) {
 
   const page = body.page.startsWith("/") ? body.page : "/";
   const errorType = body.error_type.replace(/[\r\n]/g, " ").trim() || "Error";
+  const isSuggestion = errorType.toLowerCase() === "suggestion";
+  const issuePrefix = isSuggestion ? "[Suggestion]" : "[App bug]";
+  const issueLabels = isSuggestion ? ["enhancement"] : ["bug"];
   const issueBody = [
-    "## What happened",
+    isSuggestion ? "## Suggestion" : "## What happened",
     body.description.trim(),
     "",
     "## App context",
@@ -104,7 +107,7 @@ export async function handle(request, env) {
     `- Error type: ${errorType}`,
     `- Reported: ${new Date().toISOString()}`,
     "",
-    "Submitted from Kivora's in-app functional error report. No files, chat content, or API credentials were attached.",
+    "Submitted from Kivora's in-app support report. No files, chat content, or API credentials were attached.",
   ].join("\n");
 
   let githubResponse;
@@ -118,7 +121,7 @@ export async function handle(request, env) {
         "X-GitHub-Api-Version": "2022-11-28",
         "User-Agent": "Kivora-Support",
       },
-      body: JSON.stringify({ title: `[App bug] ${body.title.trim()}`, body: issueBody, labels: ["bug"] }),
+      body: JSON.stringify({ title: `${issuePrefix} ${body.title.trim()}`, body: issueBody, labels: issueLabels }),
     });
   } catch {
     return json({ message: "GitHub could not be reached. The report was not created." }, 502, origin);

@@ -315,6 +315,29 @@ export default function SetupPage() {
               </p>
             </div>
 
+            <div
+              aria-label="Installer packages"
+              className="grid grid-cols-3 gap-2 text-xs"
+            >
+              <div className="rounded-xl border border-[#5547f5] bg-accent-soft/40 p-2.5">
+                <div className="font-semibold text-ink-1">Windows Setup</div>
+                <div className="mt-0.5 text-ink-2">Kivora-Setup.exe</div>
+              </div>
+              <div className="rounded-xl border border-[#5547f5] bg-accent-soft/40 p-2.5">
+                <div className="font-semibold text-ink-1">CLI Package</div>
+                <div className="mt-0.5 text-ink-2">Win · macOS · Linux</div>
+              </div>
+              <div className="rounded-xl border border-border bg-surface-2/60 p-2.5">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="font-semibold text-ink-2">macOS App</span>
+                  <span className="rounded bg-warn-soft px-1.5 py-0.5 text-[10px] font-semibold text-warn">
+                    Coming soon
+                  </span>
+                </div>
+                <div className="mt-0.5 text-ink-3">Native .dmg installer</div>
+              </div>
+            </div>
+
             <div className="space-y-4">
               <div className="space-y-2">
                 <div className="flex items-center justify-between">

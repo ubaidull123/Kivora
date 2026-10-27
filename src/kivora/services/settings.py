@@ -37,6 +37,8 @@ from kivora.schemas import (
     ConfigUpdate,
     SetupInstallRequest,
     SetupInstallResponse,
+    SupportReportOut,
+    SupportReportRequest,
 )
 from kivora.services.time import validate_timezone
 
@@ -406,4 +408,44 @@ def run_setup_install(
         install_dir=str(target_install),
         workspace_dir=str(target_workspace),
         path_configured=path_configured,
+    )
+
+
+def save_support_report(
+    context: AppContext, payload: SupportReportRequest
+) -> SupportReportOut:
+    """Persist an in-app issue report or suggestion locally with secret redaction."""
+    import json
+    from datetime import UTC, datetime
+
+    from kivora.ai.provider import redact
+
+    now = datetime.now(UTC)
+    reports_file = context.paths.root / "support-reports.jsonl"
+    existing_count = 0
+    if reports_file.is_file():
+        with contextlib.suppress(OSError):
+            existing_count = sum(
+                1
+                for line in reports_file.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            )
+    report_id = existing_count + 1
+    record = {
+        "report_id": report_id,
+        "kind": payload.kind,
+        "title": redact(payload.title.strip()),
+        "description": redact(payload.description.strip()),
+        "page": payload.page.strip() or "/",
+        "error_type": payload.error_type.strip() or "UserReport",
+        "created_at": now.isoformat(),
+    }
+    with contextlib.suppress(OSError):
+        reports_file.parent.mkdir(parents=True, exist_ok=True)
+        with reports_file.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(record) + "\n")
+    return SupportReportOut(
+        report_id=report_id,
+        kind=payload.kind,
+        created_at=now,
     )
