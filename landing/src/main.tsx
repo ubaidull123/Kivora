@@ -8,6 +8,7 @@ import {
   UserButton,
 } from "@clerk/clerk-react";
 import {
+  Apple,
   BookOpen,
   CheckCircle2,
   ChevronRight,
@@ -21,11 +22,15 @@ import {
   MessageSquare,
   Monitor,
   Sparkles,
+  Terminal,
 } from "lucide-react";
 import "./index.css";
 
 const CLERK_PUBLISHABLE_KEY =
   import.meta.env.VITE_CLERK_PUBLISHABLE_KEY?.trim() || "";
+
+const WINDOWS_EXE_URL = "/downloads/Kivora-Setup-0.1.0.exe";
+const CLI_INSTALL_CMD = "curl -fsSL https://dist-eight-rho-84.vercel.app/install.sh | bash";
 
 function ClerkNav() {
   if (!CLERK_PUBLISHABLE_KEY) {
@@ -436,6 +441,7 @@ function SimulatedAppWindow() {
 }
 
 function LandingContent() {
+  const [heroOS, setHeroOS] = useState<"windows" | "macos" | "linux">("windows");
   const [guideOS, setGuideOS] = useState<"windows" | "macos" | "linux">("windows");
   const [copiedCmd, setCopiedCmd] = useState(false);
 
@@ -467,7 +473,7 @@ function LandingContent() {
               Features
             </a>
             <a href="#download" className="transition-colors hover:text-white">
-              Download
+              Install & Setup
             </a>
             <a href="#about" className="transition-colors hover:text-white">
               About
@@ -477,11 +483,12 @@ function LandingContent() {
           <div className="flex items-center gap-3">
             <ClerkNav />
             <a
-              href="https://github.com/ubaidull123/Kivora/releases/latest"
+              href={WINDOWS_EXE_URL}
+              download="Kivora-Setup-0.1.0.exe"
               className="inline-flex items-center gap-2 rounded-xl bg-[#D9F65E] px-4 py-2 text-xs font-bold text-[#0C0A1D] shadow-md shadow-[#D9F65E]/15 transition-all hover:bg-[#e4fc76]"
             >
               <Download className="h-3.5 w-3.5" />
-              Download
+              Download .exe
             </a>
           </div>
         </div>
@@ -507,26 +514,129 @@ function LandingContent() {
             grading criteria. Runs privately on your machine with 100% local storage.
           </p>
 
-          {/* Clean Primary CTA Buttons */}
-          <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
-            <a
-              href="https://github.com/ubaidull123/Kivora/releases/latest"
-              className="inline-flex items-center gap-2.5 rounded-2xl bg-[#5547F5] px-7 py-3.5 text-sm font-bold text-white shadow-lg shadow-[#5547F5]/25 transition-all transform hover:-translate-y-0.5 hover:bg-[#6355f6]"
-            >
-              <Monitor className="h-4 w-4" />
-              Download for Windows
-            </a>
-
-            <a
-              href="#download"
-              className="inline-flex items-center gap-2 rounded-2xl border border-[#2E275E] bg-[#120F24] px-6 py-3.5 text-sm font-semibold text-slate-200 transition-all hover:border-[#5547F5] hover:text-white"
-            >
-              macOS & Linux Setup
-              <ChevronRight className="h-4 w-4 text-[#8D87B8]" />
-            </a>
+          {/* Clean OS Selector in Hero */}
+          <div className="mt-8 flex justify-center">
+            <div className="inline-flex rounded-2xl border border-[#201D38] bg-[#120F24] p-1 text-xs font-semibold">
+              <button
+                type="button"
+                onClick={() => {
+                  setHeroOS("windows");
+                  setGuideOS("windows");
+                }}
+                className={`flex items-center gap-1.5 rounded-xl px-4 py-2 transition-all ${
+                  heroOS === "windows"
+                    ? "bg-[#5547F5] text-white shadow-sm"
+                    : "text-[#8D87B8] hover:text-white"
+                }`}
+              >
+                <Monitor className="h-3.5 w-3.5" />
+                Windows
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setHeroOS("macos");
+                  setGuideOS("macos");
+                }}
+                className={`flex items-center gap-1.5 rounded-xl px-4 py-2 transition-all ${
+                  heroOS === "macos"
+                    ? "bg-[#5547F5] text-white shadow-sm"
+                    : "text-[#8D87B8] hover:text-white"
+                }`}
+              >
+                <Apple className="h-3.5 w-3.5" />
+                macOS
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setHeroOS("linux");
+                  setGuideOS("linux");
+                }}
+                className={`flex items-center gap-1.5 rounded-xl px-4 py-2 transition-all ${
+                  heroOS === "linux"
+                    ? "bg-[#5547F5] text-white shadow-sm"
+                    : "text-[#8D87B8] hover:text-white"
+                }`}
+              >
+                <Terminal className="h-3.5 w-3.5" />
+                Linux
+              </button>
+            </div>
           </div>
 
-          <div className="mt-6 flex items-center justify-center gap-6 text-xs text-[#8D87B8]">
+          {/* OS-Specific Hero Action Card */}
+          <div className="mt-6 flex flex-col items-center justify-center">
+            {heroOS === "windows" && (
+              <div className="flex flex-col items-center gap-3">
+                <a
+                  href={WINDOWS_EXE_URL}
+                  download="Kivora-Setup-0.1.0.exe"
+                  className="inline-flex items-center gap-2.5 rounded-2xl bg-[#5547F5] px-8 py-4 text-sm font-bold text-white shadow-lg shadow-[#5547F5]/25 transition-all transform hover:-translate-y-0.5 hover:bg-[#6355f6]"
+                >
+                  <Download className="h-4 w-4" />
+                  Download for Windows (.exe)
+                </a>
+                <span className="text-xs text-[#8D87B8]">
+                  Direct download · Automatically adds to PATH · Windows 10 & 11
+                </span>
+              </div>
+            )}
+
+            {heroOS === "macos" && (
+              <div className="w-full max-w-xl">
+                <div className="relative rounded-2xl border border-[#2E275E] bg-[#120F24] p-3 text-left shadow-lg font-mono text-xs text-[#D9F65E] flex items-center justify-between">
+                  <div className="truncate pr-3">
+                    <code>{CLI_INSTALL_CMD}</code>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => copyCommand(CLI_INSTALL_CMD)}
+                    className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold text-xs text-white bg-[#5547F5] hover:bg-[#6355f6] transition-colors"
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                    <span>{copiedCmd ? "Copied!" : "Copy"}</span>
+                  </button>
+                </div>
+                <div className="mt-2.5 flex items-center justify-center gap-3 text-xs text-[#8D87B8]">
+                  <span>Apple Silicon & Intel</span>
+                  <span>·</span>
+                  <span>macOS 12+</span>
+                  <span>·</span>
+                  <a href="#download" className="text-[#8B7FF8] hover:underline">
+                    View Setup Guide &darr;
+                  </a>
+                </div>
+              </div>
+            )}
+
+            {heroOS === "linux" && (
+              <div className="w-full max-w-xl">
+                <div className="relative rounded-2xl border border-[#2E275E] bg-[#120F24] p-3 text-left shadow-lg font-mono text-xs text-[#D9F65E] flex items-center justify-between">
+                  <div className="truncate pr-3">
+                    <code>{CLI_INSTALL_CMD}</code>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => copyCommand(CLI_INSTALL_CMD)}
+                    className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold text-xs text-white bg-[#5547F5] hover:bg-[#6355f6] transition-colors"
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                    <span>{copiedCmd ? "Copied!" : "Copy"}</span>
+                  </button>
+                </div>
+                <div className="mt-2.5 flex items-center justify-center gap-3 text-xs text-[#8D87B8]">
+                  <span>Ubuntu, Debian, Fedora, Arch, WSL</span>
+                  <span>·</span>
+                  <a href="#download" className="text-[#8B7FF8] hover:underline">
+                    View Setup Guide &darr;
+                  </a>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="mt-7 flex items-center justify-center gap-6 text-xs text-[#8D87B8]">
             <span>Free & Open Source</span>
             <span>·</span>
             <span>Zero Cloud Subscriptions</span>
@@ -596,126 +706,256 @@ function LandingContent() {
         </div>
       </section>
 
-      {/* Download & Installation */}
+      {/* Comprehensive Installation & Setup Guide */}
       <section id="download" className="border-t border-[#201D38]/60 py-20">
         <div className="mx-auto max-w-4xl px-4 sm:px-6">
           <div className="mx-auto mb-12 max-w-2xl text-center">
             <h2 className="font-display text-3xl font-bold text-white sm:text-4xl">
-              Get Kivora
+              Install & Setup Guide
             </h2>
             <p className="mt-2 text-sm text-[#8D87B8]">
-              Choose your operating system to get started.
+              Step-by-step instructions to get Kivora running on your machine.
             </p>
           </div>
 
+          {/* OS Switcher */}
           <div className="mb-8 flex justify-center">
             <div className="inline-flex rounded-2xl border border-[#201D38] bg-[#120F24] p-1 text-sm font-medium">
               <button
                 type="button"
                 onClick={() => setGuideOS("windows")}
-                className={`rounded-xl px-5 py-2 font-semibold transition-all ${
+                className={`flex items-center gap-2 rounded-xl px-5 py-2.5 font-semibold transition-all ${
                   guideOS === "windows"
-                    ? "bg-[#5547F5] text-white"
+                    ? "bg-[#5547F5] text-white shadow-sm"
                     : "text-[#8D87B8] hover:text-white"
                 }`}
               >
+                <Monitor className="h-4 w-4" />
                 Windows
               </button>
               <button
                 type="button"
                 onClick={() => setGuideOS("macos")}
-                className={`rounded-xl px-5 py-2 font-semibold transition-all ${
+                className={`flex items-center gap-2 rounded-xl px-5 py-2.5 font-semibold transition-all ${
                   guideOS === "macos"
-                    ? "bg-[#5547F5] text-white"
+                    ? "bg-[#5547F5] text-white shadow-sm"
                     : "text-[#8D87B8] hover:text-white"
                 }`}
               >
+                <Apple className="h-4 w-4" />
                 macOS
               </button>
               <button
                 type="button"
                 onClick={() => setGuideOS("linux")}
-                className={`rounded-xl px-5 py-2 font-semibold transition-all ${
+                className={`flex items-center gap-2 rounded-xl px-5 py-2.5 font-semibold transition-all ${
                   guideOS === "linux"
-                    ? "bg-[#5547F5] text-white"
+                    ? "bg-[#5547F5] text-white shadow-sm"
                     : "text-[#8D87B8] hover:text-white"
                 }`}
               >
-                Linux
+                <Terminal className="h-4 w-4" />
+                Linux / WSL
               </button>
             </div>
           </div>
 
+          {/* Windows Setup Walkthrough */}
           {guideOS === "windows" && (
-            <div className="rounded-2xl border border-[#201D38] bg-[#120F24] p-8 text-center">
-              <h3 className="font-display text-xl font-bold text-white">
-                Windows 10 / 11
-              </h3>
-              <p className="mt-2 text-sm text-[#8D87B8] max-w-md mx-auto">
-                Download the official installer to get started.
-              </p>
-              <div className="mt-6">
-                <a
-                  href="https://github.com/ubaidull123/Kivora/releases/latest"
-                  className="inline-flex items-center gap-2 rounded-xl bg-[#D9F65E] px-6 py-3 text-sm font-bold text-[#0C0A1D] shadow-md transition-all hover:bg-[#e4fc76]"
-                >
-                  <Download className="h-4 w-4" />
-                  Download for Windows
-                </a>
+            <div className="space-y-4">
+              <div className="rounded-2xl border border-[#201D38] bg-[#120F24] p-6 sm:p-8">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-[#201D38] pb-6 mb-6">
+                  <div>
+                    <h3 className="font-display text-xl font-bold text-white">
+                      Windows 10 / 11 Installer
+                    </h3>
+                    <p className="text-xs text-[#8D87B8] mt-1">
+                      Direct single executable setup · No zip file extraction required
+                    </p>
+                  </div>
+                  <a
+                    href={WINDOWS_EXE_URL}
+                    download="Kivora-Setup-0.1.0.exe"
+                    className="inline-flex items-center gap-2 rounded-xl bg-[#D9F65E] px-6 py-3 text-sm font-bold text-[#0C0A1D] shadow-md transition-all hover:bg-[#e4fc76] shrink-0"
+                  >
+                    <Download className="h-4 w-4" />
+                    Download Installer (.exe)
+                  </a>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <div className="rounded-xl border border-[#201D38] bg-[#0A0817] p-4 text-left">
+                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#5547F5]/20 text-[#D9F65E] font-bold text-sm mb-3">
+                      1
+                    </div>
+                    <h4 className="font-semibold text-sm text-white">Download the .exe</h4>
+                    <p className="text-xs text-[#8D87B8] mt-1.5 leading-relaxed">
+                      Click the download button above to get <span className="text-slate-300 font-mono">Kivora-Setup-0.1.0.exe</span> directly onto your computer.
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl border border-[#201D38] bg-[#0A0817] p-4 text-left">
+                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#5547F5]/20 text-[#D9F65E] font-bold text-sm mb-3">
+                      2
+                    </div>
+                    <h4 className="font-semibold text-sm text-white">Run Setup Wizard</h4>
+                    <p className="text-xs text-[#8D87B8] mt-1.5 leading-relaxed">
+                      Double-click the installer. It installs Kivora into your local profile and automatically registers <span className="text-slate-300 font-mono">kivora</span> on your system PATH.
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl border border-[#201D38] bg-[#0A0817] p-4 text-left">
+                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#5547F5]/20 text-[#D9F65E] font-bold text-sm mb-3">
+                      3
+                    </div>
+                    <h4 className="font-semibold text-sm text-white">Start Studying</h4>
+                    <p className="text-xs text-[#8D87B8] mt-1.5 leading-relaxed">
+                      Launch Kivora from your Start Menu or type <span className="text-slate-300 font-mono">kivora</span> in any terminal. Complete the 30-second onboarding to begin.
+                    </p>
+                  </div>
+                </div>
               </div>
             </div>
           )}
 
+          {/* macOS Setup Walkthrough */}
           {guideOS === "macos" && (
-            <div className="rounded-2xl border border-[#201D38] bg-[#120F24] p-8">
-              <div className="flex items-center justify-between mb-3">
-                <h3 className="font-display text-base font-bold text-white">
-                  1-Line macOS CLI Installer
-                </h3>
-                <span className="rounded-full bg-[#5547F5]/20 border border-[#5547F5]/40 px-2.5 py-0.5 text-[10px] font-semibold text-[#8B7FF8]">
-                  Native CLI (Apple Silicon & Intel)
-                </span>
-              </div>
-              <p className="text-xs text-[#8D87B8] mb-4">
-                Run this single command in Terminal to install Kivora and add the command to your system PATH:
-              </p>
-              <div className="relative rounded-xl border border-[#201D38] bg-[#0A0817] p-3.5 font-mono text-xs text-[#D9F65E] flex items-center justify-between">
-                <code>curl -fsSL https://dist-eight-rho-84.vercel.app/install.sh | bash</code>
-                <button
-                  type="button"
-                  onClick={() => copyCommand("curl -fsSL https://dist-eight-rho-84.vercel.app/install.sh | bash")}
-                  className="ml-3 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-200 bg-[#201D38] hover:bg-[#2E275E] hover:text-white transition-colors"
-                >
-                  <Copy className="h-3.5 w-3.5" />
-                  <span>{copiedCmd ? "Copied!" : "Copy"}</span>
-                </button>
+            <div className="space-y-4">
+              <div className="rounded-2xl border border-[#201D38] bg-[#120F24] p-6 sm:p-8">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-[#201D38] pb-6 mb-6">
+                  <div>
+                    <h3 className="font-display text-xl font-bold text-white flex items-center gap-2">
+                      <Apple className="h-5 w-5 text-white" />
+                      macOS CLI Installation & Setup
+                    </h3>
+                    <p className="text-xs text-[#8D87B8] mt-1">
+                      Works on Apple Silicon (M1/M2/M3/M4) & Intel Macs · macOS 12+
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-emerald-500/10 border border-emerald-500/30 px-3 py-1 text-xs font-semibold text-emerald-400 shrink-0">
+                    One-Line Install
+                  </span>
+                </div>
+
+                <div className="mb-6">
+                  <div className="text-xs font-semibold text-slate-300 mb-2">
+                    Terminal Installation Command:
+                  </div>
+                  <div className="relative rounded-xl border border-[#2E275E] bg-[#0A0817] p-4 font-mono text-xs text-[#D9F65E] flex items-center justify-between">
+                    <code className="truncate pr-4">{CLI_INSTALL_CMD}</code>
+                    <button
+                      type="button"
+                      onClick={() => copyCommand(CLI_INSTALL_CMD)}
+                      className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-[#5547F5] hover:bg-[#6355f6] transition-colors"
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                      <span>{copiedCmd ? "Copied!" : "Copy"}</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <div className="rounded-xl border border-[#201D38] bg-[#0A0817] p-4 text-left">
+                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#5547F5]/20 text-[#D9F65E] font-bold text-sm mb-3">
+                      1
+                    </div>
+                    <h4 className="font-semibold text-sm text-white">Run Installer</h4>
+                    <p className="text-xs text-[#8D87B8] mt-1.5 leading-relaxed">
+                      Open Terminal, paste the command above, and press Return. It automatically bootstraps isolated dependencies and registers the <span className="text-slate-300 font-mono">kivora</span> command.
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl border border-[#201D38] bg-[#0A0817] p-4 text-left">
+                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#5547F5]/20 text-[#D9F65E] font-bold text-sm mb-3">
+                      2
+                    </div>
+                    <h4 className="font-semibold text-sm text-white">Launch App</h4>
+                    <p className="text-xs text-[#8D87B8] mt-1.5 leading-relaxed">
+                      In Terminal, type <span className="text-slate-300 font-mono">kivora</span> for the native desktop window, or <span className="text-slate-300 font-mono">kivora --web</span> to view in Safari/Chrome.
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl border border-[#201D38] bg-[#0A0817] p-4 text-left">
+                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#5547F5]/20 text-[#D9F65E] font-bold text-sm mb-3">
+                      3
+                    </div>
+                    <h4 className="font-semibold text-sm text-white">Configure & Study</h4>
+                    <p className="text-xs text-[#8D87B8] mt-1.5 leading-relaxed">
+                      Set your student name, select your study folder, and link your preferred AI key (or run 100% offline with local Ollama).
+                    </p>
+                  </div>
+                </div>
               </div>
             </div>
           )}
 
+          {/* Linux Setup Walkthrough */}
           {guideOS === "linux" && (
-            <div className="rounded-2xl border border-[#201D38] bg-[#120F24] p-8">
-              <div className="flex items-center justify-between mb-3">
-                <h3 className="font-display text-base font-bold text-white">
-                  1-Line Linux & WSL CLI Installer
-                </h3>
-                <span className="rounded-full bg-[#5547F5]/20 border border-[#5547F5]/40 px-2.5 py-0.5 text-[10px] font-semibold text-[#8B7FF8]">
-                  x86_64 & ARM64
-                </span>
-              </div>
-              <p className="text-xs text-[#8D87B8] mb-4">
-                Run this single command in your terminal to install Kivora with automatic environment setup:
-              </p>
-              <div className="relative rounded-xl border border-[#201D38] bg-[#0A0817] p-3.5 font-mono text-xs text-[#D9F65E] flex items-center justify-between">
-                <code>curl -fsSL https://dist-eight-rho-84.vercel.app/install.sh | bash</code>
-                <button
-                  type="button"
-                  onClick={() => copyCommand("curl -fsSL https://dist-eight-rho-84.vercel.app/install.sh | bash")}
-                  className="ml-3 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-200 bg-[#201D38] hover:bg-[#2E275E] hover:text-white transition-colors"
-                >
-                  <Copy className="h-3.5 w-3.5" />
-                  <span>{copiedCmd ? "Copied!" : "Copy"}</span>
-                </button>
+            <div className="space-y-4">
+              <div className="rounded-2xl border border-[#201D38] bg-[#120F24] p-6 sm:p-8">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-[#201D38] pb-6 mb-6">
+                  <div>
+                    <h3 className="font-display text-xl font-bold text-white flex items-center gap-2">
+                      <Terminal className="h-5 w-5 text-white" />
+                      Linux & WSL Installation & Setup
+                    </h3>
+                    <p className="text-xs text-[#8D87B8] mt-1">
+                      Compatible with Ubuntu, Debian, Fedora, Arch, and Windows Subsystem for Linux (WSL)
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-emerald-500/10 border border-emerald-500/30 px-3 py-1 text-xs font-semibold text-emerald-400 shrink-0">
+                    No Sudo Required
+                  </span>
+                </div>
+
+                <div className="mb-6">
+                  <div className="text-xs font-semibold text-slate-300 mb-2">
+                    Terminal Installation Command:
+                  </div>
+                  <div className="relative rounded-xl border border-[#2E275E] bg-[#0A0817] p-4 font-mono text-xs text-[#D9F65E] flex items-center justify-between">
+                    <code className="truncate pr-4">{CLI_INSTALL_CMD}</code>
+                    <button
+                      type="button"
+                      onClick={() => copyCommand(CLI_INSTALL_CMD)}
+                      className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-[#5547F5] hover:bg-[#6355f6] transition-colors"
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                      <span>{copiedCmd ? "Copied!" : "Copy"}</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <div className="rounded-xl border border-[#201D38] bg-[#0A0817] p-4 text-left">
+                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#5547F5]/20 text-[#D9F65E] font-bold text-sm mb-3">
+                      1
+                    </div>
+                    <h4 className="font-semibold text-sm text-white">Execute Command</h4>
+                    <p className="text-xs text-[#8D87B8] mt-1.5 leading-relaxed">
+                      Run the installer command in your shell. It installs into <span className="text-slate-300 font-mono">~/.local/bin</span> without modifying system directories.
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl border border-[#201D38] bg-[#0A0817] p-4 text-left">
+                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#5547F5]/20 text-[#D9F65E] font-bold text-sm mb-3">
+                      2
+                    </div>
+                    <h4 className="font-semibold text-sm text-white">Run Kivora</h4>
+                    <p className="text-xs text-[#8D87B8] mt-1.5 leading-relaxed">
+                      Launch with <span className="text-slate-300 font-mono">kivora</span>, or run <span className="text-slate-300 font-mono">kivora --web</span> for browser interface. For headless servers, use <span className="text-slate-300 font-mono">kivora --headless</span>.
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl border border-[#201D38] bg-[#0A0817] p-4 text-left">
+                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#5547F5]/20 text-[#D9F65E] font-bold text-sm mb-3">
+                      3
+                    </div>
+                    <h4 className="font-semibold text-sm text-white">Setup Courses</h4>
+                    <p className="text-xs text-[#8D87B8] mt-1.5 leading-relaxed">
+                      Create your courses, upload lecture slides, and evaluate assignments against grading rubrics with total local privacy.
+                    </p>
+                  </div>
+                </div>
               </div>
             </div>
           )}
