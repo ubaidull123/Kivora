@@ -23,6 +23,11 @@
 - **Installer:** the workspace page uses `%LOCALAPPDATA%\Kivora`, a silent
   install no longer skips the workspace pointer, and uninstalling removes the
   `kivora` entry from the user PATH. Workspace data is never deleted.
+- **Timezones work on Windows.** Windows ships no IANA timezone database, so
+  saving a timezone (the Profile step of setup) failed with a validation
+  error and the dashboard fell back to UTC. Kivora now bundles `tzdata` and,
+  if the database is ever missing, keeps a valid zone name instead of
+  blocking setup.
 - The `kivora` CLI launcher is no longer overwritten with an invalid
   `-m kivora` command in the packaged Windows build.
 

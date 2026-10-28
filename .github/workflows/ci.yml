@@ -166,6 +166,15 @@ jobs:
             }
             if (-not $ready) { throw "Kivora did not become healthy" }
 
+            # Windows has no system timezone database; this proves tzdata is
+            # bundled and the setup wizard's timezone save works.
+            $saved = Invoke-RestMethod -Uri "http://127.0.0.1:4317/api/config" `
+              -Method Put -ContentType "application/json" `
+              -Body (@{ timezone = "America/Toronto"; profile_name = "CI" } | ConvertTo-Json)
+            if ($saved.timezone -ne "America/Toronto") {
+              throw "Timezone was not saved: $($saved.timezone)"
+            }
+
             $body = @{ title = "CI packaged check"; format = "docx"; prompt = "ci smoke" } | ConvertTo-Json
             $artifact = Invoke-RestMethod -Uri "http://127.0.0.1:4317/api/artifacts" `
               -Method Post -ContentType "application/json" -Body $body

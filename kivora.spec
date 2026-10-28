@@ -32,6 +32,8 @@ for package in (
     "nbformat",
     "reportlab",
     "keyring",
+    # Windows has no system timezone database; zoneinfo reads this package.
+    "tzdata",
 ):
     package_datas, package_binaries, package_hidden = collect_all(package)
     datas += package_datas
