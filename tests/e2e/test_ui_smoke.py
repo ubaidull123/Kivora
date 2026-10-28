@@ -207,16 +207,37 @@ def test_first_run_setup_pipeline_redirects_and_completes(page: Page) -> None:
     page.route("**/api/config", handle_config)
     page.route("**/api/config/starter-trial", handle_starter_trial)
     page.route(
-        "**/api/setup/install",
+        "**/api/setup/pick-folder",
         lambda route: route.fulfill(
             status=200,
             content_type="application/json",
             body=json.dumps(
                 {
-                    "install_dir": "/tmp/kivora-app",
-                    "workspace_dir": "/tmp/kivora-test",
-                    "path_configured": True,
+                    "path": "/tmp/kivora-e2e-workspace",
+                    "cancelled": False,
+                    "supported": True,
+                    "message": None,
                 }
+            ),
+        ),
+    )
+    install_payloads: list[dict] = []
+    page.route(
+        "**/api/setup/install",
+        lambda route: (
+            install_payloads.append(route.request.post_data_json or {}),
+            route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps(
+                    {
+                        "install_dir": "/tmp/kivora-app",
+                        "workspace_dir": "/tmp/kivora-test",
+                        "path_configured": True,
+                        "restart_required": False,
+                        "data_migrated": False,
+                    }
+                ),
             ),
         ),
     )
@@ -226,9 +247,17 @@ def test_first_run_setup_pipeline_redirects_and_completes(page: Page) -> None:
     # Sign-in itself happens on the hosted Clerk page; verify the hand-off
     # button exists, then walk the wizard through its local no-AI path.
     expect(page.get_by_role("button", name="Verify Email & Sign In")).to_be_visible()
-    page.get_by_role("button", name="Skip AI Setup →", exact=True).click()
+    page.get_by_role("button", name="Continue without sign-in →").click()
 
     expect(page.get_by_role("heading", name="What should we call you?")).to_be_visible()
+
+    # The workspace folder has a real picker, not a blank text box.
+    page.get_by_role("button", name="Custom folder").click()
+    page.get_by_role("button", name="Browse…").click()
+    expect(
+        page.get_by_role("textbox", name="Workspace Folder", exact=True)
+    ).to_have_value("/tmp/kivora-e2e-workspace")
+    page.get_by_role("button", name="Default", exact=True).click()
 
     page.get_by_label("Your Name").fill("Ubaidullah")
     page.get_by_role("button", name="Next", exact=True).click()
@@ -239,6 +268,7 @@ def test_first_run_setup_pipeline_redirects_and_completes(page: Page) -> None:
 
     page.get_by_role("button", name="Skip AI Setup", exact=True).click()
     expect(page.get_by_role("heading", name="Good to see you, Ubaidullah.")).to_be_visible()
+    assert install_payloads and install_payloads[-1]["workspace_mode"] == "auto"
 
 
 def test_help_and_support_allows_reporting_issue_or_suggestion(

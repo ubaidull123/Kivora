@@ -6,10 +6,10 @@ from pathlib import Path
 
 from sqlalchemy import select
 
-from kivora.core.config import AppConfig, ConfigStore
+from kivora.core.config import AppConfig, ConfigStore, ConfigValidationError
 from kivora.core.db import Database
 from kivora.core.logging import configure_logging
-from kivora.core.paths import AppPaths, resolve_root
+from kivora.core.paths import CONFIG_FILE, AppPaths, copy_missing_tree, resolve_root
 from kivora.core.settings import UserSettings, load_settings
 from kivora.models import Profile
 
@@ -56,6 +56,66 @@ class AppContext:
                     )
                 )
                 session.commit()
+
+    def switch_root(self, new_root: Path) -> bool:
+        """Carry the live app over to another data folder.
+
+        The running session must never keep writing to the folder the user
+        just moved away from, so the database and config are reopened here
+        rather than only on the next launch. Returns True when data was
+        carried across.
+        """
+        target = AppPaths(root=new_root)
+        if target.root.resolve() == self.paths.root.resolve():
+            return False
+
+        source = self.paths
+        target.ensure()
+        # Fold the write-ahead log into the database so the copy is complete.
+        try:
+            with self.db.engine.connect() as connection:
+                connection.exec_driver_sql("PRAGMA wal_checkpoint(TRUNCATE)")
+        except Exception:  # noqa: BLE001 - the copy still works without it
+            logger.debug("WAL checkpoint before workspace move failed", exc_info=True)
+        self.db.close()
+        # Logs are held open by this process, and the database has been folded
+        # and closed, so neither needs carrying across.
+        copied = copy_missing_tree(
+            source.root,
+            target.root,
+            skip={"logs", "kivora.db-wal", "kivora.db-shm"},
+        )
+        missing = [
+            name
+            for name in (CONFIG_FILE, "kivora.db")
+            if (source.root / name).exists() and not (target.root / name).exists()
+        ]
+        if missing:
+            # Never leave the user looking at an empty workspace: reopen where
+            # the data still is and report the failure.
+            self.db = Database(source.database)
+            self.db.migrate()
+            raise ConfigValidationError(
+                [
+                    {
+                        "field": "workspace_dir",
+                        "message": (
+                            "Kivora could not copy your existing data to that "
+                            "folder. Close other programs using it and try again."
+                        ),
+                    }
+                ]
+            )
+
+        self.paths = target
+        self.config_store = ConfigStore(target.config)
+        self.config_store.load()
+        self.settings = load_settings(target.settings)
+        self.db = Database(target.database)
+        self.db.migrate()
+        self.ensure_profile()
+        logger.info("Kivora data root moved from %s to %s", source.root, target.root)
+        return copied
 
     def close(self) -> None:
         self.db.close()

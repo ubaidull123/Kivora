@@ -119,6 +119,19 @@ class SetupInstallResponse(BaseModel):
     install_dir: str
     workspace_dir: str
     path_configured: bool
+    restart_required: bool = False
+    data_migrated: bool = False
+
+
+class FolderPickRequest(BaseModel):
+    initial_dir: str | None = Field(default=None, max_length=500)
+
+
+class FolderPickResponse(BaseModel):
+    path: str | None = None
+    cancelled: bool = False
+    supported: bool = True
+    message: str | None = None
 
 
 class SupportReportRequest(BaseModel):

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
 
 from kivora.core import secrets
@@ -376,10 +377,41 @@ def test_open_data_dir_endpoint(client: TestClient, monkeypatch) -> None:
     monkeypatch.setattr(
         "kivora.api.routes.diagnostics.subprocess.Popen", lambda args: called.append(args[0])
     )
+    started: list[str] = []
+    # Windows opens the folder through os.startfile, not a subprocess.
+    monkeypatch.setattr("os.startfile", lambda path: started.append(path), raising=False)
     response = client.post("/api/diagnostics/open-data-dir")
     assert response.status_code == 200
     assert response.json() == {"ok": True}
-    assert called
+    assert called or started
+
+
+def test_timezone_validation_survives_a_missing_database(monkeypatch) -> None:
+    from kivora.services import time as time_service
+
+    def missing(_name: str):
+        raise time_service.ZoneInfoNotFoundError("no timezone database")
+
+    monkeypatch.setattr(time_service, "ZoneInfo", missing)
+    # Windows ships no IANA database; a real zone must not block setup.
+    assert time_service.validate_timezone("America/Toronto") == "America/Toronto"
+    assert time_service.validate_timezone("UTC") == "UTC"
+    with pytest.raises(ValueError):
+        time_service.validate_timezone("../escape")
+
+
+def test_time_helpers_degrade_to_utc_without_a_database(monkeypatch) -> None:
+    from datetime import UTC, datetime
+
+    from kivora.services import time as time_service
+
+    def missing(_name: str):
+        raise time_service.ZoneInfoNotFoundError("no timezone database")
+
+    monkeypatch.setattr(time_service, "ZoneInfo", missing)
+    now = time_service.local_now("America/Toronto")
+    assert now.tzinfo is not None
+    assert time_service.to_local(datetime(2026, 1, 1, tzinfo=UTC), "America/Toronto").year == 2026
 
 
 def test_old_limit_defaults_are_upgraded_once(tmp_path) -> None:

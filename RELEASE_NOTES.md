@@ -1,3 +1,38 @@
+# Kivora 0.1.3 — Release Notes
+
+## Setup and sign-in fixes
+
+- **Clean data folder on Windows.** The per-user folder is now
+  `%LOCALAPPDATA%\Kivora` (macOS: `~/Library/Application Support/Kivora`,
+  Linux: `~/.local/share/Kivora`). Earlier builds put a person's name in the
+  path; existing data in that older folder is moved across automatically on
+  first launch.
+- **A real folder picker.** "Custom folder" in the setup wizard now has a
+  Browse… button that opens the operating system's own folder dialog (the
+  local server raises it, so it also works in `kivora --web`).
+- **Workspace changes actually apply.** Choosing a workspace folder now
+  copies the existing database, config, attachments and artifacts to the new
+  folder and switches the running session to it, so the next launch no longer
+  lands in an empty workspace and asks for setup again.
+- **Sign-in comes back to the app.** The hosted sign-in page keeps the
+  callback alive across Clerk's redirects and always returns to the local
+  app; it no longer falls back to the marketing site. A failed hand-off shows
+  a retryable error instead of silently returning to the landing page.
+- **Sign-in defaults to Sign In** for returning accounts, with one click to
+  create a new account.
+- **Installer:** the workspace page uses `%LOCALAPPDATA%\Kivora`, a silent
+  install no longer skips the workspace pointer, and uninstalling removes the
+  `kivora` entry from the user PATH. Workspace data is never deleted.
+- **Timezones work on Windows.** Windows ships no IANA timezone database, so
+  saving a timezone (the Profile step of setup) failed with a validation
+  error and the dashboard fell back to UTC. Kivora now bundles `tzdata` and,
+  if the database is ever missing, keeps a valid zone name instead of
+  blocking setup.
+- The `kivora` CLI launcher is no longer overwritten with an invalid
+  `-m kivora` command in the packaged Windows build.
+
+---
+
 # Kivora 0.1.0 — Release Notes
 
 Kivora is a local-first student workspace. This is the first release candidate

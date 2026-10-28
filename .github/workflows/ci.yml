@@ -123,6 +123,10 @@ jobs:
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
       - run: uv sync --all-extras --frozen
+      - name: Windows setup tests
+        # These cover the Windows-only branches (paths, launcher, installer)
+        # that cannot run on the Linux runner.
+        run: uv run pytest tests/test_paths.py tests/test_config.py tests/test_setup.py tests/test_windows_setup.py -q
       - run: pnpm install --dir web --frozen-lockfile
       - run: pnpm --dir web build
         env:
@@ -162,6 +166,15 @@ jobs:
             }
             if (-not $ready) { throw "Kivora did not become healthy" }
 
+            # Windows has no system timezone database; this proves tzdata is
+            # bundled and the setup wizard's timezone save works.
+            $saved = Invoke-RestMethod -Uri "http://127.0.0.1:4317/api/config" `
+              -Method Put -ContentType "application/json" `
+              -Body (@{ timezone = "America/Toronto"; profile_name = "CI" } | ConvertTo-Json)
+            if ($saved.timezone -ne "America/Toronto") {
+              throw "Timezone was not saved: $($saved.timezone)"
+            }
+
             $body = @{ title = "CI packaged check"; format = "docx"; prompt = "ci smoke" } | ConvertTo-Json
             $artifact = Invoke-RestMethod -Uri "http://127.0.0.1:4317/api/artifacts" `
               -Method Post -ContentType "application/json" -Body $body
@@ -172,6 +185,62 @@ jobs:
             if ($homePage.StatusCode -ne 200) { throw "Frontend was not served" }
           } finally {
             Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+          }
+      - name: Smoke test workspace switching (packaged)
+        shell: pwsh
+        run: |
+          $dataDir = Join-Path $env:RUNNER_TEMP "kivora-switch-data"
+          $workspace = Join-Path $env:RUNNER_TEMP "kivora-switch-workspace"
+          Remove-Item $dataDir, $workspace -Recurse -Force -ErrorAction SilentlyContinue
+          $proc = Start-Process -FilePath "dist\Kivora\Kivora.exe" `
+            -ArgumentList "--headless", "--data-dir", $dataDir, "--port", "4318" `
+            -PassThru
+          try {
+            $ready = $false
+            for ($i = 0; $i -lt 60; $i++) {
+              try {
+                $health = Invoke-RestMethod -Uri "http://127.0.0.1:4318/api/health" -TimeoutSec 2
+                if ($health.status -eq "ok") { $ready = $true; break }
+              } catch {}
+              Start-Sleep -Seconds 1
+            }
+            if (-not $ready) { throw "Kivora did not become healthy" }
+
+            $before = Invoke-RestMethod -Uri "http://127.0.0.1:4318/api/config"
+            if ("$($before.data_dir)" -match "Ubaidullah") {
+              throw "Author name leaked into the Windows data path: $($before.data_dir)"
+            }
+
+            $body = @{
+              install_mode = "auto"
+              workspace_mode = "custom"
+              workspace_dir = $workspace
+            } | ConvertTo-Json
+            $result = Invoke-RestMethod -Uri "http://127.0.0.1:4318/api/setup/install" `
+              -Method Post -ContentType "application/json" -Body $body
+
+            $resolvedWorkspace = (Resolve-Path $workspace).Path
+            $after = Invoke-RestMethod -Uri "http://127.0.0.1:4318/api/config"
+            if ($after.data_dir -ne $resolvedWorkspace) {
+              throw "Data folder did not move: $($after.data_dir)"
+            }
+            if (-not $result.data_migrated) { throw "Existing data was not carried across" }
+            if (-not (Test-Path (Join-Path $resolvedWorkspace "config.json"))) {
+              throw "config.json was not copied to the new workspace"
+            }
+            if (-not (Test-Path (Join-Path $resolvedWorkspace "kivora.db"))) {
+              throw "kivora.db was not copied to the new workspace"
+            }
+
+            $pointer = Join-Path $env:LOCALAPPDATA "Kivora\workspace_path.txt"
+            if (-not (Test-Path $pointer)) { throw "Workspace pointer was not written" }
+            if ((Get-Content $pointer -Raw).Trim() -ne $resolvedWorkspace) {
+              throw "Workspace pointer is wrong: $(Get-Content $pointer -Raw)"
+            }
+          } finally {
+            Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+            Remove-Item (Join-Path $env:LOCALAPPDATA "Kivora\workspace_path.txt") `
+              -Force -ErrorAction SilentlyContinue
           }
       - name: Install, launch, and uninstall the installer
         shell: pwsh

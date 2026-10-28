@@ -79,6 +79,15 @@ export interface SetupInstallResponse {
   install_dir: string;
   workspace_dir: string;
   path_configured: boolean;
+  restart_required?: boolean;
+  data_migrated?: boolean;
+}
+
+export interface FolderPickResponse {
+  path: string | null;
+  cancelled: boolean;
+  supported: boolean;
+  message?: string | null;
 }
 
 export interface UpdateCheckResponse {
@@ -918,6 +927,11 @@ export const api = {
     request<SetupInstallResponse>("/api/setup/install", {
       method: "POST",
       body: JSON.stringify(payload),
+    }),
+  pickFolder: (initialDir?: string) =>
+    request<FolderPickResponse>("/api/setup/pick-folder", {
+      method: "POST",
+      body: JSON.stringify({ initial_dir: initialDir ?? null }),
     }),
   checkForUpdates: () =>
     request<UpdateCheckResponse>("/api/updates/check", {
