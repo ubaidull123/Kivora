@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ClerkLoaded,
   ClerkLoading,
@@ -9,6 +9,7 @@ import {
   useUser,
 } from "@clerk/clerk-react";
 import {
+  AlertTriangle,
   ArrowLeft,
   CheckCircle2,
   ExternalLink,
@@ -19,6 +20,7 @@ import {
 } from "lucide-react";
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
+const CALLBACK_STORAGE_KEY = "kivora.auth.callback";
 
 /** Only redirect back to the local Kivora app (or this site) with a token. */
 function safeCallbackTarget(raw: string): string {
@@ -36,17 +38,43 @@ function safeCallbackTarget(raw: string): string {
   return isLoopback || isSameOrigin ? target.toString() : "";
 }
 
+/**
+ * The local app hands us its return address in `?callback=`. Clerk rewrites the
+ * URL during sign-in, so keep a copy outside the URL as well.
+ */
+function resolveCallback(): string {
+  const fromUrl = safeCallbackTarget(
+    new URLSearchParams(window.location.search).get("callback") || "",
+  );
+  if (fromUrl) {
+    try {
+      window.sessionStorage.setItem(CALLBACK_STORAGE_KEY, fromUrl);
+    } catch {
+      // A blocked storage area only costs resilience, not the flow.
+    }
+    return fromUrl;
+  }
+  try {
+    return safeCallbackTarget(
+      window.sessionStorage.getItem(CALLBACK_STORAGE_KEY) || "",
+    );
+  } catch {
+    return "";
+  }
+}
+
 export function AuthPage() {
   const { isLoaded, isSignedIn, user } = useUser();
   const { session } = useSession();
   const { signOut } = useClerk();
 
+  // Existing accounts are the common case on a second device; new users can
+  // switch tabs (or follow Clerk's own "Sign up" link).
   const [authMode, setAuthMode] = useState<"signup" | "signin">(() => {
-    return window.location.hash === "#signin" ? "signin" : "signup";
+    return window.location.hash === "#signup" ? "signup" : "signin";
   });
-
+  const [callbackParam] = useState<string>(resolveCallback);
   const [redirectUrl, setRedirectUrl] = useState<string | null>(null);
-  const [redirecting, setRedirecting] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
   // Clerk's script comes from the production frontend API host. If a network
@@ -57,12 +85,6 @@ export function AuthPage() {
     const timer = window.setTimeout(() => setAuthSlow(true), 8000);
     return () => window.clearTimeout(timer);
   }, []);
-
-  // Read callback target from URL params. Only this origin or a loopback
-  // address is allowed, so a crafted link cannot send the session token to
-  // somebody else's server.
-  const params = new URLSearchParams(window.location.search);
-  const callbackParam = safeCallbackTarget(params.get("callback") || "");
 
   // Listen to hash changes for tabs
   useEffect(() => {
@@ -77,6 +99,14 @@ export function AuthPage() {
     return () => window.removeEventListener("hashchange", handleHash);
   }, []);
 
+  // Keep Clerk on this page after a successful sign-in instead of letting it
+  // fall back to the marketing site (which would drop the callback).
+  const selfUrl = useMemo(() => {
+    const url = new URL("/auth", window.location.origin);
+    if (callbackParam) url.searchParams.set("callback", callbackParam);
+    return url.toString();
+  }, [callbackParam]);
+
   // When signed in, verify email status and construct redirect URL back to Kivora
   useEffect(() => {
     if (!isLoaded || !isSignedIn || !user) return;
@@ -88,9 +118,9 @@ export function AuthPage() {
       // Do not redirect unverified users
       return;
     }
+    if (!callbackParam) return;
 
     let active = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
 
     void (async () => {
       try {
@@ -103,23 +133,15 @@ export function AuthPage() {
           return;
         }
 
-        let target = callbackParam;
-        if (!target) {
-          target = "/";
-        } else {
-          const next = new URL(target, window.location.origin);
-          next.searchParams.set("clerk_uid", user.id);
-          next.searchParams.set("clerk_email", emailObj.emailAddress);
-          next.searchParams.set("clerk_token", token);
-          target = next.toString();
-        }
+        const next = new URL(callbackParam, window.location.origin);
+        next.searchParams.set("clerk_uid", user.id);
+        next.searchParams.set("clerk_email", emailObj.emailAddress);
+        next.searchParams.set("clerk_token", token);
+        const target = next.toString();
 
         if (!active) return;
         setRedirectUrl(target);
-        setRedirecting(true);
-        timer = setTimeout(() => {
-          if (active) window.location.href = target;
-        }, 1500);
+        window.location.replace(target);
       } catch (err) {
         console.error("Auth redirect preparation error:", err);
         if (active) {
@@ -130,7 +152,6 @@ export function AuthPage() {
 
     return () => {
       active = false;
-      if (timer) clearTimeout(timer);
     };
   }, [isLoaded, isSignedIn, user, session, callbackParam]);
 
@@ -169,6 +190,7 @@ export function AuthPage() {
 
   const primaryEmail = user?.primaryEmailAddress;
   const isEmailVerified = primaryEmail?.verification?.status === "verified";
+  const returnToAppHref = redirectUrl || callbackParam || null;
 
   return (
     <div className="min-h-screen bg-[#070512] text-white flex flex-col justify-between selection:bg-[#5547F5] selection:text-white">
@@ -221,8 +243,11 @@ export function AuthPage() {
                     Email Verified & Signed In!
                   </h1>
                   <p className="mt-2 text-xs text-[#8D87B8]">
-                    Welcome, <strong className="text-white">{primaryEmail?.emailAddress}</strong>.
-                    Your 7-day free starter AI access is activated.
+                    Welcome,{" "}
+                    <strong className="text-white">
+                      {primaryEmail?.emailAddress}
+                    </strong>
+                    . Your 7-day free starter AI access is activated.
                   </p>
 
                   <div className="mt-6 rounded-xl border border-[#201D38] bg-[#0A0817] p-4 text-left space-y-2">
@@ -246,32 +271,55 @@ export function AuthPage() {
                     </p>
                   ) : null}
 
-                  <div className="mt-6 space-y-3">
-                    <a
-                      href={redirectUrl || callbackParam || "/"}
-                      className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#5547F5] hover:bg-[#6859F6] py-3 text-xs font-semibold text-white shadow-lg shadow-[#5547F5]/30 transition-all"
-                    >
-                      {redirecting ? (
-                        <>
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                          Redirecting to Kivora...
-                        </>
-                      ) : (
-                        <>
-                          Open Kivora App
-                          <ExternalLink className="h-4 w-4" />
-                        </>
-                      )}
-                    </a>
+                  {callbackParam ? (
+                    <div className="mt-6 space-y-3">
+                      <a
+                        href={returnToAppHref ?? callbackParam}
+                        className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#5547F5] hover:bg-[#6859F6] py-3 text-xs font-semibold text-white shadow-lg shadow-[#5547F5]/30 transition-all"
+                      >
+                        {redirectUrl ? (
+                          <>
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                            Redirecting to Kivora...
+                          </>
+                        ) : (
+                          <>
+                            Open Kivora App
+                            <ExternalLink className="h-4 w-4" />
+                          </>
+                        )}
+                      </a>
 
-                    <button
-                      type="button"
-                      onClick={() => void signOut()}
-                      className="text-xs text-[#8D87B8] hover:text-white transition-colors"
-                    >
-                      Sign out or use a different email
-                    </button>
-                  </div>
+                      <button
+                        type="button"
+                        onClick={() => void signOut({ redirectUrl: selfUrl })}
+                        className="text-xs text-[#8D87B8] hover:text-white transition-colors"
+                      >
+                        Sign out or use a different email
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="mt-6 space-y-3">
+                      <a
+                        href="/"
+                        className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#5547F5] hover:bg-[#6859F6] py-3 text-xs font-semibold text-white shadow-lg shadow-[#5547F5]/30 transition-all"
+                      >
+                        Back to Kivora
+                        <ExternalLink className="h-4 w-4" />
+                      </a>
+                      <p className="text-[11px] text-[#8D87B8]">
+                        Open the Kivora app on your computer and press “Verify
+                        Email &amp; Sign In” to finish setup there.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => void signOut({ redirectUrl: "/auth" })}
+                        className="text-xs text-[#8D87B8] hover:text-white transition-colors"
+                      >
+                        Sign out or use a different email
+                      </button>
+                    </div>
+                  )}
                 </>
               ) : (
                 <>
@@ -283,13 +331,15 @@ export function AuthPage() {
                   </h1>
                   <p className="mt-2 text-xs text-[#8D87B8]">
                     A 6-digit verification code was sent to{" "}
-                    <strong className="text-white">{primaryEmail?.emailAddress}</strong>.
-                    Please complete email verification to activate free starter AI.
+                    <strong className="text-white">
+                      {primaryEmail?.emailAddress}
+                    </strong>
+                    . Please complete email verification to activate free starter AI.
                   </p>
                   <div className="mt-6">
                     <button
                       type="button"
-                      onClick={() => void signOut()}
+                      onClick={() => void signOut({ redirectUrl: selfUrl })}
                       className="text-xs text-[#8B7FF8] hover:underline"
                     >
                       Sign out & try again
@@ -308,10 +358,13 @@ export function AuthPage() {
                   7-Day Free Starter AI
                 </div>
                 <h1 className="text-2xl font-bold tracking-tight text-white">
-                  {authMode === "signup" ? "Verify Email & Create Account" : "Sign In to Kivora"}
+                  {authMode === "signup"
+                    ? "Verify Email & Create Account"
+                    : "Sign In to Kivora"}
                 </h1>
                 <p className="text-xs text-[#8D87B8] max-w-sm mx-auto">
-                  A 6-digit verification code will be sent to your email. Verification is required before access is granted.
+                  A 6-digit verification code will be sent to your email.
+                  Verification is required before access is granted.
                 </p>
               </div>
 
@@ -319,24 +372,7 @@ export function AuthPage() {
               <div className="flex rounded-xl border border-[#201D38] bg-[#0A0817] p-1 text-xs">
                 <button
                   type="button"
-                  onClick={() => {
-                    setAuthMode("signup");
-                    window.location.hash = "signup";
-                  }}
-                  className={`flex-1 rounded-lg py-2 font-semibold transition-all ${
-                    authMode === "signup"
-                      ? "bg-[#5547F5] text-white shadow-md shadow-[#5547F5]/30"
-                      : "text-[#8D87B8] hover:text-white"
-                  }`}
-                >
-                  Create Account (Sign Up)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAuthMode("signin");
-                    window.location.hash = "signin";
-                  }}
+                  onClick={() => setAuthMode("signin")}
                   className={`flex-1 rounded-lg py-2 font-semibold transition-all ${
                     authMode === "signin"
                       ? "bg-[#5547F5] text-white shadow-md shadow-[#5547F5]/30"
@@ -345,7 +381,25 @@ export function AuthPage() {
                 >
                   Sign In
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setAuthMode("signup")}
+                  className={`flex-1 rounded-lg py-2 font-semibold transition-all ${
+                    authMode === "signup"
+                      ? "bg-[#5547F5] text-white shadow-md shadow-[#5547F5]/30"
+                      : "text-[#8D87B8] hover:text-white"
+                  }`}
+                >
+                  Create Account (Sign Up)
+                </button>
               </div>
+
+              {authError ? (
+                <div className="flex items-start gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-[11px] text-rose-300">
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <span>{authError}</span>
+                </div>
+              ) : null}
 
               {/* Clerk Auth Component */}
               <div className="flex justify-center">
@@ -381,12 +435,16 @@ export function AuthPage() {
                     <SignUp
                       routing="hash"
                       signInUrl="#signin"
+                      forceRedirectUrl={selfUrl}
+                      fallbackRedirectUrl={selfUrl}
                       appearance={clerkAppearance}
                     />
                   ) : (
                     <SignIn
                       routing="hash"
                       signUpUrl="#signup"
+                      forceRedirectUrl={selfUrl}
+                      fallbackRedirectUrl={selfUrl}
                       appearance={clerkAppearance}
                     />
                   )}

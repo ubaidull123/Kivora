@@ -101,7 +101,7 @@ def test_setup_install_endpoint_and_icons(client, tmp_path, monkeypatch) -> None
     from pathlib import Path
 
     install_dir = tmp_path / "custom-app"
-    workspace_dir = tmp_path / "custom-workspace"
+    workspace_dir = tmp_path.parent / f"{tmp_path.name}-workspace"
     resp = client.post(
         "/api/setup/install",
         json={
@@ -116,8 +116,17 @@ def test_setup_install_endpoint_and_icons(client, tmp_path, monkeypatch) -> None
     assert body["install_dir"] == str(install_dir.resolve())
     assert body["workspace_dir"] == str(workspace_dir.resolve())
     assert body["path_configured"] is True
+    assert body["restart_required"] is False
+    assert body["data_migrated"] is True
     assert install_dir.is_dir()
     assert workspace_dir.is_dir()
+    # The running session must already be on the new folder, and the data
+    # (config, database) must have come along.
+    assert (workspace_dir / "config.json").is_file()
+    assert (workspace_dir / "kivora.db").is_file()
+    assert client.get("/api/config").json()["data_dir"] == str(
+        workspace_dir.resolve()
+    )
 
     cfg = client.put(
         "/api/config",
@@ -132,6 +141,10 @@ def test_setup_install_endpoint_and_icons(client, tmp_path, monkeypatch) -> None
     assert cfg_json["profile_name"] == "Ubaidullah"
     assert cfg_json["onboarding_completed"] is True
     assert cfg_json["install_dir"] == str(install_dir.resolve())
+    # The profile landed in the workspace the user chose, not the old one.
+    assert (workspace_dir / "config.json").read_text(encoding="utf-8").count(
+        "Ubaidullah"
+    ) >= 1
 
     root = Path(__file__).resolve().parents[1]
     assert (root / "src" / "kivora" / "assets" / "icon.ico").is_file()

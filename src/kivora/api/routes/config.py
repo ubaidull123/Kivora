@@ -16,6 +16,8 @@ from kivora.schemas import (
     APIKeyUpdate,
     ConfigOut,
     ConfigUpdate,
+    FolderPickRequest,
+    FolderPickResponse,
     SetupInstallRequest,
     SetupInstallResponse,
     StarterTrialActivateRequest,
@@ -23,6 +25,7 @@ from kivora.schemas import (
     SupportReportRequest,
     UpdateCheckOut,
 )
+from kivora.services import folders as folder_service
 from kivora.services import settings as settings_service
 
 router = APIRouter()
@@ -165,6 +168,20 @@ def test_ai(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={"code": "secret_store_failed", "message": str(exc)},
         ) from exc
+
+
+@router.post("/setup/pick-folder", response_model=FolderPickResponse)
+def pick_setup_folder(
+    payload: FolderPickRequest | None = Body(default=None),
+) -> FolderPickResponse:
+    """Raise the OS folder dialog for the setup wizard (browser mode)."""
+    try:
+        chosen = folder_service.pick_folder(payload.initial_dir if payload else None)
+    except folder_service.FolderPickerUnavailable as exc:
+        return FolderPickResponse(supported=False, message=str(exc))
+    if not chosen:
+        return FolderPickResponse(cancelled=True)
+    return FolderPickResponse(path=chosen)
 
 
 @router.post("/setup/install", response_model=SetupInstallResponse)

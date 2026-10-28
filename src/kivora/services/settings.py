@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import contextlib
+import logging
 import math
+import os
 import sys
 import time
 from pathlib import Path
@@ -31,7 +33,14 @@ from kivora.core.config import (
     format_validation_errors,
 )
 from kivora.core.context import AppContext
-from kivora.core.paths import AppPaths, default_install_dir
+from kivora.core.paths import (
+    WORKSPACE_POINTER_FILE,
+    AppPaths,
+    default_install_dir,
+    default_root,
+    is_frozen,
+    is_kivora_workspace,
+)
 from kivora.core.secrets import detect_key_provider
 from kivora.models import Profile
 from kivora.schemas import (
@@ -52,6 +61,8 @@ from kivora.schemas import (
     UpdateCheckOut,
 )
 from kivora.services.time import validate_timezone
+
+logger = logging.getLogger(__name__)
 
 
 def _backfill_key_hint(context: AppContext) -> str | None:
@@ -602,8 +613,129 @@ def test_ai(context: AppContext, request: AITestRequest | None = None) -> AITest
     )
 
 
+def _validate_workspace_target(current_root: Path, target: Path) -> None:
+    """Reject folders that would scatter Kivora's files or nest workspaces."""
+    current = current_root.resolve()
+    resolved = target.resolve()
+    if resolved == current:
+        return
+    if resolved.is_relative_to(current) or current.is_relative_to(resolved):
+        raise ConfigValidationError(
+            [
+                {
+                    "field": "workspace_dir",
+                    "message": "Choose a folder that is not inside the current workspace.",
+                }
+            ]
+        )
+    if resolved.exists() and not resolved.is_dir():
+        raise ConfigValidationError(
+            [{"field": "workspace_dir", "message": "That path is a file, not a folder."}]
+        )
+    try:
+        existing = list(resolved.iterdir()) if resolved.is_dir() else []
+    except OSError as exc:
+        raise ConfigValidationError(
+            [{"field": "workspace_dir", "message": f"Could not read that folder: {exc}"}]
+        ) from exc
+    if existing and not is_kivora_workspace(resolved):
+        raise ConfigValidationError(
+            [
+                {
+                    "field": "workspace_dir",
+                    "message": (
+                        "That folder already contains other files. Choose an empty "
+                        "folder or an existing Kivora workspace."
+                    ),
+                }
+            ]
+        )
+
+
+def _write_workspace_pointer(target_workspace: Path) -> None:
+    """Point the next launch at the chosen workspace folder."""
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        # Tests must never write into the developer's real AppData folder.
+        return
+    base_root = default_root()
+    pointer = base_root / WORKSPACE_POINTER_FILE
+    try:
+        base_root.mkdir(parents=True, exist_ok=True)
+        if target_workspace.resolve() == base_root.resolve():
+            pointer.unlink(missing_ok=True)
+        else:
+            pointer.write_text(str(target_workspace), encoding="utf-8")
+    except OSError as exc:  # pragma: no cover - filesystem dependent
+        logger.warning("Could not remember the workspace folder: %s", exc)
+
+
+def _write_launcher(target_install: Path, target_workspace: Path) -> bool:
+    """Write a `kivora` launcher into a custom installation folder.
+
+    The installer already owns the launcher in the default app folder, so this
+    only runs for an explicit custom installation folder.
+    """
+    name, body = _launcher_for(sys.platform, sys.executable, target_workspace)
+    launcher = target_install / name
+    try:
+        launcher.write_text(body, encoding="utf-8")
+        if name != "kivora.cmd":
+            launcher.chmod(0o755)
+    except OSError as exc:  # pragma: no cover - permissions dependent
+        logger.warning("Could not write the CLI launcher: %s", exc)
+        return False
+    return True
+
+
+def _launcher_for(platform: str, executable: str, target_workspace: Path) -> tuple[str, str]:
+    # A frozen build has no `-m kivora`; the executable is the app itself.
+    prefix = "" if is_frozen() else "-m kivora "
+    args = f'{prefix}--data-dir "{target_workspace}" '
+    if platform == "win32":
+        return "kivora.cmd", f'@echo off\r\n"{executable}" {args}%*\r\n'
+    return "kivora", f'#!/bin/sh\nexec "{executable}" {args}"$@"\n'
+
+
 def run_setup_install(context: AppContext, request: SetupInstallRequest) -> SetupInstallResponse:
-    """Configure installation and workspace directories and register CLI launcher."""
+    """Configure the installation folder and the workspace folder.
+
+    The workspace folder is the data root: config, database, artifacts and
+    backups. Choosing a new one carries the existing data across and switches
+    the running session to it, so setup never writes to the old folder after
+    the user has moved on.
+    """
+    data_migrated = False
+    if request.workspace_mode == "custom":
+        raw_workspace = (request.workspace_dir or "").strip()
+        if not raw_workspace:
+            raise ConfigValidationError(
+                [{"field": "workspace_dir", "message": "Enter a workspace folder path."}]
+            )
+        target_workspace = Path(raw_workspace).expanduser()
+        if not target_workspace.is_absolute():
+            raise ConfigValidationError(
+                [
+                    {
+                        "field": "workspace_dir",
+                        "message": "Enter a full folder path, for example D:\\Courses\\Kivora.",
+                    }
+                ]
+            )
+        target_workspace = target_workspace.resolve()
+        _validate_workspace_target(context.paths.root, target_workspace)
+        try:
+            AppPaths(target_workspace).ensure()
+        except OSError as exc:
+            raise ConfigValidationError(
+                [{"field": "workspace_dir", "message": f"Could not create workspace folder: {exc}"}]
+            ) from exc
+        if target_workspace != context.paths.root.resolve():
+            data_migrated = context.switch_root(target_workspace)
+            _write_workspace_pointer(target_workspace)
+    else:
+        target_workspace = context.paths.root.resolve()
+
+    path_configured = False
     if request.install_mode == "custom":
         raw_install = (request.install_dir or "").strip()
         if not raw_install:
@@ -611,69 +743,27 @@ def run_setup_install(context: AppContext, request: SetupInstallRequest) -> Setu
                 [{"field": "install_dir", "message": "Enter an installation folder path."}]
             )
         target_install = Path(raw_install).expanduser().resolve()
-    else:
-        target_install = default_install_dir()
-
-    if request.workspace_mode == "custom":
-        raw_workspace = (request.workspace_dir or "").strip()
-        if not raw_workspace:
+        try:
+            target_install.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
             raise ConfigValidationError(
-                [{"field": "workspace_dir", "message": "Enter a workspace folder path."}]
-            )
-        target_workspace = Path(raw_workspace).expanduser().resolve()
+                [{"field": "install_dir", "message": f"Could not create installation folder: {exc}"}]
+            ) from exc
+        path_configured = _write_launcher(target_install, target_workspace)
+        context.config_store.update({"install_dir": str(target_install)})
     else:
-        target_workspace = context.paths.root.resolve()
+        target_install = (
+            Path(context.config.install_dir).expanduser()
+            if context.config.install_dir.strip()
+            else default_install_dir()
+        )
 
-    try:
-        target_install.mkdir(parents=True, exist_ok=True)
-    except OSError as exc:
-        raise ConfigValidationError(
-            [{"field": "install_dir", "message": f"Could not create installation folder: {exc}"}]
-        ) from exc
-
-    try:
-        AppPaths(target_workspace).ensure()
-    except OSError as exc:
-        raise ConfigValidationError(
-            [{"field": "workspace_dir", "message": f"Could not create workspace folder: {exc}"}]
-        ) from exc
-
-    # Write a CLI launcher script into the installation folder so `kivora` works
-    # when that folder (or ~/.local/bin) is on PATH.
-    path_configured = False
-    with contextlib.suppress(OSError):
-        if sys.platform == "win32":
-            launcher = target_install / "kivora.cmd"
-            launcher.write_text(
-                f'@echo off\r\n"{sys.executable}" -m kivora --data-dir "{target_workspace}" %*\r\n',
-                encoding="utf-8",
-            )
-        else:
-            launcher = target_install / "kivora"
-            launcher.write_text(
-                f'#!/bin/sh\nexec "{sys.executable}" -m kivora --data-dir "{target_workspace}" "$@"\n',
-                encoding="utf-8",
-            )
-            launcher.chmod(0o755)
-        path_configured = True
-
-    context.config_store.update({"install_dir": str(target_install)})
-    if request.workspace_mode == "custom":
-        import os
-
-        from kivora.core.paths import WORKSPACE_POINTER_FILE, default_root
-
-        if not os.environ.get("PYTEST_CURRENT_TEST"):
-            with contextlib.suppress(OSError):
-                base_root = default_root()
-                base_root.mkdir(parents=True, exist_ok=True)
-                (base_root / WORKSPACE_POINTER_FILE).write_text(
-                    str(target_workspace), encoding="utf-8"
-                )
     return SetupInstallResponse(
         install_dir=str(target_install),
         workspace_dir=str(target_workspace),
         path_configured=path_configured,
+        restart_required=False,
+        data_migrated=data_migrated,
     )
 
 

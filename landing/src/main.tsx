@@ -2,7 +2,6 @@ import React, { useEffect, useState } from "react";
 import ReactDOM from "react-dom/client";
 import {
   ClerkProvider,
-  SignInButton,
   SignedIn,
   SignedOut,
   UserButton,
@@ -40,26 +39,20 @@ function ClerkNav() {
   if (!CLERK_PUBLISHABLE_KEY) {
     return null;
   }
+  // Always land on the real /auth page: it keeps the callback alive and can
+  // hand the session back to the desktop app, which a modal cannot.
+  const authHref = IS_VERCEL_HOST
+    ? `${CANONICAL_AUTH_ORIGIN}/auth`
+    : "/auth";
   return (
     <div className="flex items-center gap-2">
       <SignedOut>
-        {IS_VERCEL_HOST ? (
-          <a
-            href={`${CANONICAL_AUTH_ORIGIN}/auth`}
-            className="rounded-full border border-[#2E275E] bg-[#15122B] px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:border-[#8B7FF8]"
-          >
-            Sign in
-          </a>
-        ) : (
-          <SignInButton mode="modal">
-            <button
-              type="button"
-              className="rounded-full border border-[#2E275E] bg-[#15122B] px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:border-[#8B7FF8]"
-            >
-              Sign in
-            </button>
-          </SignInButton>
-        )}
+        <a
+          href={authHref}
+          className="rounded-full border border-[#2E275E] bg-[#15122B] px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:border-[#8B7FF8]"
+        >
+          Sign in
+        </a>
       </SignedOut>
       <SignedIn>
         <UserButton />
@@ -952,7 +945,7 @@ function LandingContent() {
                     </div>
                     <h4 className="font-semibold text-sm text-white">Sign In & Configure</h4>
                     <p className="text-xs text-[#8D87B8] mt-1.5 leading-relaxed">
-                      Complete the 4-step setup wizard: choose your folders, sign in to unlock 7-day free starter AI models, or add your own API key.
+                      Complete the three-step setup wizard: choose your folders, sign in to unlock 7-day free starter AI models, or add your own API key.
                     </p>
                   </div>
                 </div>
@@ -1023,7 +1016,7 @@ function LandingContent() {
                     </div>
                     <h4 className="font-semibold text-sm text-white">Sign In & Study</h4>
                     <p className="text-xs text-[#8D87B8] mt-1.5 leading-relaxed">
-                      Sign in during the 4-step setup wizard to unlock 7 days of free starter AI models, or add your own API key.
+                      Sign in during the three-step setup wizard to unlock 7 days of free starter AI models, or add your own API key.
                     </p>
                   </div>
                 </div>
@@ -1061,7 +1054,7 @@ function LandingContent() {
               </div>
               <div className="rounded-xl border border-[#201D38] bg-[#0A0817] p-3">
                 <code className="font-mono font-bold text-[#D9F65E]">kivora setup</code>
-                <p className="mt-1 text-[#8D87B8]">Re-open the 4-step installation, sign-in, and AI setup wizard anytime</p>
+                <p className="mt-1 text-[#8D87B8]">Re-open the three-step sign-in and AI setup wizard anytime</p>
               </div>
               <div className="rounded-xl border border-[#201D38] bg-[#0A0817] p-3">
                 <code className="font-mono font-bold text-[#D9F65E]">kivora --headless</code>

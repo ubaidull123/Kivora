@@ -1,7 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowRight, CheckCircle2, ShieldCheck, Sparkles } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
+  FolderOpen,
+  Loader2,
+  ShieldCheck,
+  Sparkles,
+} from "lucide-react";
 import { toast } from "sonner";
 import { StarterTrialCard } from "../components/StarterTrialCard";
 import { Badge } from "../components/ui/Badge";
@@ -38,6 +46,8 @@ const PROVIDER_URLS: Record<string, string> = {
   custom: "",
 };
 
+const AUTH_ORIGIN = "https://kivora.ubaidullahsaeed.me";
+
 function detectKeyProvider(key: string): string | null {
   const trimmed = key.trim();
   if (!trimmed) return null;
@@ -45,6 +55,44 @@ function detectKeyProvider(key: string): string | null {
   if (trimmed.startsWith("gsk_")) return "groq";
   if (trimmed.startsWith("sk-")) return "openai";
   return null;
+}
+
+function signInUrl(callbackPath: string): string {
+  const callback = encodeURIComponent(
+    `${window.location.origin}${callbackPath}`,
+  );
+  return `${AUTH_ORIGIN}/auth?callback=${callback}`;
+}
+
+interface ClerkHandoff {
+  clerk_user_id: string;
+  clerk_user_email: string;
+  clerk_session_token: string;
+}
+
+/** Read the sign-in handoff from the URL and strip it from history. */
+function takeClerkHandoff(): ClerkHandoff | null {
+  const params = new URLSearchParams(window.location.search);
+  const uid = params.get("clerk_uid")?.trim();
+  const email = params.get("clerk_email")?.trim();
+  const token = params.get("clerk_token")?.trim();
+  if (!uid || !email || !uid.startsWith("user_") || !email.includes("@")) {
+    return null;
+  }
+  params.delete("clerk_uid");
+  params.delete("clerk_email");
+  params.delete("clerk_token");
+  const cleanSearch = params.toString();
+  window.history.replaceState(
+    {},
+    "",
+    window.location.pathname + (cleanSearch ? `?${cleanSearch}` : ""),
+  );
+  return {
+    clerk_user_id: uid,
+    clerk_user_email: email,
+    clerk_session_token: token ?? "",
+  };
 }
 
 export default function SetupPage() {
@@ -64,37 +112,36 @@ export default function SetupPage() {
   });
 
   const [workspaceMode, setWorkspaceMode] = useState<"auto" | "custom">("auto");
-  const [customWorkspaceDir, setCustomWorkspaceDir] = useState<string | null>(
-    null,
-  );
+  const [customWorkspaceDir, setCustomWorkspaceDir] = useState("");
+  const [pickingFolder, setPickingFolder] = useState(false);
   const [profileNameDraft, setProfileNameDraft] = useState<string | null>(null);
   const [providerDraft, setProviderDraft] = useState<string | null>(null);
   const [customUrlDraft, setCustomUrlDraft] = useState<string | null>(null);
   const [modelDraft, setModelDraft] = useState<string | null>(null);
   const [apiKey, setApiKey] = useState("");
+  const [signInError, setSignInError] = useState<string | null>(null);
+  const handoffHandled = useRef(false);
 
   const cfg = configQuery.data;
-  const defaultWorkspaceDir = cfg?.data_dir || "~/.kivora-data";
+  const defaultWorkspaceDir = cfg?.data_dir || "";
   const workspaceDir =
-    workspaceMode === "auto"
-      ? defaultWorkspaceDir
-      : (customWorkspaceDir ?? defaultWorkspaceDir);
+    workspaceMode === "custom" ? customWorkspaceDir : defaultWorkspaceDir;
 
   const profileName = profileNameDraft ?? cfg?.profile_name ?? "";
   const provider = providerDraft ?? cfg?.ai.provider ?? "openai";
   const customUrl =
-    customUrlDraft ??
-    (cfg?.ai.provider === "custom" ? cfg.ai.base_url : "") ??
-    "";
+    customUrlDraft ?? (cfg?.ai.provider === "custom" ? cfg.ai.base_url : "");
   const isStarterMode = Boolean(cfg?.ai.trial_active && !apiKey.trim());
-  const modelChoices = isStarterMode
+
+  const savedModel = cfg?.ai.model ?? "";
+  const baseModels = isStarterMode
     ? (cfg?.ai.free_models?.length ? cfg.ai.free_models : FREE_STARTER_MODELS)
     : (PROVIDER_MODELS[provider] ?? ["gpt-4.1-mini"]);
-
-  const model =
-    modelDraft ??
-    cfg?.ai.model ??
-    (modelChoices[0] ?? "gpt-4.1-mini");
+  const modelChoices =
+    savedModel && !baseModels.includes(savedModel)
+      ? [savedModel, ...baseModels]
+      : baseModels;
+  const model = modelDraft ?? savedModel ?? (modelChoices[0] ?? "gpt-4.1-mini");
 
   function selectProvider(nextProvider: string) {
     setProviderDraft(nextProvider);
@@ -111,12 +158,14 @@ export default function SetupPage() {
   }
 
   const activateMutation = useMutation({
-    mutationFn: (payload: {
-      clerk_user_id: string;
-      clerk_user_email: string;
-      clerk_session_token?: string;
-    }) => api.activateStarterTrial(payload),
+    mutationFn: (payload: ClerkHandoff) =>
+      api.activateStarterTrial({
+        clerk_user_id: payload.clerk_user_id,
+        clerk_user_email: payload.clerk_user_email,
+        clerk_session_token: payload.clerk_session_token,
+      }),
     onSuccess: (res) => {
+      setSignInError(null);
       setProviderDraft("openrouter");
       setModelDraft(res.ai.model || "openrouter/free");
       if (!profileNameDraft && res.ai.clerk_user_email) {
@@ -131,52 +180,25 @@ export default function SetupPage() {
       setStep(1);
     },
     onError: (error: Error) => {
+      setSignInError(error.message);
       toast.error("Sign in failed", { description: error.message });
     },
   });
 
-  // Handle redirect callback from hosted email verification
+  // Handle the redirect back from the hosted sign-in page.
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const uid = params.get("clerk_uid")?.trim();
-    const email = params.get("clerk_email")?.trim();
-    const token = params.get("clerk_token")?.trim() || "";
-
-    if (uid && email && uid.startsWith("user_") && email.includes("@")) {
-      params.delete("clerk_uid");
-      params.delete("clerk_email");
-      params.delete("clerk_token");
-      params.delete("step");
-      const cleanSearch = params.toString();
-      const nextUrl =
-        window.location.pathname + (cleanSearch ? `?${cleanSearch}` : "");
-      window.history.replaceState({}, "", nextUrl);
-
-      if (!token) {
-        toast.error("Sign-in expired", {
-          description: "Please sign in again to verify your email.",
-        });
-        return;
-      }
-
-      activateMutation.mutate({
-        clerk_user_id: uid,
-        clerk_user_email: email,
-        clerk_session_token: token,
-      });
-    }
+    if (handoffHandled.current) return;
+    handoffHandled.current = true;
+    const handoff = takeClerkHandoff();
+    if (!handoff) return;
+    // A missing token is reported by the API with a readable message, which
+    // the mutation's onError surfaces below.
+    activateMutation.mutate(handoff);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const profileMutation = useMutation({
     mutationFn: async () => {
-      if (workspaceMode === "custom" && workspaceDir.trim()) {
-        await api.setupInstall({
-          install_mode: "auto",
-          workspace_mode: "custom",
-          workspace_dir: workspaceDir.trim(),
-        });
-      }
       const detectedTz =
         Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
       return api.updateConfig({
@@ -208,7 +230,7 @@ export default function SetupPage() {
           ? customUrl.trim() || "http://127.0.0.1:11434/v1"
           : (PROVIDER_URLS[provider] ?? "https://api.openai.com/v1");
 
-      return api.updateConfig({
+      await api.updateConfig({
         profile_name: profileName.trim() || "Student",
         timezone: detectedTz,
         onboarding_completed: true,
@@ -229,16 +251,57 @@ export default function SetupPage() {
               daily_token_cap: currentAi?.daily_token_cap ?? 2_000_000,
             },
       });
+
+      // The workspace move runs last so the finished config is carried with
+      // it; Kivora switches the running session to the new folder.
+      return api.setupInstall({
+        install_mode: "auto",
+        workspace_mode: workspaceMode,
+        workspace_dir:
+          workspaceMode === "custom" ? customWorkspaceDir.trim() : undefined,
+      });
     },
-    onSuccess: async () => {
+    onSuccess: async (install) => {
       await queryClient.invalidateQueries({ queryKey: ["config"] });
       await queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      if (install?.data_migrated) {
+        toast.success("Workspace moved", {
+          description: `Your notes and files now live in ${install.workspace_dir}`,
+        });
+      }
       navigate("/", { replace: true });
     },
     onError: (error: Error) => {
       toast.error("Could not complete setup", { description: error.message });
     },
   });
+
+  async function browseForFolder() {
+    setPickingFolder(true);
+    try {
+      const result = await api.pickFolder(
+        customWorkspaceDir || defaultWorkspaceDir,
+      );
+      if (result.path) {
+        setWorkspaceMode("custom");
+        setCustomWorkspaceDir(result.path);
+        return;
+      }
+      if (!result.supported) {
+        toast.info("Pick a folder manually", {
+          description:
+            result.message ??
+            "This environment has no folder picker. Type the full path instead.",
+        });
+      }
+    } catch (error) {
+      toast.error("Could not open the folder picker", {
+        description: (error as Error).message,
+      });
+    } finally {
+      setPickingFolder(false);
+    }
+  }
 
   const availableProviders = providersQuery.data?.length
     ? providersQuery.data
@@ -286,6 +349,9 @@ export default function SetupPage() {
           requires_key: false,
         },
       ];
+
+  const customDirMissing =
+    workspaceMode === "custom" && !customWorkspaceDir.trim();
 
   return (
     <div className="flex min-h-[calc(100dvh-5rem)] items-center justify-center py-6">
@@ -396,15 +462,22 @@ export default function SetupPage() {
                 </div>
               </div>
 
+              {signInError ? (
+                <div className="flex items-start gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-600 dark:text-rose-300">
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <div className="space-y-1">
+                    <p className="font-medium">Sign in did not finish</p>
+                    <p className="leading-relaxed">{signInError}</p>
+                  </div>
+                </div>
+              ) : null}
+
               <div className="pt-1">
                 <Button
                   type="button"
                   className="w-full justify-center gap-2 py-3 text-sm font-semibold shadow-md shadow-[#5547f5]/25"
                   onClick={() => {
-                    const callback = encodeURIComponent(
-                      `${window.location.origin}/setup?step=1`
-                    );
-                    window.location.href = `https://kivora.ubaidullahsaeed.me/auth?callback=${callback}`;
+                    window.location.href = signInUrl("/setup?step=1");
                   }}
                   disabled={activateMutation.isPending}
                 >
@@ -415,7 +488,7 @@ export default function SetupPage() {
                     </>
                   ) : (
                     <>
-                      Verify Email & Sign In
+                      Verify Email &amp; Sign In
                       <ArrowRight className="h-4 w-4" />
                     </>
                   )}
@@ -433,7 +506,7 @@ export default function SetupPage() {
                 size="sm"
                 onClick={() => setStep(1)}
               >
-                Skip AI Setup →
+                Continue without sign-in →
               </Button>
             </div>
           </div>
@@ -446,8 +519,8 @@ export default function SetupPage() {
                 What should we call you?
               </h1>
               <p className="mt-1 text-xs text-ink-3">
-                Personalize your workspace and choose where Kivora stores your
-                local notes and files.
+                Personalize your workspace and choose where Kivora keeps your
+                local data.
               </p>
             </div>
 
@@ -477,10 +550,7 @@ export default function SetupPage() {
                 >
                   <button
                     type="button"
-                    onClick={() => {
-                      setWorkspaceMode("auto");
-                      setCustomWorkspaceDir(null);
-                    }}
+                    onClick={() => setWorkspaceMode("auto")}
                     className={
                       workspaceMode === "auto"
                         ? "rounded-md bg-[#5547f5] px-2.5 py-0.5 font-medium text-white"
@@ -491,7 +561,12 @@ export default function SetupPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setWorkspaceMode("custom")}
+                    onClick={() => {
+                      setWorkspaceMode("custom");
+                      if (!customWorkspaceDir) {
+                        setCustomWorkspaceDir(defaultWorkspaceDir);
+                      }
+                    }}
                     className={
                       workspaceMode === "custom"
                         ? "rounded-md bg-[#5547f5] px-2.5 py-0.5 font-medium text-white"
@@ -502,20 +577,54 @@ export default function SetupPage() {
                   </button>
                 </div>
               </div>
-              <Input
-                id="setup-workspace-dir"
-                value={workspaceDir}
-                readOnly={workspaceMode === "auto"}
-                onChange={(event) => setCustomWorkspaceDir(event.target.value)}
-                placeholder="~/.kivora-data"
-                className="font-mono text-xs"
-              />
+              <div className="flex items-center gap-2">
+                <Input
+                  id="setup-workspace-dir"
+                  value={workspaceDir}
+                  readOnly={workspaceMode === "auto"}
+                  onChange={(event) => setCustomWorkspaceDir(event.target.value)}
+                  placeholder="Choose a folder"
+                  className="font-mono text-xs"
+                  aria-describedby="setup-workspace-hint"
+                />
+                {workspaceMode === "custom" ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => void browseForFolder()}
+                    disabled={pickingFolder}
+                    className="shrink-0 gap-1.5"
+                  >
+                    {pickingFolder ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <FolderOpen className="h-3.5 w-3.5" />
+                    )}
+                    Browse…
+                  </Button>
+                ) : null}
+              </div>
+              <p id="setup-workspace-hint" className="text-[11px] leading-4 text-ink-3">
+                Kivora stores its database, notes, attachments and generated
+                files in this folder. Changing it moves your existing data
+                there.
+              </p>
+              {customDirMissing ? (
+                <p className="text-[11px] font-medium text-rose-500">
+                  Choose a folder before continuing.
+                </p>
+              ) : null}
             </div>
 
             <div className="flex justify-end border-t border-border pt-4">
               <Button
                 onClick={() => profileMutation.mutate()}
-                disabled={profileMutation.isPending || !profileName.trim()}
+                disabled={
+                  profileMutation.isPending ||
+                  !profileName.trim() ||
+                  customDirMissing
+                }
               >
                 {profileMutation.isPending ? <Spinner /> : null}
                 Next

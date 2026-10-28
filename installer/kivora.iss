@@ -1,5 +1,5 @@
 #define MyAppName "Kivora"
-#define MyAppVersion "0.1.2"
+#define MyAppVersion "0.1.3"
 #define MyAppPublisher "Kivora"
 #define MyAppExeName "Kivora.exe"
 
@@ -41,27 +41,27 @@ Name: "{autodesktop}\Kivora"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{a
 [Run]
 Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,Kivora}"; Flags: nowait postinstall skipifsilent
 
+[UninstallDelete]
+Type: files; Name: "{app}\kivora.cmd"
+
 [Code]
 var
   WorkspaceDirPage: TInputDirWizardPage;
 
-procedure InitializeWizard;
+function DefaultWorkspaceDir: String;
 begin
-  WorkspaceDirPage := CreateInputDirPage(
-    wpSelectDir,
-    'Select Workspace Folder',
-    'Where should Kivora store your local courses, notes, and files?',
-    'Select the folder where Kivora will store your workspace data, then click Next.',
-    False,
-    'KivoraData'
-  );
-  WorkspaceDirPage.Add('Workspace folder:');
-  WorkspaceDirPage.Values[0] := ExpandConstant('{localappdata}\Ubaidullah Saeed\Kivora');
+  { Matches kivora.core.paths.default_root(): %LOCALAPPDATA%\Kivora }
+  Result := ExpandConstant('{localappdata}\Kivora');
 end;
 
-procedure AddToUserPath(Dir: string);
+function PointerFile: String;
+begin
+  Result := DefaultWorkspaceDir + '\workspace_path.txt';
+end;
+
+procedure AddToUserPath(Dir: String);
 var
-  CurrentPath: string;
+  CurrentPath: String;
 begin
   if not RegQueryStringValue(HKCU, 'Environment', 'Path', CurrentPath) then
     CurrentPath := '';
@@ -74,10 +74,42 @@ begin
   end;
 end;
 
+procedure RemoveFromUserPath(Dir: String);
+var
+  CurrentPath: String;
+  Updated: String;
+begin
+  if RegQueryStringValue(HKCU, 'Environment', 'Path', CurrentPath) then
+  begin
+    Updated := ';' + CurrentPath + ';';
+    StringChangeEx(Updated, ';' + Dir + ';', ';', True);
+    while (Length(Updated) > 0) and (Updated[1] = ';') do
+      Updated := Copy(Updated, 2, Length(Updated));
+    while (Length(Updated) > 0) and (Updated[Length(Updated)] = ';') do
+      Updated := Copy(Updated, 1, Length(Updated) - 1);
+    StringChangeEx(Updated, ';;', ';', True);
+    RegWriteExpandStringValue(HKCU, 'Environment', 'Path', Updated);
+  end;
+end;
+
+procedure InitializeWizard;
+begin
+  WorkspaceDirPage := CreateInputDirPage(
+    wpSelectDir,
+    'Select Workspace Folder',
+    'Where should Kivora store your database, notes, and files?',
+    'Kivora keeps everything in one folder. Keep the default, or pick an empty ' +
+    'folder (or an existing Kivora workspace) and click Next.',
+    False,
+    ''
+  );
+  WorkspaceDirPage.Add('Workspace folder:');
+  WorkspaceDirPage.Values[0] := DefaultWorkspaceDir;
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
-  DefaultWorkspace: string;
-  SelectedWorkspace: string;
+  SelectedWorkspace: String;
 begin
   if CurStep = ssPostInstall then
   begin
@@ -87,16 +119,31 @@ begin
       '@echo off' + #13#10 + '"' + ExpandConstant('{app}\{#MyAppExeName}') + '" %*' + #13#10,
       False
     );
-    DefaultWorkspace := ExpandConstant('{localappdata}\Ubaidullah Saeed\Kivora');
+
     SelectedWorkspace := Trim(WorkspaceDirPage.Values[0]);
-    if SelectedWorkspace <> '' then
+    if SelectedWorkspace = '' then
+      SelectedWorkspace := DefaultWorkspaceDir;
+    ForceDirectories(SelectedWorkspace);
+    { Remember a non-default workspace so the app finds it on first launch.
+      The default needs no pointer: it is the app's own default root. }
+    if Lowercase(SelectedWorkspace) <> Lowercase(DefaultWorkspaceDir) then
     begin
-      ForceDirectories(SelectedWorkspace);
-      if (not WizardSilent) and (Lowercase(SelectedWorkspace) <> Lowercase(DefaultWorkspace)) then
-      begin
-        ForceDirectories(DefaultWorkspace);
-        SaveStringToFile(DefaultWorkspace + '\workspace_path.txt', SelectedWorkspace, False);
-      end;
-    end;
+      ForceDirectories(DefaultWorkspaceDir);
+      SaveStringToFile(PointerFile, SelectedWorkspace, False);
+    end
+    else if FileExists(PointerFile) then
+      DeleteFile(PointerFile);
+  end;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usPostUninstall then
+  begin
+    { Do not leave a dangling PATH entry behind. Workspace data is never
+      deleted: the user's notes and files stay where they are. }
+    RemoveFromUserPath(ExpandConstant('{app}'));
+    if FileExists(ExpandConstant('{app}\kivora.cmd')) then
+      DeleteFile(ExpandConstant('{app}\kivora.cmd'));
   end;
 end;
