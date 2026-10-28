@@ -18,12 +18,22 @@ helper that waits for the app to exit, and a silent install.
 
 ## Architecture
 
+The GitHub repository is **private**, so `api.github.com/.../releases/latest`
+answers `404` to any client without a token. Installed apps therefore use the
+landing site, which proxies the release with its server-side token:
+
+- metadata: `https://kivora.ubaidullahsaeed.me/api/download?format=json`
+- files: `https://kivora.ubaidullahsaeed.me/api/download?asset=<filename>`
+
+(Kivora still accepts direct GitHub asset URLs when `KIVORA_UPDATE_URL` points
+at the GitHub API, for development.)
+
 ```
 Help → Check for updates
         │
         ▼
 POST /api/updates/check     (services/settings.check_for_updates)
-  GitHub releases/latest → version, release URL, self_update_supported
+  landing proxy → version, release URL, self_update_supported
         │  update available + Windows packaged build
         ▼
 POST /api/updates/install   (services/updater.install_update)

@@ -20,13 +20,17 @@ import tempfile
 import threading
 from dataclasses import dataclass
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 from kivora.core.paths import is_frozen
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_RELEASE_URL = "https://api.github.com/repos/ubaidull123/Kivora/releases/latest"
+# The repository is private, so api.github.com answers 404 to clients without a
+# token. The landing site proxies the release through its server-side token and
+# is the only endpoint every installed app can read.
+DEFAULT_RELEASE_URL = "https://kivora.ubaidullahsaeed.me/api/download?format=json"
+RELEASE_PAGE_URL = "https://kivora.ubaidullahsaeed.me/"
 RELEASE_URL_ENV = "KIVORA_UPDATE_URL"
 DOWNLOAD_HOSTS = frozenset(
     {
@@ -83,12 +87,26 @@ def _release_url(override: str | None = None) -> str:
     return override or os.environ.get(RELEASE_URL_ENV) or DEFAULT_RELEASE_URL
 
 
-def _allowed(url: str) -> bool:
+def asset_base(metadata_url: str) -> str:
+    """The download endpoint that mirrors the metadata endpoint."""
+    parsed = urlparse(metadata_url)
+    return f"{parsed.scheme}://{parsed.netloc}{parsed.path}"
+
+
+def _is_trusted(url: str, base: str) -> bool:
+    """Only HTTPS downloads from GitHub or the configured update service."""
     parsed = urlparse(url)
-    return parsed.scheme == "https" and (parsed.hostname or "").lower() in DOWNLOAD_HOSTS
+    if parsed.scheme != "https":
+        return False
+    host = (parsed.hostname or "").lower()
+    trusted = set(DOWNLOAD_HOSTS)
+    base_host = (urlparse(base).hostname or "").lower()
+    if base_host:
+        trusted.add(base_host)
+    return host in trusted
 
 
-def select_assets(payload: dict) -> UpdateRelease:
+def select_assets(payload: dict, metadata_url: str | None = None) -> UpdateRelease:
     """Pick the Windows installer and its checksum file from a release."""
     tag = str(payload.get("tag_name") or payload.get("version") or "").strip()
     version = tag.lstrip("vV")
@@ -99,14 +117,19 @@ def select_assets(payload: dict) -> UpdateRelease:
     if not isinstance(assets, list):
         raise UpdateError("The release did not list any files.")
 
+    base = asset_base(_release_url(metadata_url))
     installer: UpdateAsset | None = None
     checksums: UpdateAsset | None = None
     for item in assets:
         if not isinstance(item, dict):
             continue
-        name = str(item.get("name") or "")
-        url = str(item.get("browser_download_url") or "")
-        if not name or not _allowed(url):
+        name = str(item.get("name") or "").strip()
+        if not name:
+            continue
+        # GitHub's API gives a direct URL; the landing proxy gives a name only.
+        direct = str(item.get("browser_download_url") or "").strip()
+        url = direct if direct else f"{base}?asset={quote(name, safe='')}"
+        if not _is_trusted(url, base):
             continue
         lowered = name.lower()
         if (
@@ -284,7 +307,7 @@ def install_update(
             "link to get the latest version."
         )
 
-    release = select_assets(fetch_release(release_url))
+    release = select_assets(fetch_release(release_url), release_url)
     if version_tuple(release.version) <= version_tuple(current_version):
         raise UpdateError("Kivora is already up to date.")
 

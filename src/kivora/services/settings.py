@@ -918,10 +918,12 @@ def check_for_updates() -> UpdateCheckOut:
     from kivora import __version__
 
     current = __version__
-    default_releases_page = "https://github.com/ubaidull123/Kivora/releases"
+    # The repository is private: GitHub answers 404 without a token, so the
+    # landing site proxies the release metadata for every installed app.
+    default_releases_page = "https://kivora.ubaidullahsaeed.me/"
     update_url = os.environ.get(
         "KIVORA_UPDATE_URL",
-        "https://api.github.com/repos/ubaidull123/Kivora/releases/latest",
+        "https://kivora.ubaidullahsaeed.me/api/download?format=json",
     ).strip()
 
     latest = current

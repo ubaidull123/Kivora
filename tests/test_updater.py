@@ -36,12 +36,41 @@ RELEASE = {
 }
 
 
+LANDING_RELEASE = {
+    "tag_name": "v9.9.9",
+    "name": "v9.9.9",
+    "published_at": "2026-10-28T18:53:49Z",
+    "assets": [
+        {"name": "kivora-9.9.9-py3-none-any.whl", "size": 1, "download_url": "/download/windows"},
+        {"name": "Kivora-Setup-9.9.9.exe", "size": 1, "download_url": "/download/windows"},
+        {"name": "SHA256SUMS.txt", "size": 1, "download_url": "/download/windows"},
+    ],
+}
+
+
 def test_selects_the_windows_installer_and_its_checksum() -> None:
     release = updater.select_assets(RELEASE)
     assert release.version == "9.9.9"
     assert release.installer.name == "Kivora-Setup-9.9.9.exe"
     assert release.checksums is not None
     assert release.checksums.name == "SHA256SUMS.txt"
+
+
+def test_private_repo_uses_the_landing_proxy() -> None:
+    """The repo is private, so downloads must go through the public proxy."""
+    release = updater.select_assets(LANDING_RELEASE)
+    assert release.installer.url == (
+        "https://kivora.ubaidullahsaeed.me/api/download?asset=Kivora-Setup-9.9.9.exe"
+    )
+    assert release.checksums is not None
+    assert release.checksums.url == (
+        "https://kivora.ubaidullahsaeed.me/api/download?asset=SHA256SUMS.txt"
+    )
+
+
+def test_github_shaped_release_uses_direct_urls() -> None:
+    release = updater.select_assets(RELEASE)
+    assert release.installer.url.startswith("https://github.com/")
 
 
 def test_rejects_downloads_outside_github() -> None:
