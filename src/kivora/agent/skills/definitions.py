@@ -90,12 +90,14 @@ QUIZ_BUILDER = SkillManifest(
     steps=[
         "Survey assignment objectives, rubric criteria, or notes.",
         "Construct questions spanning recall, application, and analysis levels.",
-        "Provide 4 distinct choices per question with plausible distractors.",
+        "Provide 4 distinct choices per question with plausible, substantive distractors.",
+        "Ensure all 4 choices share balanced length, parallel grammar, and equal detail (do not give away the answer by making it longer).",
         "Include an answer key with detailed step-by-step rationale and citations.",
     ],
     validation=[
         "Questions are accurately grounded in course materials.",
-        "Only one choice is correct; distractors represent common misconceptions.",
+        "Only one choice is correct; distractors represent common misconceptions of comparable length.",
+        "No option length bias: the correct answer is not noticeably longer or more detailed than distractors.",
         "Every explanation cites the source chunk.",
     ],
     limits={"min_questions": 10},
@@ -104,7 +106,8 @@ QUIZ_BUILDER = SkillManifest(
 1. Check course objectives and assignments using `workspace_overview` and `search_knowledge`.
 2. Use the requested question count, never fewer than 10.
 3. Give every question a concise topic label, four choices, one correct answer, a teaching explanation, and a source reference.
-4. Call `generate_quiz` so the student can take the quiz interactively in chat.
+4. CRITICAL OPTION PARITY: Every choice in a question must have comparable word count (within ±25%) and equal detail. Never make the correct answer longer, more nuanced, or more qualified than the distractors.
+5. Call `generate_quiz` so the student can take the quiz interactively in chat.
 """,
 )
 

@@ -1748,7 +1748,7 @@ export default function AssistantPage() {
     if (item.kind === "quiz" && item.item.questions.length < targetCount) {
       setModeOverride("work");
       void sendMessage(
-        `The previous quiz “${item.item.title}” contained only ${item.item.questions.length} questions, but I requested ${targetCount}. Create a complete source-grounded interactive quiz with exactly ${targetCount} multiple-choice questions. Use the generate_quiz tool and include a topic, four options, correct answer, teaching explanation, and source reference for every question.`,
+        `The previous quiz “${item.item.title}” contained only ${item.item.questions.length} questions, but I requested ${targetCount}. Create a complete source-grounded interactive quiz with exactly ${targetCount} multiple-choice questions. Use the generate_quiz tool and include a topic, four options, correct answer, teaching explanation, and source reference for every question. Ensure option parity: all 4 choices per question must be balanced in length and detail so the correct answer is not obvious by length.`,
         { mode: "work", attachmentIds: sourceMessage?.attachment_ids },
       );
       return;
@@ -1770,7 +1770,7 @@ export default function AssistantPage() {
       : "";
     const courseClause = courseId ? ` Associate it with course_id ${courseId}.` : "";
     void sendMessage(
-      `Create a source-grounded interactive practice quiz using my selected context. Use the generate_quiz tool and create exactly ${count} questions. The quiz must have at least 10 questions. Every question needs a concise topic label, four choices, one correct answer, a clear teaching explanation, a difficulty, and a source reference.${courseClause} After creating it, tell me the quiz is ready and invite me to take it.`,
+      `Create a source-grounded interactive practice quiz using my selected context. Use the generate_quiz tool and create exactly ${count} questions. The quiz must have at least 10 questions. Every question needs a concise topic label, four choices, one correct answer, a clear teaching explanation, a difficulty, and a source reference.${courseClause} Ensure option parity: all 4 choices per question must be balanced in length and level of detail so the correct answer is not noticeably longer than distractors. After creating it, tell me the quiz is ready and invite me to take it.`,
       { mode: "work" },
     );
   }

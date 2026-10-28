@@ -94,6 +94,25 @@ class LearningService:
                 ) from exc
             if len(options) < 2 or not 0 <= correct_answer_index < len(options):
                 raise ValueError("Each quiz question needs answer choices and a valid correct answer.")
+
+            correct_words = len(options[correct_answer_index].split())
+            distractor_words = [
+                len(opt.split())
+                for opt_idx, opt in enumerate(options)
+                if opt_idx != correct_answer_index
+            ]
+            if distractor_words:
+                avg_distractor_words = sum(distractor_words) / len(distractor_words)
+                if (
+                    correct_words > 2.5 * max(avg_distractor_words, 1.0)
+                    and (correct_words - avg_distractor_words) >= 10
+                ):
+                    raise ValueError(
+                        f"Quiz question {index} has severe option length bias: correct choice has "
+                        f"{correct_words} words while distractors average {avg_distractor_words:.1f} words. "
+                        f"All options must have balanced length and level of detail."
+                    )
+
             question = QuizQuestion(
                 id=new_id(),
                 question=raw_question,

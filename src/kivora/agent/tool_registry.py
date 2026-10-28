@@ -957,6 +957,12 @@ class ToolRegistry:
 
             Provide at least 10 questions. Each item must include 'question', 'topic', 'options' (4 choices),
             'correct_answer_index', 'explanation', and 'source_reference'.
+
+            QUALITY REQUIREMENT - OPTION LENGTH & DETAIL PARITY:
+            All 4 choices for each question MUST be balanced in word count, grammatical structure,
+            and level of detail. Do NOT make the correct answer noticeably longer or more descriptive
+            than the distractors. Distractors must represent plausible, substantive misconceptions
+            of similar length to the correct answer.
             """
             def run() -> str:
                 try:

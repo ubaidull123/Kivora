@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 
+import pytest
 from fastapi.testclient import TestClient
 from langchain_core.messages import AIMessage
 from test_chat import ToolModel, _enable_ai, _fake_chat_model
@@ -137,6 +138,28 @@ def test_generate_quiz_with_difficulty_and_citations(app_context: AppContext) ->
         assert 0 <= q.correct_answer_index < 4
         assert "Physics_Lecture.pdf, page" in q.source_reference
         assert len(q.explanation) > 10
+
+
+def test_quiz_rejects_severe_option_length_bias(app_context: AppContext) -> None:
+    """Verifies that questions with extreme length giveaways are caught and rejected."""
+    service = LearningService(app_context)
+    imbalanced_question = [
+        {
+            "question": "What is the primary function of mitochondria?",
+            "options": [
+                "Protein synthesis",
+                "Generating metabolic energy in the form of adenosine triphosphate via the electron transport chain and oxidative phosphorylation pathways",
+                "Waste removal",
+                "DNA storage",
+            ],
+            "correct_answer_index": 1,
+            "explanation": "Mitochondria produce ATP.",
+            "source_reference": "Biology, p. 10",
+            "difficulty": "medium",
+        }
+    ]
+    with pytest.raises(ValueError, match="severe option length bias"):
+        service.generate_quiz("Biased Quiz", imbalanced_question)
 
 
 # --------------------------------------------------------------------------
