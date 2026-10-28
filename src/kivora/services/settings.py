@@ -814,7 +814,9 @@ def save_support_report(context: AppContext, payload: SupportReportRequest) -> S
     is_test_env = (
         bool(os.environ.get("PYTEST_CURRENT_TEST"))
         or os.environ.get("CI") == "true"
-        or context.paths.root.name in {".e2e-data", ".ci-data", ".ci-installed-data"}
+        or os.environ.get("KIVORA_SUPPORT_OFFLINE") == "1"
+        # Any throwaway test data folder (.e2e-data, .ci-data, .e2e-run, ...).
+        or context.paths.root.name.startswith((".e2e", ".ci-"))
     )
     explicit_issues_url = os.environ.get("KIVORA_GITHUB_ISSUES_URL", "").strip()
 
@@ -916,10 +918,12 @@ def check_for_updates() -> UpdateCheckOut:
     from kivora import __version__
 
     current = __version__
-    default_releases_page = "https://github.com/ubaidull123/Kivora/releases"
+    # The repository is private: GitHub answers 404 without a token, so the
+    # landing site proxies the release metadata for every installed app.
+    default_releases_page = "https://kivora.ubaidullahsaeed.me/"
     update_url = os.environ.get(
         "KIVORA_UPDATE_URL",
-        "https://api.github.com/repos/ubaidull123/Kivora/releases/latest",
+        "https://kivora.ubaidullahsaeed.me/api/download?format=json",
     ).strip()
 
     latest = current
@@ -949,10 +953,13 @@ def check_for_updates() -> UpdateCheckOut:
         message = f"Update available: Kivora v{latest} is ready to download (you have v{current})."
     else:
         message = f"You're on the latest version of Kivora (v{current})."
+    from kivora.services.updater import self_update_supported
+
     return UpdateCheckOut(
         current_version=current,
         latest_version=latest,
         update_available=update_available,
         release_url=release_url,
         message=message,
+        self_update_supported=self_update_supported(),
     )

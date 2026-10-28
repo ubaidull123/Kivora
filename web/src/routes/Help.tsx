@@ -128,8 +128,36 @@ export default function Help() {
   const [updateStatus, setUpdateStatus] = useState<UpdateCheckResponse | null>(
     null,
   );
+  const [installing, setInstalling] = useState(false);
+  const [installError, setInstallError] = useState<string | null>(null);
   const current = tourIndex === null ? null : tour[tourIndex];
   const TourIcon = current?.icon;
+
+  async function handleInstallUpdate() {
+    setInstalling(true);
+    setInstallError(null);
+    try {
+      const result = await api.installUpdate();
+      setUpdateStatus((previous) =>
+        previous
+          ? { ...previous, message: result.message }
+          : {
+              current_version: result.version,
+              latest_version: result.version,
+              update_available: false,
+              release_url: null,
+              message: result.message,
+            },
+      );
+    } catch (cause) {
+      setInstallError(
+        cause instanceof Error
+          ? cause.message
+          : "The update could not be installed.",
+      );
+      setInstalling(false);
+    }
+  }
 
   async function handleCheckUpdates() {
     setCheckingUpdates(true);
@@ -137,12 +165,21 @@ export default function Help() {
       const result = await api.checkForUpdates();
       setUpdateStatus(result);
     } catch {
+      // Never claim "you're on the latest version" when the check failed.
+      let version = "";
+      try {
+        version = (await api.health()).version;
+      } catch {
+        // Offline is the expected reason; the message below covers it.
+      }
       setUpdateStatus({
-        current_version: "1.0.0",
-        latest_version: "1.0.0",
+        current_version: version || "unknown",
+        latest_version: version || "unknown",
         update_available: false,
         release_url: null,
-        message: "You're on the latest version of Kivora (v1.0.0).",
+        message: version
+          ? `Could not check for updates. You are on Kivora v${version}.`
+          : "Could not check for updates. Check your internet connection and try again.",
       });
     } finally {
       setCheckingUpdates(false);
@@ -179,31 +216,51 @@ export default function Help() {
         <div
           role="status"
           aria-live="polite"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-surface-1 px-4 py-3 text-sm text-ink-1 shadow-[var(--k-shadow-soft)]"
+          className="space-y-2 rounded-2xl border border-border bg-surface-1 px-4 py-3 text-sm text-ink-1 shadow-[var(--k-shadow-soft)]"
         >
-          <div className="flex items-center gap-2.5">
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-accent" />
-            <span>{updateStatus.message}</span>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              {installing ? (
+                <RefreshCw className="h-4 w-4 shrink-0 animate-spin text-accent" />
+              ) : (
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-accent" />
+              )}
+              <span>{updateStatus.message}</span>
+            </div>
+            <div className="flex items-center gap-2">
+              {updateStatus.update_available && updateStatus.self_update_supported ? (
+                <button
+                  type="button"
+                  onClick={() => void handleInstallUpdate()}
+                  disabled={installing}
+                  className="inline-flex items-center gap-1 rounded-lg bg-accent px-2.5 py-1 text-xs font-semibold text-white hover:bg-accent-hover disabled:opacity-60"
+                >
+                  {installing ? "Installing…" : "Update now"}
+                </button>
+              ) : updateStatus.update_available && updateStatus.release_url ? (
+                <a
+                  href={updateStatus.release_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 rounded-lg bg-accent px-2.5 py-1 text-xs font-semibold text-white hover:bg-accent-hover"
+                >
+                  Download update <ExternalLink className="h-3 w-3" />
+                </a>
+              ) : null}
+              {installing ? null : (
+                <button
+                  type="button"
+                  onClick={() => setUpdateStatus(null)}
+                  className="rounded-lg px-2 py-1 text-xs font-medium text-ink-3 hover:bg-surface-2 hover:text-ink-1"
+                >
+                  Dismiss
+                </button>
+              )}
+            </div>
           </div>
-          <div className="flex items-center gap-2">
-            {updateStatus.update_available && updateStatus.release_url ? (
-              <a
-                href={updateStatus.release_url}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 rounded-lg bg-accent px-2.5 py-1 text-xs font-semibold text-white hover:bg-accent-hover"
-              >
-                Download update <ExternalLink className="h-3 w-3" />
-              </a>
-            ) : null}
-            <button
-              type="button"
-              onClick={() => setUpdateStatus(null)}
-              className="rounded-lg px-2 py-1 text-xs font-medium text-ink-3 hover:bg-surface-2 hover:text-ink-1"
-            >
-              Dismiss
-            </button>
-          </div>
+          {installError ? (
+            <p className="text-xs text-rose-500">{installError}</p>
+          ) : null}
         </div>
       ) : null}
 

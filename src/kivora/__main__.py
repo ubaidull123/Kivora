@@ -276,7 +276,7 @@ def main(argv: list[str] | None = None) -> int:
     mode = choose_mode(args)
     port = find_free_port(args.port)
     context = AppContext.create(data_dir=args.data_dir, debug=args.debug)
-    app = create_app(context, allowed_hosts={args.host})
+    app = create_app(context, allowed_hosts={args.host}, desktop=(mode == "desktop"))
     base_url = f"http://{args.host}:{port}"
     health_url = f"{base_url}/api/health"
     needs_setup = (

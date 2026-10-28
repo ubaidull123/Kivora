@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from urllib.parse import quote
 
 import pytest
 
 from kivora.core import paths
+from kivora.services import auth as auth_service
 from kivora.services import folders
 
 
@@ -171,3 +173,45 @@ def test_setup_install_requires_a_full_path(client, value: str) -> None:
         },
     )
     assert resp.status_code == 422
+
+
+def test_auth_url_keeps_both_return_paths(monkeypatch) -> None:
+    monkeypatch.setenv(auth_service.AUTH_URL_ENV, "https://example.test/auth/")
+    url = auth_service.build_auth_url("http://127.0.0.1:4317/setup?step=1")
+    assert url.startswith("https://example.test/auth?callback=")
+    assert "&redirect_url=" in url
+    assert quote("http://127.0.0.1:4317/setup?step=1", safe="") in url
+
+
+def test_sign_in_navigates_the_tab_outside_desktop_mode(client, monkeypatch) -> None:
+    monkeypatch.setenv(auth_service.AUTH_URL_ENV, "https://example.test/auth")
+    resp = client.post("/api/setup/sign-in")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["mode"] == "in_app"
+    assert quote("http://testserver/setup?step=1", safe="") in body["url"]
+
+
+def test_sign_in_opens_the_system_browser_in_desktop_mode(client, monkeypatch) -> None:
+    opened: list[str] = []
+    monkeypatch.setattr(
+        auth_service, "open_in_browser", lambda url: opened.append(url) or True
+    )
+    client.app.state.desktop = True
+    body = client.post("/api/setup/sign-in").json()
+    assert body["mode"] == "external"
+    assert body["browser_opened"] is True
+    assert opened == [body["url"]]
+    # The browser is marked so the callback shows "return to Kivora".
+    assert quote("http://testserver/setup?step=1&desktop=1", safe="") in body["url"]
+
+
+def test_desktop_sign_in_never_navigates_the_window_without_a_browser(
+    client, monkeypatch
+) -> None:
+    monkeypatch.setattr(auth_service, "open_in_browser", lambda _url: False)
+    client.app.state.desktop = True
+    body = client.post("/api/setup/sign-in").json()
+    # Still external: the wizard shows the link instead of leaving the app.
+    assert body["mode"] == "external"
+    assert body["browser_opened"] is False

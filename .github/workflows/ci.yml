@@ -175,6 +175,18 @@ jobs:
               throw "Timezone was not saved: $($saved.timezone)"
             }
 
+            # The repository is private, so the update check must reach the
+            # landing proxy rather than api.github.com (which answers 404).
+            $update = Invoke-RestMethod -Uri "http://127.0.0.1:4317/api/updates/check" `
+              -Method Post
+            if (-not $update.self_update_supported) {
+              throw "Packaged app does not report self-update support"
+            }
+            if ([string]::IsNullOrWhiteSpace($update.latest_version)) {
+              throw "Update check returned no latest version (private-repo proxy unreachable?)"
+            }
+            Write-Host "Update check: current=$($update.current_version) latest=$($update.latest_version)"
+
             $body = @{ title = "CI packaged check"; format = "docx"; prompt = "ci smoke" } | ConvertTo-Json
             $artifact = Invoke-RestMethod -Uri "http://127.0.0.1:4317/api/artifacts" `
               -Method Post -ContentType "application/json" -Body $body

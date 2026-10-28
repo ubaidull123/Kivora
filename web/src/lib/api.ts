@@ -90,11 +90,26 @@ export interface FolderPickResponse {
   message?: string | null;
 }
 
+export interface SignInStart {
+  /** "external" means the system browser was opened; poll for completion. */
+  mode: "external" | "in_app";
+  url: string;
+  browser_opened: boolean;
+}
+
 export interface UpdateCheckResponse {
   current_version: string;
   latest_version: string;
   update_available: boolean;
   release_url: string | null;
+  message: string;
+  /** True only where Kivora can install its own update (Windows app). */
+  self_update_supported?: boolean;
+}
+
+export interface UpdateInstallResponse {
+  status: "installing";
+  version: string;
   message: string;
 }
 
@@ -933,8 +948,14 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ initial_dir: initialDir ?? null }),
     }),
+  startSignIn: () =>
+    request<SignInStart>("/api/setup/sign-in", { method: "POST" }),
   checkForUpdates: () =>
     request<UpdateCheckResponse>("/api/updates/check", {
+      method: "POST",
+    }),
+  installUpdate: () =>
+    request<UpdateInstallResponse>("/api/updates/install", {
       method: "POST",
     }),
   saveApiKey: (apiKey: string) =>

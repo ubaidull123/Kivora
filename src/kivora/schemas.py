@@ -134,6 +134,14 @@ class FolderPickResponse(BaseModel):
     message: str | None = None
 
 
+class SignInStartOut(BaseModel):
+    """How the wizard should reach the hosted sign-in page."""
+
+    mode: Literal["external", "in_app"]
+    url: str
+    browser_opened: bool = True
+
+
 class SupportReportRequest(BaseModel):
     kind: Literal["issue", "suggestion", "crash"] = "issue"
     title: str = Field(min_length=4, max_length=120)
@@ -155,6 +163,14 @@ class UpdateCheckOut(BaseModel):
     latest_version: str
     update_available: bool
     release_url: str | None = None
+    message: str
+    # True only where Kivora owns an installer it can run itself.
+    self_update_supported: bool = False
+
+
+class UpdateInstallOut(BaseModel):
+    status: Literal["installing"]
+    version: str
     message: str
 
 

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ExternalLink } from "lucide-react";
 import {
+  githubIssueDraftUrl,
   submitSupportReport,
   type SupportReportKind,
   type SupportReportResult,
@@ -141,13 +143,35 @@ export function SupportReportDialog({
               id="support-report-title"
               className="font-display text-xl font-semibold"
             >
-              {kind === "suggestion" ? "Suggestion received" : "Report sent"}
+              {kind === "suggestion" ? "Suggestion recorded" : "Report saved"}
             </h2>
             <p className="mt-2 text-sm leading-6 text-ink-2">
               {result.mode === "remote"
                 ? `Thanks for helping improve Kivora. Issue #${result.issueNumber} was created on the project support board.`
-                : `Thanks for helping improve Kivora. Your ${kind === "suggestion" ? "suggestion" : "report"} (#${result.issueNumber}) has been submitted.`}
+                : `Saved on this device (#${result.issueNumber}). Remote reporting is not configured in this build, so nothing was sent yet — open a GitHub issue below to reach the project.`}
             </p>
+            {result.mode === "local" ? (
+              <a
+                href={githubIssueDraftUrl({
+                  kind,
+                  title: title.trim(),
+                  description: description.trim(),
+                  page,
+                  errorType:
+                    kind === "suggestion"
+                      ? "Suggestion"
+                      : kind === "issue"
+                        ? "UserReport"
+                        : errorType,
+                })}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-xs font-semibold text-white hover:bg-accent-hover"
+              >
+                Open a GitHub issue
+                <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+            ) : null}
             <div className="mt-6 flex justify-end">
               <Button onClick={onClose}>Done</Button>
             </div>

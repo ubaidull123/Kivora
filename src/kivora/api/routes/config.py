@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Body, Depends, HTTPException, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Request, status
 
 from kivora.ai.provider import PROVIDER_PRESETS
 from kivora.api.deps import get_context
@@ -20,13 +20,17 @@ from kivora.schemas import (
     FolderPickResponse,
     SetupInstallRequest,
     SetupInstallResponse,
+    SignInStartOut,
     StarterTrialActivateRequest,
     SupportReportOut,
     SupportReportRequest,
     UpdateCheckOut,
+    UpdateInstallOut,
 )
+from kivora.services import auth as auth_service
 from kivora.services import folders as folder_service
 from kivora.services import settings as settings_service
+from kivora.services import updater as updater_service
 
 router = APIRouter()
 
@@ -184,6 +188,30 @@ def pick_setup_folder(
     return FolderPickResponse(path=chosen)
 
 
+@router.post("/setup/sign-in", response_model=SignInStartOut)
+def start_sign_in(
+    request: Request, context: AppContext = Depends(get_context)
+) -> SignInStartOut:
+    """Return where to sign in, opening the system browser in desktop mode.
+
+    A packaged window must not navigate to the website: Google refuses OAuth
+    inside embedded webviews and Clerk's fallback would leave the window on
+    the marketing page. The browser returns to this server through the
+    callback, and the wizard notices the activated trial by polling.
+    """
+    base = str(request.base_url).rstrip("/")
+    desktop = bool(getattr(request.app.state, "desktop", False))
+    callback = f"{base}/setup?step=1" + ("&desktop=1" if desktop else "")
+    url = auth_service.build_auth_url(callback)
+    if desktop:
+        # Never navigate the packaged window: keep it on the wizard even when
+        # no browser could be launched (the UI then offers the link to copy).
+        return SignInStartOut(
+            mode="external", url=url, browser_opened=auth_service.open_in_browser(url)
+        )
+    return SignInStartOut(mode="in_app", url=url)
+
+
 @router.post("/setup/install", response_model=SetupInstallResponse)
 def setup_install(
     payload: SetupInstallRequest,
@@ -218,3 +246,30 @@ def submit_support_report(
 @router.post("/updates/check", response_model=UpdateCheckOut)
 def check_updates() -> UpdateCheckOut:
     return settings_service.check_for_updates()
+
+
+@router.post("/updates/install", response_model=UpdateInstallOut)
+def install_update() -> UpdateInstallOut:
+    """Download and apply the latest Windows release, then restart."""
+    from kivora import __version__
+
+    try:
+        release = updater_service.install_update(current_version=__version__)
+    except updater_service.UpdateUnsupported as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "update_unsupported", "message": str(exc)},
+        ) from exc
+    except updater_service.UpdateError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail={"code": "update_failed", "message": str(exc)},
+        ) from exc
+    return UpdateInstallOut(
+        status="installing",
+        version=release.version,
+        message=(
+            f"Installing Kivora {release.version}. Kivora will close and reopen "
+            "on the new version."
+        ),
+    )

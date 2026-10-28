@@ -87,7 +87,10 @@ def frontend_dir() -> Path:
 
 
 def create_app(
-    context: AppContext, *, allowed_hosts: set[str] | frozenset[str] | None = None
+    context: AppContext,
+    *,
+    allowed_hosts: set[str] | frozenset[str] | None = None,
+    desktop: bool = False,
 ) -> FastAPI:
     # The interactive API docs load scripts from a CDN, so they are a
     # developer tool and are not exposed in the packaged app.
@@ -100,6 +103,9 @@ def create_app(
         openapi_url="/api/openapi.json" if docs_enabled else None,
     )
     app.state.context = context
+    # The packaged app opens sign-in in the system browser; the browser mode
+    # navigates its own tab. Google refuses OAuth inside an embedded webview.
+    app.state.desktop = desktop
     trusted_hosts = LOCAL_HOSTS | {item.lower() for item in (allowed_hosts or ())}
     try:
         data_service.maybe_auto_backup(context)
