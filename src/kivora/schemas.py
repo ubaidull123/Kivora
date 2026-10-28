@@ -164,6 +164,14 @@ class UpdateCheckOut(BaseModel):
     update_available: bool
     release_url: str | None = None
     message: str
+    # True only where Kivora owns an installer it can run itself.
+    self_update_supported: bool = False
+
+
+class UpdateInstallOut(BaseModel):
+    status: Literal["installing"]
+    version: str
+    message: str
 
 
 class APIKeyUpdate(BaseModel):

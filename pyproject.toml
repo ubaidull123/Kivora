@@ -10,6 +10,7 @@ dependencies = [
   "defusedxml>=0.7",
   "esprima>=4.0",
   "fastapi>=0.115",
+  "httpx>=0.28",
   "keyring>=25.6",
   "langchain-core>=1.0",
   "langchain-openai>=1.0",

@@ -103,6 +103,14 @@ export interface UpdateCheckResponse {
   update_available: boolean;
   release_url: string | null;
   message: string;
+  /** True only where Kivora can install its own update (Windows app). */
+  self_update_supported?: boolean;
+}
+
+export interface UpdateInstallResponse {
+  status: "installing";
+  version: string;
+  message: string;
 }
 
 export interface AIConfigUpdate {
@@ -944,6 +952,10 @@ export const api = {
     request<SignInStart>("/api/setup/sign-in", { method: "POST" }),
   checkForUpdates: () =>
     request<UpdateCheckResponse>("/api/updates/check", {
+      method: "POST",
+    }),
+  installUpdate: () =>
+    request<UpdateInstallResponse>("/api/updates/install", {
       method: "POST",
     }),
   saveApiKey: (apiKey: string) =>

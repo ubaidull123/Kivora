@@ -293,5 +293,9 @@ def test_help_and_support_allows_reporting_issue_or_suggestion(
         "Pressing 1-4 should select the quiz option directly."
     )
     page.get_by_role("button", name="Send suggestion").click()
-    expect(page.get_by_role("heading", name="Suggestion received")).to_be_visible()
+    expect(page.get_by_role("heading", name="Suggestion recorded")).to_be_visible()
+    # Without remote reporting configured, the dialog must say so and offer a
+    # GitHub issue instead of pretending the report was filed.
+    expect(page.get_by_text(re.compile("Saved on this device"))).to_be_visible()
+    expect(page.get_by_role("link", name="Open a GitHub issue")).to_be_visible()
     page.get_by_role("button", name="Done").click()

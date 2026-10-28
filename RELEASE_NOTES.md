@@ -16,6 +16,17 @@
 - **Google accounts are recognised** through Clerk's verified-email flag, so
   OAuth sign-ins hand off instead of stalling on "Please verify your email".
 
+## In-app updates (Windows)
+
+- **Update now** in Help & support downloads the newest release, verifies it
+  against the published SHA-256, and installs it silently in place; Kivora
+  reopens on the new version by itself. User data, the workspace folder and
+  preferences are untouched. See `docs/UPDATER.md`.
+- Builds that cannot install themselves (macOS/Linux, source checkouts) keep
+  the **Download update** link.
+- Every release publishes `SHA256SUMS.txt`; an installer whose hash does not
+  match is never run.
+
 ## Support and updates
 
 - **Support reports no longer pretend to be sent.** When remote reporting is

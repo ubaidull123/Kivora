@@ -25,10 +25,12 @@ from kivora.schemas import (
     SupportReportOut,
     SupportReportRequest,
     UpdateCheckOut,
+    UpdateInstallOut,
 )
 from kivora.services import auth as auth_service
 from kivora.services import folders as folder_service
 from kivora.services import settings as settings_service
+from kivora.services import updater as updater_service
 
 router = APIRouter()
 
@@ -244,3 +246,30 @@ def submit_support_report(
 @router.post("/updates/check", response_model=UpdateCheckOut)
 def check_updates() -> UpdateCheckOut:
     return settings_service.check_for_updates()
+
+
+@router.post("/updates/install", response_model=UpdateInstallOut)
+def install_update() -> UpdateInstallOut:
+    """Download and apply the latest Windows release, then restart."""
+    from kivora import __version__
+
+    try:
+        release = updater_service.install_update(current_version=__version__)
+    except updater_service.UpdateUnsupported as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "update_unsupported", "message": str(exc)},
+        ) from exc
+    except updater_service.UpdateError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail={"code": "update_failed", "message": str(exc)},
+        ) from exc
+    return UpdateInstallOut(
+        status="installing",
+        version=release.version,
+        message=(
+            f"Installing Kivora {release.version}. Kivora will close and reopen "
+            "on the new version."
+        ),
+    )
