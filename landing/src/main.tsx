@@ -30,7 +30,7 @@ import "./index.css";
 const CLERK_PUBLISHABLE_KEY =
   import.meta.env.VITE_CLERK_PUBLISHABLE_KEY?.trim() || "";
 
-const WINDOWS_EXE_URL = "/downloads/Kivora-Setup-0.1.1.exe";
+const WINDOWS_EXE_URL = "/download/windows";
 const CLI_INSTALL_CMD = "curl -fsSL https://kivora.ubaidullahsaeed.me/install.sh | bash";
 const CANONICAL_AUTH_ORIGIN = "https://kivora.ubaidullahsaeed.me";
 const IS_VERCEL_HOST = window.location.hostname.endsWith(".vercel.app");
@@ -496,7 +496,7 @@ function LandingContent() {
             <ClerkNav />
             <a
               href={WINDOWS_EXE_URL}
-              download="Kivora-Setup-0.1.1.exe"
+              download="Kivora-Setup.exe"
               className="inline-flex items-center gap-2 rounded-xl bg-[#D9F65E] px-4 py-2 text-xs font-bold text-[#0C0A1D] shadow-md shadow-[#D9F65E]/15 transition-all hover:bg-[#e4fc76]"
             >
               <Download className="h-3.5 w-3.5" />
@@ -583,7 +583,7 @@ function LandingContent() {
               <div className="flex flex-col items-center gap-3">
                 <a
                   href={WINDOWS_EXE_URL}
-                  download="Kivora-Setup-0.1.1.exe"
+                  download="Kivora-Setup.exe"
                   className="inline-flex items-center gap-2.5 rounded-2xl bg-[#5547F5] px-8 py-4 text-sm font-bold text-white shadow-lg shadow-[#5547F5]/25 transition-all transform hover:-translate-y-0.5 hover:bg-[#6355f6]"
                 >
                   <Download className="h-4 w-4" />
@@ -787,7 +787,7 @@ function LandingContent() {
                   </div>
                   <a
                     href={WINDOWS_EXE_URL}
-                    download="Kivora-Setup-0.1.1.exe"
+                    download="Kivora-Setup.exe"
                     className="inline-flex items-center gap-2 rounded-xl bg-[#D9F65E] px-6 py-3 text-sm font-bold text-[#0C0A1D] shadow-md transition-all hover:bg-[#e4fc76] shrink-0"
                   >
                     <Download className="h-4 w-4" />
@@ -802,7 +802,7 @@ function LandingContent() {
                     </div>
                     <h4 className="font-semibold text-sm text-white">Download the .exe</h4>
                     <p className="text-xs text-[#8D87B8] mt-1.5 leading-relaxed">
-                      Click the download button above to get <span className="text-slate-300 font-mono">Kivora-Setup-0.1.1.exe</span> directly onto your computer.
+                      Click the download button above to get <span className="text-slate-300 font-mono">Kivora-Setup.exe</span> directly onto your computer.
                     </p>
                   </div>
 

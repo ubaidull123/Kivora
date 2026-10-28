@@ -77,7 +77,7 @@ fi
 echo -e "${GREEN}✓${NC} Found uv: $(uv --version)"
 
 # Default wheel download endpoint
-WHEEL_URL="${KIVORA_WHEEL_URL:-https://kivora.ubaidullahsaeed.me/downloads/kivora-0.1.1-py3-none-any.whl}"
+WHEEL_URL="${KIVORA_WHEEL_URL:-https://kivora.ubaidullahsaeed.me/api/download?os=cli}"
 
 echo -e "Downloading and installing Kivora..."
 uv tool install --force --reinstall --no-cache --python 3.12 "$WHEEL_URL"

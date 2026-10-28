@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import logging
+import os
 import socket
 import sys
 import threading
@@ -15,6 +17,25 @@ from kivora.core.context import AppContext
 from kivora.desktop import run_window, wait_for_url
 
 logger = logging.getLogger("kivora")
+
+
+def _ensure_standard_streams() -> None:
+    """Windows GUI apps (PyInstaller console=False or pythonw) launch with
+    sys.stdin, sys.stdout, and sys.stderr set to None. Replace missing streams
+    with devnull so standard library calls and print() never raise AttributeError.
+    """
+    if sys.stdin is None:
+        with contextlib.suppress(Exception):
+            sys.stdin = open(os.devnull, encoding="utf-8")  # noqa: SIM115
+    if sys.stdout is None:
+        with contextlib.suppress(Exception):
+            sys.stdout = open(os.devnull, "w", encoding="utf-8")  # noqa: SIM115
+    if sys.stderr is None:
+        with contextlib.suppress(Exception):
+            sys.stderr = open(os.devnull, "w", encoding="utf-8")  # noqa: SIM115
+
+
+_ensure_standard_streams()
 
 COMPLETION_SHELLS = ("bash", "zsh", "fish", "powershell")
 LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
@@ -194,30 +215,42 @@ def choose_mode(args: argparse.Namespace) -> str:
         return "desktop"
     if getattr(args, "setup", False) or getattr(args, "command", "run") in {"setup", "install"}:
         return "desktop"
-    if not sys.stdin.isatty():
+
+    stdin = sys.stdin
+    if stdin is None or not getattr(stdin, "isatty", lambda: False)():
         return "desktop"
 
-    print(f"\nKivora v{__version__} — Local-First AI Study Workspace")
-    print("CLI commands: kivora --desktop | kivora --web | kivora setup | kivora --help\n")
-    print("Open Kivora in:")
-    print("  1. Desktop window (default)")
-    print("  2. Web browser")
-    try:
-        choice = input("Choose [1]: ").strip().lower()
-    except EOFError:
+    if sys.stdout is None:
         return "desktop"
+
+    try:
+        print(f"\nKivora v{__version__} — Local-First AI Study Workspace")
+        print("CLI commands: kivora --desktop | kivora --web | kivora setup | kivora --help\n")
+        print("Open Kivora in:")
+        print("  1. Desktop window (default)")
+        print("  2. Web browser")
+        choice = input("Choose [1]: ").strip().lower()
+    except (EOFError, OSError, RuntimeError, AttributeError):
+        return "desktop"
+
     if choice in {"2", "b", "browser", "web"}:
         return "web"
     return "desktop"
 
 
 def _print_cli_banner(base_url: str, launch_url: str, mode: str) -> None:
-    print(f"\n╭─ Kivora v{__version__} ({mode} mode) ─────────────────────────────────")
-    print(f"│  App URL:      {base_url}")
-    print(f"│  Setup Wizard: {base_url}/setup")
-    print(f"│  Launching:    {launch_url}")
-    print("│  CLI Options:  kivora --web | kivora --desktop | kivora setup | kivora --help")
-    print("╰─ Press Ctrl+C in this terminal to stop Kivora ──────────────────\n")
+    stdout = sys.stdout
+    if stdout is None or not getattr(stdout, "write", None):
+        return
+    try:
+        print(f"\n╭─ Kivora v{__version__} ({mode} mode) ─────────────────────────────────")
+        print(f"│  App URL:      {base_url}")
+        print(f"│  Setup Wizard: {base_url}/setup")
+        print(f"│  Launching:    {launch_url}")
+        print("│  CLI Options:  kivora --web | kivora --desktop | kivora setup | kivora --help")
+        print("╰─ Press Ctrl+C in this terminal to stop Kivora ──────────────────\n")
+    except Exception:
+        pass
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -225,15 +258,20 @@ def main(argv: list[str] | None = None) -> int:
 
     args = build_parser().parse_args(argv)
     if args.completions:
-        print(completion_script(args.completions), end="")
+        if sys.stdout is not None and getattr(sys.stdout, "write", None):
+            with contextlib.suppress(Exception):
+                print(completion_script(args.completions), end="")
         return 0
     if args.host.lower() not in LOOPBACK_HOSTS and not args.allow_remote:
-        print(
+        msg = (
             f"Refusing to listen on {args.host}: Kivora has no sign-in, so anyone "
             "on the network could read your workspace. Use --allow-remote to "
-            "override.",
-            file=sys.stderr,
+            "override."
         )
+        logger.error(msg)
+        if sys.stderr is not None and getattr(sys.stderr, "write", None):
+            with contextlib.suppress(Exception):
+                print(msg, file=sys.stderr)
         return 2
     mode = choose_mode(args)
     port = find_free_port(args.port)
@@ -287,10 +325,17 @@ def main(argv: list[str] | None = None) -> int:
         try:
             run_window(launch_url, debug=args.debug)
         except Exception as exc:  # noqa: BLE001
-            print(
-                f"Native desktop window unavailable ({exc}); "
-                f"opening Kivora in your web browser at {launch_url}"
+            logger.warning(
+                "Native desktop window unavailable (%s); opening Kivora in web browser at %s",
+                exc,
+                launch_url,
             )
+            if sys.stdout is not None and getattr(sys.stdout, "write", None):
+                with contextlib.suppress(Exception):
+                    print(
+                        f"Native desktop window unavailable ({exc}); "
+                        f"opening Kivora in your web browser at {launch_url}"
+                    )
             webbrowser.open(launch_url)
             while thread.is_alive():
                 time.sleep(0.5)

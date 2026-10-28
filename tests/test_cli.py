@@ -19,6 +19,36 @@ def test_non_interactive_defaults_to_desktop(monkeypatch) -> None:
     assert choose_mode(build_parser().parse_args([])) == "desktop"
 
 
+def test_windows_windowed_gui_defaults_to_desktop(monkeypatch) -> None:
+    # Simulates PyInstaller with console=False where standard streams are None
+    monkeypatch.setattr("kivora.__main__.sys.stdin", None)
+    monkeypatch.setattr("kivora.__main__.sys.stdout", None)
+    monkeypatch.setattr("kivora.__main__.sys.stderr", None)
+    assert choose_mode(build_parser().parse_args([])) == "desktop"
+
+
+def test_cli_banner_safe_when_stdout_none(monkeypatch) -> None:
+    from kivora.__main__ import _print_cli_banner
+
+    monkeypatch.setattr("kivora.__main__.sys.stdout", None)
+    # Should not raise AttributeError
+    _print_cli_banner("http://127.0.0.1:4317", "http://127.0.0.1:4317", "desktop")
+
+
+def test_ensure_standard_streams_replaces_none(monkeypatch) -> None:
+    import sys
+
+    from kivora.__main__ import _ensure_standard_streams
+
+    monkeypatch.setattr(sys, "stdin", None)
+    monkeypatch.setattr(sys, "stdout", None)
+    monkeypatch.setattr(sys, "stderr", None)
+    _ensure_standard_streams()
+    assert sys.stdin is not None
+    assert sys.stdout is not None
+    assert sys.stderr is not None
+
+
 def test_prompt_can_choose_browser(monkeypatch) -> None:
     class InteractiveStdin:
         def isatty(self) -> bool:
