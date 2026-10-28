@@ -1,3 +1,28 @@
+# Kivora 0.1.4 — Release Notes
+
+## Sign-in stays inside the app
+
+- **The desktop window no longer leaves for the website.** Clicking
+  "Verify Email & Sign In" now opens the system browser (where Google and
+  Clerk work normally); the Kivora window stays on the wizard, shows
+  "Waiting for your browser…", and moves to the Profile step by itself once
+  the trial is activated. If no browser can be launched, the wizard shows the
+  link to copy instead of navigating away.
+- **No more landing-page dead end.** The sign-in page carries both a callback
+  and a `redirect_url`, and the website now forwards a pending Kivora
+  sign-in back to `/auth` if Clerk ever falls back to the home page. The
+  browser tab finishes on a "Signed in — return to Kivora" page and tries to
+  close itself.
+- **Google accounts are recognised** through Clerk's verified-email flag, so
+  OAuth sign-ins hand off instead of stalling on "Please verify your email".
+
+> Google sign-in additionally requires the Clerk callback
+> `https://clerk.ubaidullahsaeed.me/v1/oauth_callback` to be listed in the
+> Google Cloud OAuth client. A `redirect_uri_mismatch` error comes from that
+> configuration, not from Kivora.
+
+---
+
 # Kivora 0.1.3 — Release Notes
 
 ## Setup and sign-in fixes

@@ -134,6 +134,14 @@ class FolderPickResponse(BaseModel):
     message: str | None = None
 
 
+class SignInStartOut(BaseModel):
+    """How the wizard should reach the hosted sign-in page."""
+
+    mode: Literal["external", "in_app"]
+    url: str
+    browser_opened: bool = True
+
+
 class SupportReportRequest(BaseModel):
     kind: Literal["issue", "suggestion", "crash"] = "issue"
     title: str = Field(min_length=4, max_length=120)

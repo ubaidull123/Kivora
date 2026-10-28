@@ -6,7 +6,7 @@ import {
   SignedOut,
   UserButton,
 } from "@clerk/clerk-react";
-import { AuthPage } from "./AuthPage";
+import { AuthPage, CALLBACK_STORAGE_KEY, safeCallbackTarget } from "./AuthPage";
 import {
   Apple,
   BookOpen,
@@ -1153,6 +1153,30 @@ export default function App() {
       `${CANONICAL_AUTH_ORIGIN}${window.location.pathname}${window.location.search}${window.location.hash}`
     );
   }, [needsCanonicalAuth]);
+
+  // Clerk can fall back to "/" after sign-in (for example when its configured
+  // redirect URL is rejected). If a Kivora sign-in is still pending, go back
+  // to /auth so the local app receives its hand-off instead of a dead end on
+  // the marketing page. Any Clerk callback parameters are preserved.
+  useEffect(() => {
+    if (isAuthRoute) return;
+    let stored = "";
+    try {
+      stored = window.sessionStorage.getItem(CALLBACK_STORAGE_KEY) || "";
+    } catch {
+      return;
+    }
+    const target = safeCallbackTarget(stored);
+    if (!target) return;
+    try {
+      window.sessionStorage.removeItem(CALLBACK_STORAGE_KEY);
+    } catch {
+      // The URL below still carries the callback.
+    }
+    const params = new URLSearchParams(window.location.search);
+    params.set("callback", target);
+    window.location.replace(`/auth?${params.toString()}`);
+  }, [isAuthRoute]);
 
   const content = needsCanonicalAuth ? (
     <div className="flex min-h-screen items-center justify-center bg-[#070512] text-sm text-[#8D87B8]">

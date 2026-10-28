@@ -20,10 +20,10 @@ import {
 } from "lucide-react";
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
-const CALLBACK_STORAGE_KEY = "kivora.auth.callback";
+export const CALLBACK_STORAGE_KEY = "kivora.auth.callback";
 
 /** Only redirect back to the local Kivora app (or this site) with a token. */
-function safeCallbackTarget(raw: string): string {
+export function safeCallbackTarget(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed) return "";
   let target: URL;
@@ -112,7 +112,11 @@ export function AuthPage() {
     if (!isLoaded || !isSignedIn || !user) return;
 
     const emailObj = user.primaryEmailAddress;
-    const isVerified = emailObj?.verification?.status === "verified";
+    // Google and other OAuth providers hand back an already-verified address,
+    // whose Clerk status can be "transferable" rather than "verified".
+    const isVerified =
+      user.hasVerifiedEmailAddress ||
+      emailObj?.verification?.status === "verified";
 
     if (!emailObj || !isVerified) {
       // Do not redirect unverified users
@@ -141,6 +145,11 @@ export function AuthPage() {
 
         if (!active) return;
         setRedirectUrl(target);
+        try {
+          window.sessionStorage.removeItem(CALLBACK_STORAGE_KEY);
+        } catch {
+          // Storage may be blocked; the URL still carries the callback.
+        }
         window.location.replace(target);
       } catch (err) {
         console.error("Auth redirect preparation error:", err);
@@ -189,7 +198,10 @@ export function AuthPage() {
   };
 
   const primaryEmail = user?.primaryEmailAddress;
-  const isEmailVerified = primaryEmail?.verification?.status === "verified";
+  const isEmailVerified = Boolean(
+    user?.hasVerifiedEmailAddress ||
+      primaryEmail?.verification?.status === "verified",
+  );
   const returnToAppHref = redirectUrl || callbackParam || null;
 
   return (

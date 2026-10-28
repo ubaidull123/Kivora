@@ -1,5 +1,5 @@
 #define MyAppName "Kivora"
-#define MyAppVersion "0.1.3"
+#define MyAppVersion "0.1.4"
 #define MyAppPublisher "Kivora"
 #define MyAppExeName "Kivora.exe"
 

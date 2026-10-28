@@ -46,7 +46,7 @@ const PROVIDER_URLS: Record<string, string> = {
   custom: "",
 };
 
-const AUTH_ORIGIN = "https://kivora.ubaidullahsaeed.me";
+const AUTH_POLL_MS = 2000;
 
 function detectKeyProvider(key: string): string | null {
   const trimmed = key.trim();
@@ -57,11 +57,9 @@ function detectKeyProvider(key: string): string | null {
   return null;
 }
 
-function signInUrl(callbackPath: string): string {
-  const callback = encodeURIComponent(
-    `${window.location.origin}${callbackPath}`,
-  );
-  return `${AUTH_ORIGIN}/auth?callback=${callback}`;
+/** True when this page is the system-browser side of a desktop sign-in. */
+function isDesktopCallback(): boolean {
+  return new URLSearchParams(window.location.search).get("desktop") === "1";
 }
 
 interface ClerkHandoff {
@@ -120,6 +118,10 @@ export default function SetupPage() {
   const [modelDraft, setModelDraft] = useState<string | null>(null);
   const [apiKey, setApiKey] = useState("");
   const [signInError, setSignInError] = useState<string | null>(null);
+  // Desktop sign-in happens in the system browser; this window waits.
+  const [waitingForBrowser, setWaitingForBrowser] = useState(false);
+  const [manualAuthUrl, setManualAuthUrl] = useState<string | null>(null);
+  const [signedInInBrowser, setSignedInInBrowser] = useState(false);
   const handoffHandled = useRef(false);
 
   const cfg = configQuery.data;
@@ -176,6 +178,12 @@ export default function SetupPage() {
         if (formatted) setProfileNameDraft(formatted);
       }
       void queryClient.invalidateQueries({ queryKey: ["config"] });
+      if (isDesktopCallback()) {
+        // This is the system-browser tab; the Kivora window polls and moves on
+        // by itself, so show a close-the-tab message instead of the wizard.
+        setSignedInInBrowser(true);
+        return;
+      }
       toast.success("Account verified — 7-day free AI unlocked!");
       setStep(1);
     },
@@ -184,6 +192,78 @@ export default function SetupPage() {
       toast.error("Sign in failed", { description: error.message });
     },
   });
+
+  const signInMutation = useMutation({
+    mutationFn: () => api.startSignIn(),
+    onSuccess: (res) => {
+      setSignInError(null);
+      if (res.mode === "in_app") {
+        // Browser mode: this tab can navigate; there is no embedded webview.
+        window.location.href = res.url;
+        return;
+      }
+      setWaitingForBrowser(true);
+      setManualAuthUrl(res.browser_opened ? null : res.url);
+    },
+    onError: (error: Error) => {
+      toast.error("Could not start sign-in", { description: error.message });
+    },
+  });
+
+  // The system browser completes sign-in against this same server; notice the
+  // activated trial and continue the wizard without reloading the window.
+  useEffect(() => {
+    if (!waitingForBrowser) return;
+    let cancelled = false;
+    const check = async () => {
+      try {
+        const latest = await queryClient.fetchQuery({
+          queryKey: ["config"],
+          queryFn: api.config,
+          staleTime: 0,
+        });
+        if (cancelled || !latest.ai.trial_active) return;
+        setWaitingForBrowser(false);
+        setProviderDraft(latest.ai.provider);
+        setModelDraft(latest.ai.model || "openrouter/free");
+        if (!profileNameDraft && latest.ai.clerk_user_email) {
+          const localPart = latest.ai.clerk_user_email.split("@")[0] || "";
+          const formatted =
+            localPart.charAt(0).toUpperCase() +
+            localPart.slice(1).replace(/[._-]+/g, " ");
+          if (formatted) setProfileNameDraft(formatted);
+        }
+        toast.success("Account verified — 7-day free AI unlocked!");
+        setStep(1);
+      } catch {
+        // Keep waiting; the browser may still be open.
+      }
+    };
+    void check();
+    const timer = window.setInterval(() => void check(), AUTH_POLL_MS);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [waitingForBrowser, queryClient, profileNameDraft]);
+
+  // On the browser side of a desktop sign-in there is nothing left to do; try
+  // to close the tab (browsers may refuse) and show the message either way.
+  useEffect(() => {
+    if (!signedInInBrowser) return;
+    const timer = window.setTimeout(() => window.close(), 800);
+    return () => window.clearTimeout(timer);
+  }, [signedInInBrowser]);
+
+  async function copyAuthLink() {
+    if (!manualAuthUrl) return;
+    try {
+      await navigator.clipboard.writeText(manualAuthUrl);
+      toast.success("Sign-in link copied");
+    } catch {
+      toast.error("Could not copy the link — select it and copy manually");
+    }
+  }
 
   // Handle the redirect back from the hosted sign-in page.
   useEffect(() => {
@@ -353,6 +433,25 @@ export default function SetupPage() {
   const customDirMissing =
     workspaceMode === "custom" && !customWorkspaceDir.trim();
 
+  if (signedInInBrowser) {
+    return (
+      <div className="flex min-h-[calc(100dvh-5rem)] items-center justify-center py-6">
+        <div className="w-full max-w-md rounded-2xl border border-border bg-surface-1 p-6 text-center shadow-[var(--k-shadow)]">
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-500">
+            <CheckCircle2 className="h-7 w-7" />
+          </div>
+          <h1 className="text-lg font-semibold text-ink-1">
+            Signed in — return to Kivora
+          </h1>
+          <p className="mt-2 text-xs leading-relaxed text-ink-3">
+            Your free starter AI is active. You can close this browser tab; the
+            Kivora window continues automatically.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex min-h-[calc(100dvh-5rem)] items-center justify-center py-6">
       <div className="w-full max-w-xl overflow-hidden rounded-2xl border border-border bg-surface-1 shadow-[var(--k-shadow)]">
@@ -473,26 +572,76 @@ export default function SetupPage() {
               ) : null}
 
               <div className="pt-1">
-                <Button
-                  type="button"
-                  className="w-full justify-center gap-2 py-3 text-sm font-semibold shadow-md shadow-[#5547f5]/25"
-                  onClick={() => {
-                    window.location.href = signInUrl("/setup?step=1");
-                  }}
-                  disabled={activateMutation.isPending}
-                >
-                  {activateMutation.isPending ? (
-                    <>
-                      <Spinner />
-                      Activating trial...
-                    </>
-                  ) : (
-                    <>
-                      Verify Email &amp; Sign In
-                      <ArrowRight className="h-4 w-4" />
-                    </>
-                  )}
-                </Button>
+                {waitingForBrowser ? (
+                  <div className="space-y-3 rounded-lg border border-[#5547f5]/30 bg-[#5547f5]/5 p-4 text-center">
+                    <div className="flex items-center justify-center gap-2 text-xs font-medium text-ink-1">
+                      <Loader2 className="h-4 w-4 animate-spin text-[#5547f5]" />
+                      Waiting for your browser…
+                    </div>
+                    <p className="text-[11px] leading-relaxed text-ink-3">
+                      Finish signing in with Google or your email in the browser
+                      window that just opened. Kivora continues automatically.
+                    </p>
+                    {manualAuthUrl ? (
+                      <div className="space-y-1.5 text-left">
+                        <p className="text-[11px] font-medium text-ink-2">
+                          No browser opened. Copy this link into one:
+                        </p>
+                        <code className="block break-all rounded-md bg-surface-1 px-2 py-1.5 text-[10px] text-ink-2">
+                          {manualAuthUrl}
+                        </code>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => void copyAuthLink()}
+                        >
+                          Copy link
+                        </Button>
+                      </div>
+                    ) : null}
+                    <div className="flex items-center justify-center gap-2">
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => signInMutation.mutate()}
+                        disabled={signInMutation.isPending}
+                      >
+                        Open sign-in again
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setWaitingForBrowser(false)}
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <Button
+                    type="button"
+                    className="w-full justify-center gap-2 py-3 text-sm font-semibold shadow-md shadow-[#5547f5]/25"
+                    onClick={() => signInMutation.mutate()}
+                    disabled={
+                      signInMutation.isPending || activateMutation.isPending
+                    }
+                  >
+                    {signInMutation.isPending || activateMutation.isPending ? (
+                      <>
+                        <Spinner />
+                        Opening sign-in…
+                      </>
+                    ) : (
+                      <>
+                        Verify Email &amp; Sign In
+                        <ArrowRight className="h-4 w-4" />
+                      </>
+                    )}
+                  </Button>
+                )}
               </div>
             </div>
 

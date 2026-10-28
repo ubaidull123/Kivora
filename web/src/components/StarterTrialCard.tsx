@@ -1,10 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { api, type AIConfig, type ConfigResponse } from "../lib/api";
 import { Badge } from "./ui/Badge";
 import { Button } from "./ui/Button";
 import { Spinner } from "./ui/Spinner";
+
+const AUTH_POLL_MS = 2000;
 
 interface StarterTrialCardProps {
   ai?: AIConfig;
@@ -18,6 +20,52 @@ export function StarterTrialCard({
   onRevoked,
 }: StarterTrialCardProps) {
   const queryClient = useQueryClient();
+  // Desktop sign-in runs in the system browser; this page waits for it.
+  const [waitingForBrowser, setWaitingForBrowser] = useState(false);
+  const [manualAuthUrl, setManualAuthUrl] = useState<string | null>(null);
+
+  const signInMutation = useMutation({
+    mutationFn: () => api.startSignIn(),
+    onSuccess: (res) => {
+      if (res.mode === "in_app") {
+        window.location.href = res.url;
+        return;
+      }
+      setWaitingForBrowser(true);
+      setManualAuthUrl(res.browser_opened ? null : res.url);
+    },
+    onError: (err: Error) => {
+      toast.error("Could not start sign-in", { description: err.message });
+    },
+  });
+
+  useEffect(() => {
+    if (!waitingForBrowser) return;
+    let cancelled = false;
+    const check = async () => {
+      try {
+        const latest = await queryClient.fetchQuery({
+          queryKey: ["config"],
+          queryFn: api.config,
+          staleTime: 0,
+        });
+        if (cancelled || !latest.ai.trial_active) return;
+        setWaitingForBrowser(false);
+        toast.success("7-Day Free Starter AI activated", {
+          description: `Signed in as ${latest.ai.clerk_user_email}. Free models enabled for 7 days.`,
+        });
+        onActivated?.(latest);
+      } catch {
+        // Keep waiting; the browser may still be open.
+      }
+    };
+    void check();
+    const timer = window.setInterval(() => void check(), AUTH_POLL_MS);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [waitingForBrowser, queryClient, onActivated]);
 
   const activateMutation = useMutation({
     mutationFn: (payload: {
@@ -82,10 +130,7 @@ export function StarterTrialCard({
   }, []);
 
   function handleSignInClick() {
-    const callback = encodeURIComponent(
-      window.location.origin + window.location.pathname
-    );
-    window.location.href = `https://kivora.ubaidullahsaeed.me/auth?callback=${callback}`;
+    signInMutation.mutate();
   }
 
   if (ai?.trial_expired) {
@@ -156,12 +201,49 @@ export function StarterTrialCard({
           size="sm"
           variant="secondary"
           onClick={handleSignInClick}
-          disabled={activateMutation.isPending}
+          disabled={activateMutation.isPending || signInMutation.isPending}
         >
-          {activateMutation.isPending ? <Spinner /> : null}
-          Verify Email & Sign In
+          {activateMutation.isPending || signInMutation.isPending ? (
+            <Spinner />
+          ) : null}
+          {waitingForBrowser ? "Waiting for browser…" : "Verify Email & Sign In"}
         </Button>
       </div>
+      {waitingForBrowser ? (
+        <div className="mt-3 space-y-2 rounded-lg border border-[#5547f5]/30 bg-[#5547f5]/5 p-3">
+          <p className="leading-relaxed text-ink-2">
+            Finish signing in in the browser window that just opened. This page
+            continues automatically.
+          </p>
+          {manualAuthUrl ? (
+            <div className="space-y-1.5">
+              <p className="font-medium text-ink-2">
+                No browser opened. Copy this link into one:
+              </p>
+              <code className="block break-all rounded-md bg-surface-1 px-2 py-1.5 text-[10px] text-ink-3">
+                {manualAuthUrl}
+              </code>
+            </div>
+          ) : null}
+          <div className="flex items-center gap-2">
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => signInMutation.mutate()}
+              disabled={signInMutation.isPending}
+            >
+              Open sign-in again
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => setWaitingForBrowser(false)}
+            >
+              Cancel
+            </Button>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

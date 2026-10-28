@@ -90,6 +90,13 @@ export interface FolderPickResponse {
   message?: string | null;
 }
 
+export interface SignInStart {
+  /** "external" means the system browser was opened; poll for completion. */
+  mode: "external" | "in_app";
+  url: string;
+  browser_opened: boolean;
+}
+
 export interface UpdateCheckResponse {
   current_version: string;
   latest_version: string;
@@ -933,6 +940,8 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ initial_dir: initialDir ?? null }),
     }),
+  startSignIn: () =>
+    request<SignInStart>("/api/setup/sign-in", { method: "POST" }),
   checkForUpdates: () =>
     request<UpdateCheckResponse>("/api/updates/check", {
       method: "POST",
