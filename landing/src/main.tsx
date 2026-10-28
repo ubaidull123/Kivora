@@ -32,6 +32,7 @@ const CLERK_PUBLISHABLE_KEY =
 
 const WINDOWS_EXE_URL = "/download/windows";
 const CLI_INSTALL_CMD = "curl -fsSL https://kivora.ubaidullahsaeed.me/install.sh | bash";
+const WIN_CLI_INSTALL_CMD = 'powershell -c "irm https://kivora.ubaidullahsaeed.me/install.ps1 | iex"';
 const CANONICAL_AUTH_ORIGIN = "https://kivora.ubaidullahsaeed.me";
 const IS_VERCEL_HOST = window.location.hostname.endsWith(".vercel.app");
 
@@ -580,18 +581,40 @@ function LandingContent() {
           {/* OS-Specific Hero Action Card */}
           <div className="mt-6 flex flex-col items-center justify-center">
             {heroOS === "windows" && (
-              <div className="flex flex-col items-center gap-3">
-                <a
-                  href={WINDOWS_EXE_URL}
-                  download="Kivora-Setup.exe"
-                  className="inline-flex items-center gap-2.5 rounded-2xl bg-[#5547F5] px-8 py-4 text-sm font-bold text-white shadow-lg shadow-[#5547F5]/25 transition-all transform hover:-translate-y-0.5 hover:bg-[#6355f6]"
-                >
-                  <Download className="h-4 w-4" />
-                  Download for Windows (.exe)
-                </a>
-                <span className="text-xs text-[#8D87B8]">
-                  Direct download · Automatically adds to PATH · Windows 10 & 11
-                </span>
+              <div className="flex flex-col items-center gap-4 w-full max-w-xl">
+                <div className="flex flex-col items-center gap-2">
+                  <a
+                    href={WINDOWS_EXE_URL}
+                    download="Kivora-Setup.exe"
+                    className="inline-flex items-center gap-2.5 rounded-2xl bg-[#5547F5] px-8 py-4 text-sm font-bold text-white shadow-lg shadow-[#5547F5]/25 transition-all transform hover:-translate-y-0.5 hover:bg-[#6355f6]"
+                  >
+                    <Download className="h-4 w-4" />
+                    Download for Windows (.exe)
+                  </a>
+                  <span className="text-xs text-[#8D87B8]">
+                    Direct installer · Adds to Start Menu & PATH · Windows 10 & 11
+                  </span>
+                </div>
+
+                <div className="w-full pt-1">
+                  <div className="relative rounded-2xl border border-[#2E275E] bg-[#120F24] p-3 text-left shadow-lg font-mono text-xs text-[#D9F65E] flex items-center justify-between">
+                    <div className="truncate pr-3 flex items-center gap-2">
+                      <span className="text-[#8D87B8] font-sans text-xs">Terminal:</span>
+                      <code className="truncate">{WIN_CLI_INSTALL_CMD}</code>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => copyCommand(WIN_CLI_INSTALL_CMD)}
+                      className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold text-xs text-white bg-[#5547F5] hover:bg-[#6355f6] transition-colors"
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                      <span>{copiedCmd ? "Copied!" : "Copy"}</span>
+                    </button>
+                  </div>
+                  <p className="mt-2 text-center text-xs text-[#8D87B8]">
+                    If the .exe installer doesn&apos;t run on your PC, paste this into Command Prompt. It automatically creates a Desktop icon so you can open Kivora anytime without the terminal.
+                  </p>
+                </div>
               </div>
             )}
 
@@ -826,6 +849,42 @@ function LandingContent() {
                     </p>
                   </div>
                 </div>
+              </div>
+
+              {/* Terminal CLI Fallback Card for Windows */}
+              <div className="rounded-2xl border border-[#2E275E] bg-[#120F24] p-6 text-left">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+                  <div>
+                    <h4 className="font-semibold text-sm text-white flex items-center gap-2">
+                      <Terminal className="h-4 w-4 text-[#D9F65E]" />
+                      Alternative: Terminal Install (Command Prompt / PowerShell)
+                    </h4>
+                    <p className="text-xs text-[#8D87B8] mt-1">
+                      If the <span className="font-mono text-slate-300">.exe</span> installer is blocked or fails on your machine, paste this command into Command Prompt or PowerShell:
+                    </p>
+                  </div>
+                </div>
+
+                <div className="relative rounded-xl border border-[#201D38] bg-[#0A0817] p-3 font-mono text-xs text-[#D9F65E] flex items-center justify-between">
+                  <div className="truncate pr-3">
+                    <code>{WIN_CLI_INSTALL_CMD}</code>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => copyCommand(WIN_CLI_INSTALL_CMD)}
+                    className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold text-xs text-white bg-[#5547F5] hover:bg-[#6355f6] transition-colors"
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                    <span>{copiedCmd ? "Copied!" : "Copy"}</span>
+                  </button>
+                </div>
+
+                <p className="mt-3 text-xs text-[#8D87B8] flex items-center gap-1.5">
+                  <Sparkles className="h-3.5 w-3.5 text-[#D9F65E] shrink-0" />
+                  <span>
+                    <strong>Only needed for installation:</strong> This command automatically creates a <strong>Desktop icon</strong> and <strong>Start Menu shortcut</strong> so you can open Kivora with a double-click anytime without using the terminal again!
+                  </span>
+                </p>
               </div>
             </div>
           )}
