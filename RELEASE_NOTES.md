@@ -16,6 +16,15 @@
 - **Google accounts are recognised** through Clerk's verified-email flag, so
   OAuth sign-ins hand off instead of stalling on "Please verify your email".
 
+## Support and updates
+
+- **Support reports no longer pretend to be sent.** When remote reporting is
+  not configured in the build, the dialog says the report was saved on this
+  device and offers a prefilled GitHub issue instead of claiming it was filed.
+- **"Check for updates"** no longer reports "you're on the latest version" when
+  the check itself failed; it shows the version you are running and says the
+  check could not complete.
+
 > Google sign-in additionally requires the Clerk callback
 > `https://clerk.ubaidullahsaeed.me/v1/oauth_callback` to be listed in the
 > Google Cloud OAuth client. A `redirect_uri_mismatch` error comes from that

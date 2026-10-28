@@ -14,6 +14,34 @@ export interface SupportReportResult {
   mode: "remote" | "local";
 }
 
+const GITHUB_NEW_ISSUE = "https://github.com/ubaidull123/Kivora/issues/new";
+
+/** A prefilled GitHub issue, used when remote reporting is not configured. */
+export function githubIssueDraftUrl(payload: {
+  kind: SupportReportKind;
+  title: string;
+  description: string;
+  page: string;
+  errorType: string;
+}): string {
+  const isSuggestion = payload.kind === "suggestion";
+  const params = new URLSearchParams({
+    title: `${isSuggestion ? "[Suggestion]" : "[App bug]"} ${payload.title}`,
+    body: [
+      isSuggestion ? "## Suggestion" : "## What happened",
+      payload.description,
+      "",
+      "## App context",
+      `- Page: ${payload.page}`,
+      `- Error type: ${payload.errorType}`,
+      "",
+      "Submitted from Kivora's in-app support report.",
+    ].join("\n"),
+    labels: isSuggestion ? "enhancement" : "bug",
+  });
+  return `${GITHUB_NEW_ISSUE}?${params.toString()}`;
+}
+
 export async function submitSupportReport(
   payload: SupportReportPayload,
 ): Promise<SupportReportResult> {

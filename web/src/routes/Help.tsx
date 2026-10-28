@@ -137,12 +137,21 @@ export default function Help() {
       const result = await api.checkForUpdates();
       setUpdateStatus(result);
     } catch {
+      // Never claim "you're on the latest version" when the check failed.
+      let version = "";
+      try {
+        version = (await api.health()).version;
+      } catch {
+        // Offline is the expected reason; the message below covers it.
+      }
       setUpdateStatus({
-        current_version: "1.0.0",
-        latest_version: "1.0.0",
+        current_version: version || "unknown",
+        latest_version: version || "unknown",
         update_available: false,
         release_url: null,
-        message: "You're on the latest version of Kivora (v1.0.0).",
+        message: version
+          ? `Could not check for updates. You are on Kivora v${version}.`
+          : "Could not check for updates. Check your internet connection and try again.",
       });
     } finally {
       setCheckingUpdates(false);
