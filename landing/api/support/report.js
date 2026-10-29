@@ -156,6 +156,7 @@ export default async function handler(request) {
   }
 
   const token = process.env.GITHUB_SUPPORT_TOKEN || process.env.GITHUB_RELEASE_TOKEN;
+  const tokenSource = process.env.GITHUB_SUPPORT_TOKEN ? "support" : "release";
   const repo = process.env.GITHUB_REPOSITORY || "ubaidull123/Kivora";
   if (!token) {
     return json({ message: "Reporting is not configured on the server." }, 503, origin);
@@ -246,11 +247,20 @@ export default async function handler(request) {
       .json()
       .then((data) => (typeof data?.message === "string" ? data.message : ""))
       .catch(() => "");
+    // Distinguish "cannot see the repository" from "can see it but may not
+    // write issues": a read of the repo itself needs only Metadata access.
+    const repoProbe = await fetch(`https://api.github.com/repos/${repo}`, {
+      headers: authHeaders,
+    })
+      .then((probe) => probe.status)
+      .catch(() => null);
     return json(
       {
         message: "The issue could not be created. Try again later.",
         github_status: response.status,
         github_message: detail,
+        token_source: tokenSource,
+        repo_access: repoProbe,
       },
       502,
       origin,
