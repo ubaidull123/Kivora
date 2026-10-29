@@ -7,3 +7,8 @@
     font-family: "Inter", sans-serif;
   }
 }
+
+.cl-socialButtonsBlockButton,
+.cl-dividerRow {
+  display: none !important;
+}

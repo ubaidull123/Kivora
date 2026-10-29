@@ -22,6 +22,12 @@ import {
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
 export const CALLBACK_STORAGE_KEY = "kivora.auth.callback";
 
+function authHashMode(): "signup" | "signin" {
+  return window.location.hash.replace(/\/+$/, "") === "#signup"
+    ? "signup"
+    : "signin";
+}
+
 /** Only redirect back to the local Kivora app (or this site) with a token. */
 export function safeCallbackTarget(raw: string): string {
   const trimmed = raw.trim();
@@ -70,9 +76,7 @@ export function AuthPage() {
 
   // Existing accounts are the common case on a second device; new users can
   // switch tabs (or follow Clerk's own "Sign up" link).
-  const [authMode, setAuthMode] = useState<"signup" | "signin">(() => {
-    return window.location.hash === "#signup" ? "signup" : "signin";
-  });
+  const [authMode, setAuthMode] = useState<"signup" | "signin">(authHashMode);
   const [callbackParam] = useState<string>(resolveCallback);
   const [redirectUrl, setRedirectUrl] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -89,11 +93,7 @@ export function AuthPage() {
   // Listen to hash changes for tabs
   useEffect(() => {
     const handleHash = () => {
-      if (window.location.hash === "#signin") {
-        setAuthMode("signin");
-      } else if (window.location.hash === "#signup") {
-        setAuthMode("signup");
-      }
+      setAuthMode(authHashMode());
     };
     window.addEventListener("hashchange", handleHash);
     return () => window.removeEventListener("hashchange", handleHash);
@@ -112,8 +112,8 @@ export function AuthPage() {
     if (!isLoaded || !isSignedIn || !user) return;
 
     const emailObj = user.primaryEmailAddress;
-    // Google and other OAuth providers hand back an already-verified address,
-    // whose Clerk status can be "transferable" rather than "verified".
+    // OAuth providers can hand back an already-verified address, whose Clerk
+    // status can be "transferable" rather than "verified".
     const isVerified =
       user.hasVerifiedEmailAddress ||
       emailObj?.verification?.status === "verified";
@@ -122,7 +122,10 @@ export function AuthPage() {
       // Do not redirect unverified users
       return;
     }
-    if (!callbackParam) return;
+    if (!callbackParam) {
+      window.location.replace("/");
+      return;
+    }
 
     let active = true;
 
@@ -180,8 +183,6 @@ export function AuthPage() {
       formResendCodeLink: "text-[#8B7FF8] hover:text-white text-xs font-semibold",
       dividerLine: "bg-[#201D38]",
       dividerText: "text-[#8D87B8] text-xs",
-      socialButtonsBlockButton:
-        "bg-[#1A1636] border border-[#2E275E] text-white hover:bg-[#201D38] text-xs rounded-xl py-2",
       socialButtonsBlockButtonText: "text-white text-xs font-medium",
       otpCodeFieldInput:
         "bg-[#0A0817] border border-[#201D38] text-white font-mono text-lg rounded-xl focus:border-[#5547F5]",
@@ -375,8 +376,7 @@ export function AuthPage() {
                     : "Sign In to Kivora"}
                 </h1>
                 <p className="text-xs text-[#8D87B8] max-w-sm mx-auto">
-                  A 6-digit verification code will be sent to your email.
-                  Verification is required before access is granted.
+                  Use your email and password to create or access your account.
                 </p>
               </div>
 
@@ -466,7 +466,8 @@ export function AuthPage() {
               {/* Security info footer */}
               <div className="text-center space-y-2 pt-2">
                 <p className="text-[11px] text-[#8D87B8]">
-                  🔒 Secured by Clerk. No password required if using email code.
+                  🔒 Secured by Clerk. Your account is protected by email
+                  verification.
                 </p>
                 {callbackParam ? (
                   <a
