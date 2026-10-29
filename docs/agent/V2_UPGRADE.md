@@ -226,3 +226,52 @@ These are token counts of the strings the app builds, not billed invoices.
 Real cost depends on the provider's price, its cache behaviour, and the actual
 number of rounds a model takes. The estimate is useful for comparing versions;
 it is not a promise about a specific bill.
+
+---
+
+# Settings stability and own-key usage
+
+Two bugs surfaced while testing the branch in the app.
+
+## Saving one AI setting reset the rest
+
+`AIConfigUpdate` carries a default for every field, and `update_config` merged
+`model_dump()` whole. Editing the temperature therefore wrote back
+`provider="openai"`, `base_url=""`, `create_per_day=20`,
+`daily_token_cap=100_000` and so on. The patch now contains only fields the
+caller actually sent (`model_fields_set`), and the starter-key model check and
+key-clearing host check only run when their field was included.
+
+## Local quotas blocked people paying with their own key
+
+`ChatService._check_limits` and four duplicated blocks in `AgentService`
+enforced `chat_per_minute`, `summary/breakdown/plan/create_per_minute`,
+`create_per_day` and `daily_token_cap` regardless of whose key was in use.
+Those quotas exist to protect Kivora's hosted starter proxy; on a personal
+key the student pays the provider directly.
+
+- `_quotas_apply()` (agents) and a matching early return in chat skip every
+  local quota when the stored key is a personal key. Behaviour is unchanged
+  for the starter trial.
+- The agent's own bounds still apply: 8 tool calls, recursion limit, wall
+  clock, and approval interrupts.
+
+## A warning instead of a wall
+
+`ConfigOut.ai` now carries `input_tokens_today`, `output_tokens_today` and
+`usage_notice`. Above `USAGE_NOTICE_TOKENS` (1.5M) on a personal key the
+notice says how much has been used and that nothing is being blocked. It is
+shown as a dismissible, once-a-day banner in Chat and Settings.
+
+## Error message that names the field
+
+The API wrapped every validation failure as "Some settings are out of range",
+hiding the reason. The client now shows `detail.errors[0].message`, e.g.
+"Free starter access only allows free models (:free or openrouter/free)."
+
+## Tests
+
+`tests/test_ai_usage.py` covers: partial update preserves other fields,
+personal key is never rate-limited, starter key still is, usage notice appears
+above the threshold and stays silent below it and on the trial, and editing a
+setting does not delete the stored key.

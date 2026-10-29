@@ -35,6 +35,10 @@ export interface AIConfig {
   trial_active?: boolean;
   trial_expired?: boolean;
   trial_days_remaining?: number;
+  /** Tokens spent today; informational, never a limit on a personal key. */
+  input_tokens_today?: number;
+  output_tokens_today?: number;
+  usage_notice?: string | null;
   free_models?: string[];
 }
 

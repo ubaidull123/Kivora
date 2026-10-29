@@ -19,6 +19,7 @@ from sqlalchemy import func, select
 from kivora.ai.provider import (
     AIUnavailableError,
     build_model,
+    is_starter_key,
     prompt_hash,
     provider_requires_key,
     redact,
@@ -240,6 +241,16 @@ class AIDisabledError(RuntimeError):
 
 class AIProviderError(RuntimeError):
     pass
+
+
+def _quotas_apply() -> bool:
+    """Local quotas protect the hosted starter proxy, nothing else.
+
+    With a personal provider key the student pays their provider directly, so
+    Kivora keeps no ceiling of its own; usage is reported as a notice instead.
+    """
+    key = secrets.get_api_key()
+    return not (key and not is_starter_key(key))
 
 
 class AgentQuotaError(RuntimeError):
@@ -473,7 +484,7 @@ class AgentService:
         day_start = day_start_utc(local_today(timezone), timezone)
         with self.context.db.session() as session:
             since = utcnow() - timedelta(minutes=1)
-            if (
+            if _quotas_apply() and (
                 self._recent_count(session, "summarize", since)
                 >= config.summary_per_minute
             ):
@@ -488,7 +499,7 @@ class AgentService:
                 raise AgentQuotaError(
                     "rate_limited", 60, "Too many summaries. Try again in a minute."
                 )
-            if self._daily_tokens(session, day_start) >= config.daily_token_cap:
+            if _quotas_apply() and self._daily_tokens(session, day_start) >= config.daily_token_cap:
                 self._record_rate_limit(
                     "summarize",
                     "note",
@@ -639,7 +650,7 @@ class AgentService:
         day_start = day_start_utc(local_today(timezone), timezone)
         with self.context.db.session() as session:
             since = utcnow() - timedelta(minutes=1)
-            if (
+            if _quotas_apply() and (
                 self._recent_count(session, "breakdown", since)
                 >= config.breakdown_per_minute
             ):
@@ -656,7 +667,7 @@ class AgentService:
                     60,
                     "Too many breakdowns. Try again in a minute.",
                 )
-            if self._daily_tokens(session, day_start) >= config.daily_token_cap:
+            if _quotas_apply() and self._daily_tokens(session, day_start) >= config.daily_token_cap:
                 self._record_rate_limit(
                     "breakdown",
                     "assignment",
@@ -830,7 +841,7 @@ class AgentService:
         day_start = day_start_utc(local_today(timezone), timezone)
         with self.context.db.session() as session:
             since = utcnow() - timedelta(minutes=1)
-            if (
+            if _quotas_apply() and (
                 self._recent_count(session, "plan", since)
                 >= config.plan_per_minute
             ):
@@ -845,7 +856,7 @@ class AgentService:
                 raise AgentQuotaError(
                     "rate_limited", 60, "Too many plans. Try again in a minute."
                 )
-            if self._daily_tokens(session, day_start) >= config.daily_token_cap:
+            if _quotas_apply() and self._daily_tokens(session, day_start) >= config.daily_token_cap:
                 self._record_rate_limit(
                     "plan",
                     "assignment",
@@ -1005,7 +1016,7 @@ class AgentService:
                 "create",
                 day_start,
             )
-            if per_minute >= config.create_per_minute:
+            if _quotas_apply() and per_minute >= config.create_per_minute:
                 self._record_rate_limit(
                     "create",
                     None,
@@ -1017,7 +1028,7 @@ class AgentService:
                 raise AgentQuotaError(
                     "rate_limited", 60, "Too many Create requests. Try again in a minute."
                 )
-            if per_day >= config.create_per_day:
+            if _quotas_apply() and per_day >= config.create_per_day:
                 self._record_rate_limit(
                     "create",
                     None,
@@ -1031,7 +1042,7 @@ class AgentService:
                     3600,
                     "You have used today's Create allowance.",
                 )
-            if self._daily_tokens(session, day_start) >= config.daily_token_cap:
+            if _quotas_apply() and self._daily_tokens(session, day_start) >= config.daily_token_cap:
                 self._record_rate_limit(
                     "create",
                     None,

@@ -38,6 +38,7 @@ from kivora.agent.runtime import (
 from kivora.ai.provider import (
     AIUnavailableError,
     build_model,
+    is_starter_key,
     provider_requires_key,
     redact,
 )
@@ -923,6 +924,12 @@ class ChatService:
         return max(60, int((next_day - utcnow()).total_seconds()))
 
     def _check_limits(self) -> None:
+        # These quotas exist to protect Kivora's hosted starter proxy. With the
+        # student's own provider key (or a local model) they pay the provider
+        # directly, so the app must not add its own ceiling on top.
+        stored_key = secrets.get_api_key()
+        if stored_key and not is_starter_key(stored_key):
+            return
         config = self.context.config.ai
         now = utcnow()
         timezone = timezone_or_utc(self.context.config.timezone)

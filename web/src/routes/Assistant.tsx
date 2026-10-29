@@ -45,6 +45,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { ChatMarkdown } from "../components/ChatMarkdown";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { AiUsageNotice } from "../components/AiUsageNotice";
 import { PageHeader } from "../components/PageHeader";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
@@ -2039,6 +2040,8 @@ export default function AssistantPage() {
           </div>
         }
       />
+
+      <AiUsageNotice ai={config.data?.ai} />
 
       {!aiEnabled ? (
         <div className="rounded-xl border border-warn/30 bg-warn-soft/50 px-4 py-3 text-sm text-warn flex items-center justify-between">

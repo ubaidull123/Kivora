@@ -22,6 +22,7 @@ import { SectionHeader } from "../components/ui/Card";
 import { useTheme, type Theme } from "../lib/theme";
 import { probeSandbox } from "../lib/sandbox/runner";
 import { Badge } from "../components/ui/Badge";
+import { AiUsageNotice } from "../components/AiUsageNotice";
 import { Button } from "../components/ui/Button";
 import { Field, Input, Select } from "../components/ui/Input";
 import { Spinner } from "../components/ui/Spinner";
@@ -438,6 +439,7 @@ function SettingsForm({
                 description="Use any OpenAI-compatible endpoint. The key is stored in the OS credential manager, never in the database."
               />
                         <div className="space-y-4">
+              <AiUsageNotice ai={config.ai} />
               <div className="flex flex-wrap items-center gap-2">
                 <Badge variant="success" dot>
                   Always on
