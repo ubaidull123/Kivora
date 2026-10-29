@@ -148,6 +148,10 @@ class SupportReportRequest(BaseModel):
     description: str = Field(min_length=8, max_length=3000)
     page: str = Field(default="/", max_length=200)
     error_type: str = Field(default="UserReport", max_length=80)
+    # Who filed it, so a maintainer can follow up. Optional: the app sends the
+    # signed-in account when there is one.
+    reporter_name: str = Field(default="", max_length=80)
+    reporter_email: str = Field(default="", max_length=254)
 
 
 class SupportReportOut(BaseModel):

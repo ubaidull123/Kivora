@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build && mkdir -p dist/auth && cp dist/index.html dist/auth/index.html && cp dist/index.html dist/auth.html",
+    "build": "tsc && vite build && mkdir -p dist/auth dist/admin && cp dist/index.html dist/auth/index.html && cp dist/index.html dist/auth.html && cp dist/index.html dist/admin/index.html && cp dist/index.html dist/admin.html",
     "preview": "vite preview",
     "test": "node --test test/*.test.js"
   },

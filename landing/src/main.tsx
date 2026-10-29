@@ -7,6 +7,7 @@ import {
   UserButton,
 } from "@clerk/clerk-react";
 import { AuthPage, CALLBACK_STORAGE_KEY, safeCallbackTarget } from "./AuthPage";
+import { AdminReports } from "./AdminReports";
 import {
   Apple,
   BookOpen,
@@ -1139,13 +1140,15 @@ export default function App() {
   const isAuthRoute =
     window.location.pathname.startsWith("/auth") ||
     window.location.pathname.startsWith("/auth.html");
+  const isAdminRoute = window.location.pathname.startsWith("/admin");
 
   // Clerk production keys are bound to ubaidullahsaeed.me and its subdomains,
   // so the sign-in page has to be served from there. Everyone (including
   // older desktop builds that still open the *.vercel.app URL) is bounced to
   // the canonical origin with the callback parameters intact.
   const needsCanonicalAuth =
-    isAuthRoute && window.location.hostname.endsWith(".vercel.app");
+    (isAuthRoute || isAdminRoute) &&
+    window.location.hostname.endsWith(".vercel.app");
 
   useEffect(() => {
     if (!needsCanonicalAuth) return;
@@ -1159,7 +1162,7 @@ export default function App() {
   // to /auth so the local app receives its hand-off instead of a dead end on
   // the marketing page. Any Clerk callback parameters are preserved.
   useEffect(() => {
-    if (isAuthRoute) return;
+    if (isAuthRoute || isAdminRoute) return;
     let stored = "";
     try {
       stored = window.sessionStorage.getItem(CALLBACK_STORAGE_KEY) || "";
@@ -1176,12 +1179,14 @@ export default function App() {
     const params = new URLSearchParams(window.location.search);
     params.set("callback", target);
     window.location.replace(`/auth?${params.toString()}`);
-  }, [isAuthRoute]);
+  }, [isAuthRoute, isAdminRoute]);
 
   const content = needsCanonicalAuth ? (
     <div className="flex min-h-screen items-center justify-center bg-[#070512] text-sm text-[#8D87B8]">
       Redirecting to secure sign-in…
     </div>
+  ) : isAdminRoute ? (
+    <AdminReports />
   ) : isAuthRoute ? (
     <AuthPage />
   ) : (

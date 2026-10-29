@@ -1,3 +1,18 @@
+# Kivora 0.1.6 — Release Notes
+
+## Support reports arrive without leaving the app
+
+- **No more GitHub detour.** "Report an issue" and "Send a suggestion" now post
+  to the Kivora support service, which files the report in the private review
+  queue. The form confirms with the issue number instead of opening a browser.
+- **Reports carry who sent them.** A signed-in user's name and account email
+  are attached; signed-out users can leave an email if they want a reply.
+  Nothing else is sent — no files, chat content, or API keys.
+- **Duplicates fold together.** An identical summary adds a note to the open
+  report instead of opening a twin issue.
+- **Nothing is lost when the service is unreachable.** A failed send is saved
+  on the machine instead, and the dialog says so.
+
 # Kivora 0.1.5 — Release Notes
 
 ## Sign-up and sign-in

@@ -95,9 +95,20 @@ export async function handle(request, env) {
 
   const page = body.page.startsWith("/") ? body.page : "/";
   const errorType = body.error_type.replace(/[\r\n]/g, " ").trim() || "Error";
+  const reporterName =
+    typeof body.reporter_name === "string"
+      ? body.reporter_name.replace(/[\r\n]/g, " ").trim().slice(0, 80)
+      : "";
+  const reporterEmail =
+    typeof body.reporter_email === "string"
+      ? body.reporter_email.trim().toLowerCase().slice(0, 254)
+      : "";
   const isSuggestion = errorType.toLowerCase() === "suggestion";
   const issuePrefix = isSuggestion ? "[Suggestion]" : "[App bug]";
   const issueLabels = isSuggestion ? ["enhancement"] : ["bug"];
+  const reportedBy = reporterEmail
+    ? `${reporterName || "Kivora user"} <${reporterEmail}>`
+    : reporterName || "Not signed in";
   const issueBody = [
     isSuggestion ? "## Suggestion" : "## What happened",
     body.description.trim(),
@@ -106,6 +117,7 @@ export async function handle(request, env) {
     `- Page: ${page}`,
     `- Error type: ${errorType}`,
     `- Reported: ${new Date().toISOString()}`,
+    `- Reported by: ${reportedBy}`,
     "",
     "Submitted from Kivora's in-app support report. No files, chat content, or API credentials were attached.",
   ].join("\n");

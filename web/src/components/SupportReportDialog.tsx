@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { ExternalLink } from "lucide-react";
+import { api } from "../lib/api";
 import {
   githubIssueDraftUrl,
   submitSupportReport,
@@ -57,12 +59,22 @@ export function SupportReportDialog({
   const [error, setError] = useState("");
   const [result, setResult] = useState<SupportReportResult | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [contactEmail, setContactEmail] = useState("");
+  const config = useQuery({ queryKey: ["config"], queryFn: api.config });
   const apiUrl = import.meta.env.VITE_SUPPORT_API_URL?.trim();
   const siteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY?.trim();
-  const remoteConfigured = Boolean(apiUrl && siteKey);
+  // The hosted endpoint is always reachable in a packaged build, so the
+  // security widget is one of the two protections, not a precondition.
+  const remoteConfigured = Boolean(apiUrl || import.meta.env.PROD);
+  const challengeRequired = Boolean(siteKey);
+
+  // Signed-in users are identified for us; everyone else can leave an address.
+  const signedInEmail = config.data?.ai.clerk_user_email?.trim() ?? "";
+  const reporterName = config.data?.profile_name?.trim() ?? "";
+  const reporterEmail = signedInEmail || contactEmail.trim();
 
   useEffect(() => {
-    if (!remoteConfigured || !challengeRef.current || !siteKey) return;
+    if (!remoteConfigured || !challengeRequired || !challengeRef.current || !siteKey) return;
     let widgetId: string | undefined;
     const render = () => {
       if (!window.turnstile || !challengeRef.current || widgetId) return;
@@ -94,7 +106,7 @@ export function SupportReportDialog({
       script?.removeEventListener("load", render);
       if (widgetId) window.turnstile?.remove(widgetId);
     };
-  }, [remoteConfigured, siteKey]);
+  }, [remoteConfigured, challengeRequired, siteKey]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -113,6 +125,7 @@ export function SupportReportDialog({
               ? "UserReport"
               : errorType,
         captchaToken,
+        reporter: { name: reporterName, email: reporterEmail },
       });
       setResult(res);
     } catch (cause) {
@@ -264,9 +277,37 @@ export function SupportReportDialog({
                   className="w-full resize-y rounded-xl border border-border bg-paper px-3 py-2 text-sm leading-5 text-ink-1 outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
                 />
               </label>
-              {remoteConfigured ? (
+              {challengeRequired ? (
                 <div ref={challengeRef} aria-label="Security check" />
               ) : null}
+              <div className="rounded-xl border border-border bg-surface-2/60 px-3 py-2.5 text-[11px] leading-5 text-ink-3">
+                {signedInEmail ? (
+                  <p>
+                    Reporting as{" "}
+                    <span className="font-medium text-ink-1">
+                      {reporterName || "Kivora user"}
+                    </span>{" "}
+                    <span className="font-mono">{signedInEmail}</span>
+                  </p>
+                ) : (
+                  <label className="block space-y-1">
+                    <span className="font-medium text-ink-2">
+                      Your email (optional)
+                    </span>
+                    <input
+                      type="email"
+                      value={contactEmail}
+                      onChange={(event) => setContactEmail(event.target.value)}
+                      placeholder="you@example.com"
+                      className="h-8 w-full rounded-lg border border-border bg-paper px-2.5 text-xs text-ink-1 outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
+                    />
+                    <span className="block">
+                      Leave it if you want a reply. Without it the report is
+                      anonymous.
+                    </span>
+                  </label>
+                )}
+              </div>
               {error ? (
                 <p
                   role="alert"
@@ -276,8 +317,9 @@ export function SupportReportDialog({
                 </p>
               ) : null}
               <p className="text-[11px] leading-5 text-ink-3">
-                Only your summary, description, page, and time are included.
-                Course files, chat content, and API keys are never attached.
+                Your summary, description, page, time and the details above are
+                sent. Course files, chat content, and API keys are never
+                attached.
               </p>
               <div className="flex justify-end gap-2 pt-1">
                 <Button variant="secondary" onClick={onClose}>
@@ -287,7 +329,7 @@ export function SupportReportDialog({
                   type="submit"
                   disabled={
                     submitting ||
-                    (remoteConfigured && !captchaToken) ||
+                    (challengeRequired && !captchaToken) ||
                     title.trim().length < 4 ||
                     description.trim().length < 8
                   }

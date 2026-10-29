@@ -1,5 +1,11 @@
 export type SupportReportKind = "issue" | "suggestion" | "crash";
 
+/** Who is reporting, so a maintainer can follow up. */
+export interface SupportReporter {
+  name: string;
+  email: string;
+}
+
 export interface SupportReportPayload {
   kind?: SupportReportKind;
   title: string;
@@ -7,6 +13,7 @@ export interface SupportReportPayload {
   page: string;
   errorType: string;
   captchaToken: string;
+  reporter: SupportReporter;
 }
 
 export interface SupportReportResult {
@@ -15,6 +22,20 @@ export interface SupportReportResult {
 }
 
 const GITHUB_NEW_ISSUE = "https://github.com/ubaidull123/Kivora/issues/new";
+
+/**
+ * Where reports go. The packaged app ships with the hosted endpoint so a
+ * report becomes an issue without the user leaving Kivora; a source checkout
+ * keeps the local-only behaviour unless it is pointed somewhere explicitly.
+ */
+export function supportEndpoint(): string {
+  const configured = import.meta.env.VITE_SUPPORT_API_URL?.trim();
+  // A configured endpoint is the Cloudflare worker, whose route is /report.
+  if (configured) return `${configured.replace(/\/$/, "")}/report`;
+  return import.meta.env.PROD
+    ? "https://kivora.ubaidullahsaeed.me/api/support/report"
+    : "";
+}
 
 /** A prefilled GitHub issue, used when remote reporting is not configured. */
 export function githubIssueDraftUrl(payload: {
@@ -45,43 +66,51 @@ export function githubIssueDraftUrl(payload: {
 export async function submitSupportReport(
   payload: SupportReportPayload,
 ): Promise<SupportReportResult> {
-  const endpoint = import.meta.env.VITE_SUPPORT_API_URL?.trim();
-  const siteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY?.trim();
+  const endpoint = supportEndpoint();
 
-  if (endpoint && siteKey) {
-    let response: Response;
-    try {
-      response = await fetch(`${endpoint.replace(/\/$/, "")}/report`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: payload.title,
-          description: payload.description,
-          page: payload.page,
-          error_type:
-            payload.kind === "suggestion" ? "Suggestion" : payload.errorType,
-          captcha_token: payload.captchaToken,
-        }),
-      });
-    } catch {
-      throw new Error(
-        "Could not reach Kivora support. Try again in a moment.",
-      );
-    }
-
-    const data = (await response.json().catch(() => ({}))) as {
-      issue_number?: number;
-      message?: string;
-    };
-    if (!response.ok || !data.issue_number) {
-      throw new Error(
-        data.message ?? "The issue could not be created. Try again.",
-      );
-    }
-    return { issueNumber: data.issue_number, mode: "remote" };
+  if (endpoint) {
+    // A report must never be lost because the hosted service is down: a failed
+    // send falls through to the local copy below.
+    const sent = await sendRemote(endpoint, payload).catch(() => null);
+    if (sent) return sent;
   }
 
-  // Fallback to local backend persistence when remote Turnstile/Worker is not configured
+  return saveLocal(payload);
+}
+
+async function sendRemote(
+  endpoint: string,
+  payload: SupportReportPayload,
+): Promise<SupportReportResult> {
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      title: payload.title,
+      description: payload.description,
+      page: payload.page,
+      error_type:
+        payload.kind === "suggestion" ? "Suggestion" : payload.errorType,
+      captcha_token: payload.captchaToken,
+      reporter_name: payload.reporter.name,
+      reporter_email: payload.reporter.email,
+    }),
+  });
+
+  const data = (await response.json().catch(() => ({}))) as {
+    issue_number?: number;
+  };
+  if (!response.ok || !data.issue_number) {
+    throw new Error("The hosted service did not accept the report.");
+  }
+  return { issueNumber: data.issue_number, mode: "remote" };
+}
+
+async function saveLocal(
+  payload: SupportReportPayload,
+): Promise<SupportReportResult> {
+  // The local server records the report and, when it happens to hold a GitHub
+  // token, opens the issue itself.
   let localResp: Response;
   try {
     localResp = await fetch("/api/support/report", {
@@ -94,6 +123,8 @@ export async function submitSupportReport(
         page: payload.page,
         error_type:
           payload.kind === "suggestion" ? "Suggestion" : payload.errorType,
+        reporter_name: payload.reporter.name,
+        reporter_email: payload.reporter.email,
       }),
     });
   } catch {

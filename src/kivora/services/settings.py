@@ -807,6 +807,11 @@ def save_support_report(context: AppContext, payload: SupportReportRequest) -> S
     clean_description = redact(payload.description.strip())
     page = payload.page.strip() or "/"
     error_type = payload.error_type.strip() or "UserReport"
+    # The reporter's own details are kept as given: they are the point of the
+    # field, and the report is stored on the user's machine and in a private
+    # repository. Only free-text the user wrote is redacted.
+    reporter_name = payload.reporter_name.strip()[:80]
+    reporter_email = payload.reporter_email.strip().lower()[:254]
 
     github_issue_number: int | None = None
     github_issue_url: str | None = None
@@ -840,6 +845,12 @@ def save_support_report(context: AppContext, payload: SupportReportRequest) -> S
                     f"- Page: {page}",
                     f"- Error type: {error_type}",
                     f"- Reported: {now.isoformat()}",
+                    (
+                        f"- Reported by: {reporter_name or 'Kivora user'} "
+                        f"<{reporter_email}>"
+                        if reporter_email
+                        else f"- Reported by: {reporter_name or 'Not signed in'}"
+                    ),
                     "",
                     "Submitted from Kivora's in-app support report. No files, chat content, or API credentials were attached.",
                 ]
@@ -883,6 +894,8 @@ def save_support_report(context: AppContext, payload: SupportReportRequest) -> S
         "description": clean_description,
         "page": page,
         "error_type": error_type,
+        "reporter_name": reporter_name,
+        "reporter_email": reporter_email,
         "github_issue_number": github_issue_number,
         "github_issue_url": github_issue_url,
         "created_at": now.isoformat(),

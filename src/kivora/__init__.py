@@ -2,7 +2,7 @@
 
 import os
 
-__version__ = "0.1.5"
+__version__ = "0.1.6"
 
 # Kivora promises no telemetry: never let an inherited LangSmith/LangChain
 # tracing variable ship workspace content to a third party.
