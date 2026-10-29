@@ -240,7 +240,13 @@ export default async function handler(request) {
   }
 
   if (!response.ok) {
-    return json({ message: "The issue could not be created. Try again later." }, 502, origin);
+    // Status only: enough to tell a permission problem from an outage, without
+    // leaking anything about the token.
+    return json(
+      { message: "The issue could not be created. Try again later.", github_status: response.status },
+      502,
+      origin,
+    );
   }
   const issue = await response.json().catch(() => null);
   if (!issue || !Number.isInteger(issue.number)) {
