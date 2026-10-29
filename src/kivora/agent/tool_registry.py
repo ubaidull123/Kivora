@@ -82,9 +82,9 @@ def artifact_verdict(
 
 def _safe_json(value: object) -> str:
     try:
-        return json.dumps(value, ensure_ascii=False)
+        return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
     except (TypeError, ValueError):
-        return json.dumps({"error": "The tool returned an unreadable result."})
+        return json.dumps({"error": "The tool returned an unreadable result."}, separators=(",", ":"))
 
 
 class ToolRegistry:

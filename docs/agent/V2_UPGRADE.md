@@ -173,3 +173,56 @@ explicit "this is missing from the context" instead of a guess.
    repeats.
 5. **Artifact auto-repair** for the two most common adapter failures — empty
    document body and missing title — before considering model-based review.
+
+---
+
+# Cost with the user's own key
+
+`uv run python scripts/estimate_agent_cost.py` measures the pieces that leave
+the app. Tokens are estimated at 4 characters per token.
+
+## What one request contains
+
+| Piece | Size |
+|---|---|
+| Ask system prompt | ≈ 1,100 chars |
+| Work system prompt | ≈ 2,369 chars |
+| Tool schemas, all 34 | ≈ 20,523 chars |
+| Tool schemas, scoped (question / report) | ≈ 10,766 / 7,788 chars |
+| Context ceiling | 12,000 chars |
+| History ceiling | 20,000 chars (last 20 messages) |
+
+## What that costs
+
+- **Ask question:** ≈ **1,800 input tokens** (system + a typical 4k-char note
+    + short history), plus 250–600 output tokens. At an illustrative
+    $0.15/M input rate that is about **$0.0003**.
+- **Work run with 8 tool rounds:** ≈ **38,900 input tokens** scoped, versus
+  ≈ **64,400** before this pass — **40% less**. The saving compounds because
+  every tool round re-sends the transcript, including the tool schemas.
+- Tool results are now compact JSON (≈9% smaller each), and they accumulate
+  across rounds.
+
+## Why the prefix matters
+
+The system prompt and tool definitions form a stable prefix that most hosted
+providers cache and bill at a reduced rate. Scoping the tool menu makes that
+prefix both smaller and more likely to stay identical between calls, so cached
+runs see a larger benefit than the raw per-call numbers suggest.
+
+## What still dominates
+
+1. **Long conversations** — history is capped at 20k chars, which is the
+   biggest single block once a chat has 20+ messages. Conversation summaries
+   exist; wiring them into the prompt for older messages is the next win.
+2. **Large notes in context** — the 12k-char context ceiling is generous. A
+   relevance-filtered slice would cut typical questions further.
+3. **Tool round count** — the tool budget is 8 calls. Each is a full prompt.
+   A cheap-model-specific budget of 5–6 would cut cost at some capability risk.
+
+## Honest caveat
+
+These are token counts of the strings the app builds, not billed invoices.
+Real cost depends on the provider's price, its cache behaviour, and the actual
+number of rounds a model takes. The estimate is useful for comparing versions;
+it is not a promise about a specific bill.
