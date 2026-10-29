@@ -240,10 +240,18 @@ export default async function handler(request) {
   }
 
   if (!response.ok) {
-    // Status only: enough to tell a permission problem from an outage, without
-    // leaking anything about the token.
+    // Status plus GitHub's own wording: enough to tell a missing permission
+    // from an outage. It never contains the token itself.
+    const detail = await response
+      .json()
+      .then((data) => (typeof data?.message === "string" ? data.message : ""))
+      .catch(() => "");
     return json(
-      { message: "The issue could not be created. Try again later.", github_status: response.status },
+      {
+        message: "The issue could not be created. Try again later.",
+        github_status: response.status,
+        github_message: detail,
+      },
       502,
       origin,
     );
