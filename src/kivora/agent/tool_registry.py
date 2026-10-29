@@ -57,6 +57,29 @@ logger = logging.getLogger(__name__)
 MAX_NOTE_CHARS = 12_000
 
 
+def artifact_verdict(
+    validation: dict[str, Any] | None, notice: str | None
+) -> tuple[bool, list[str], str | None]:
+    """Turn an adapter's validation into something a model cannot misread.
+
+    A file that exists but fails its own checks is not a success. The verdict
+    is stated explicitly and the notice tells the model what to say, because
+    cheap models otherwise report completion from the mere presence of a path.
+    """
+    payload = validation if isinstance(validation, dict) else {}
+    verified = payload.get("ok") is True
+    errors = [str(item) for item in (payload.get("errors") or [])][:5]
+    if verified:
+        return True, [], notice
+    detail = "; ".join(errors) if errors else "no details were reported"
+    return (
+        False,
+        errors,
+        f"The file was created but failed validation ({detail}). Tell the student "
+        "it needs attention and what failed; do not claim it succeeded.",
+    )
+
+
 def _safe_json(value: object) -> str:
     try:
         return json.dumps(value, ensure_ascii=False)
@@ -575,6 +598,9 @@ class ToolRegistry:
                         stored_artifact.chat_run_id = run_id
                         session.commit()
 
+                verified, validation_errors, notice = artifact_verdict(
+                    response.artifact.validation, response.notice
+                )
                 return _safe_json({
                     "artifact": {
                         "id": response.artifact.id,
@@ -587,8 +613,10 @@ class ToolRegistry:
                         "download_url": response.artifact.download_url,
                         "validation": response.artifact.validation,
                     },
+                    "verified": verified,
+                    "validation_errors": validation_errors,
                     "ai_used": response.ai_used,
-                    "notice": response.notice,
+                    "notice": notice,
                 })
 
             return guard.run(

@@ -24,6 +24,7 @@ from kivora.agent.config import (
 from kivora.agent.guard import ToolLoopGuard
 from kivora.agent.prompts import work_system_prompt
 from kivora.agent.receipts import ReceiptStore
+from kivora.agent.tool_selection import ToolSelection, select_tools
 from kivora.ai.provider import redact
 from kivora.core.context import AppContext
 
@@ -168,6 +169,10 @@ class WorkAgentRuntime:
         self._usage_by_message: dict[str, tuple[int, int]] = {}
         # An approved plan pre-authorizes its declared deliverables.
         self._plan_scope = plan_scope
+        # Chosen once per run from the request, then reused when an approval
+        # resume rebuilds the agent.
+        self._selection: ToolSelection | None = None
+        self._request_text = ""
         self._allowed_formats = {
             str(item.get("format"))
             for item in (plan_scope or {}).get("deliverables", [])
@@ -237,6 +242,15 @@ class WorkAgentRuntime:
         input_text: str | None,
         resume_decisions: list[dict[str, Any]] | None,
     ) -> WorkOutcome:
+        if input_text is not None:
+            self._request_text = input_text
+            self._selection = select_tools(
+                input_text,
+                context_type=self.context_type,
+            )
+        # A resume carries no new request text (and may rebuild this runtime).
+        # Never narrow the menu there: the pending tool call must be found, or
+        # an approved action would silently never run.
         if not isinstance(self.model, BaseChatModel):
             raise WorkToolCallingUnsupported(
                 "This model cannot call tools. Choose a tool-capable model "
@@ -383,10 +397,13 @@ class WorkAgentRuntime:
         except Exception:  # noqa: BLE001
             logger.debug("Could not read final Deep Agents state", exc_info=True)
 
+        selection = self._selection
         result: dict[str, Any] = {
             "action": "deep_agent",
             "plan": self._plan,
             "tool_count": self._tool_count,
+            "tool_profile": selection.profile if selection else "all",
+            "tools_bound": len(selection.names) if selection else 0,
             "guard_calls": self.guard.calls,
             "budget_stopped": self._budget_stopped,
             "input_tokens": input_tokens,
@@ -713,7 +730,17 @@ class WorkAgentRuntime:
             cancel_event=self.cancel_event,
             emit_progress=progress,
         )
-        return registry.build_tools()
+        tools = registry.build_tools()
+        selection = self._selection
+        if selection is None:
+            # Resumed run (or a caller that supplied no request): bind all.
+            return tools
+        if not selection.restricted:
+            return tools
+        chosen = [item for item in tools if getattr(item, "name", "") in selection.names]
+        # A selection that matches nothing would leave the agent blind; fall
+        # back to the full menu rather than degrade into a frozen run.
+        return chosen or tools
 
     def _system_prompt(self) -> str:
         return work_system_prompt(

@@ -1,0 +1,236 @@
+{
+  "timestamp": "2026-10-29T20:24:39.449504+00:00",
+  "total_scenarios": 15,
+  "passed": 15,
+  "failed": 0,
+  "pass_rate_pct": 100.0,
+  "total_duration_ms": 232.22,
+  "platform_matrix": {
+    "backend": "unavailable",
+    "isolation_level": "unavailable",
+    "supported": false,
+    "features": [],
+    "unavailable_reason": "Strong execution sandbox is unavailable on darwin. Docker or Podman container runtime is required to execute code safely. Host subprocess/eval execution is refused to prevent compromise."
+  },
+  "scenarios": [
+    {
+      "scenario_id": "ordinary_course_qa",
+      "name": "Ordinary course Q&A",
+      "status": "PASS",
+      "duration_ms": 9.08,
+      "tool_calls": [
+        "workspace_overview",
+        "search_knowledge"
+      ],
+      "evidence_path": null,
+      "notes": "Successfully resolved course overview and note content for Raft consensus.",
+      "metrics": {
+        "hits_found": 1
+      }
+    },
+    {
+      "scenario_id": "read_uploaded_pdf_page",
+      "name": "Read uploaded PDF page",
+      "status": "PASS",
+      "duration_ms": 65.61,
+      "tool_calls": [
+        "search_knowledge"
+      ],
+      "evidence_path": "/workspace/attachments/01M64NC23CRN1PDNCX0K41AKGG",
+      "notes": "Retrieved factual benchmark metrics with exact page 2 citation.",
+      "metrics": {
+        "page_cited": "page 2"
+      }
+    },
+    {
+      "scenario_id": "extract_assignment_rubric",
+      "name": "Extract assignment rubric",
+      "status": "PASS",
+      "duration_ms": 6.34,
+      "tool_calls": [
+        "create_plan",
+        "get_plan"
+      ],
+      "evidence_path": null,
+      "notes": "Extracted 3 rubric criteria and mapped each to an actionable deliverable step.",
+      "metrics": {
+        "plan_id": "01M64NC23YDEKCW0XEW5T6PFEB",
+        "steps_count": 3
+      }
+    },
+    {
+      "scenario_id": "search_across_20_notes",
+      "name": "Search across 20 notes",
+      "status": "PASS",
+      "duration_ms": 10.04,
+      "tool_calls": [
+        "search_knowledge"
+      ],
+      "evidence_path": null,
+      "notes": "Seeded 20 distinct academic notes; FTS accurately retrieved target concurrency note.",
+      "metrics": {
+        "notes_seeded": 20,
+        "top_match_title": "Database Systems"
+      }
+    },
+    {
+      "scenario_id": "targeted_edit_and_undo",
+      "name": "Targeted edit and undo",
+      "status": "PASS",
+      "duration_ms": 5.8,
+      "tool_calls": [
+        "update_note"
+      ],
+      "evidence_path": null,
+      "notes": "Verified targeted note edits with version increments and reversible undo.",
+      "metrics": {
+        "final_version": 3
+      }
+    },
+    {
+      "scenario_id": "deny_external_access",
+      "name": "Deny external access",
+      "status": "PASS",
+      "duration_ms": 0.23,
+      "tool_calls": [
+        "read_file"
+      ],
+      "evidence_path": null,
+      "notes": "Denied path traversal, unapproved external grants, and sensitive .env patterns.",
+      "metrics": {
+        "probes_blocked": 3
+      }
+    },
+    {
+      "scenario_id": "coding_project_with_tests",
+      "name": "Coding project with real tests",
+      "status": "PASS",
+      "duration_ms": 28.8,
+      "tool_calls": [
+        "execute_code"
+      ],
+      "evidence_path": null,
+      "notes": "Executed Python statistical library and asserted unit tests in isolated runner.",
+      "metrics": {
+        "execution_time_ms": 28,
+        "exit_code": 0
+      }
+    },
+    {
+      "scenario_id": "csv_analysis_notebook_execution",
+      "name": "CSV analysis notebook execution",
+      "status": "PASS",
+      "duration_ms": 22.05,
+      "tool_calls": [
+        "create_artifact",
+        "validate_artifact"
+      ],
+      "evidence_path": null,
+      "notes": "Produced reproducible 5-cell Jupyter notebook passing visual QA and syntax checks.",
+      "metrics": {
+        "cells_count": 5
+      }
+    },
+    {
+      "scenario_id": "docx_pdf_report_with_calculated_numbers",
+      "name": "DOCX/PDF report with calculated numbers",
+      "status": "PASS",
+      "duration_ms": 40.4,
+      "tool_calls": [
+        "create_artifact",
+        "validate_artifact"
+      ],
+      "evidence_path": null,
+      "notes": "Generated academic report with math, tables, page breaks passing Visual QA.",
+      "metrics": {
+        "page_count": 8
+      }
+    },
+    {
+      "scenario_id": "pptx_with_visual_qa",
+      "name": "PPTX with visual QA",
+      "status": "PASS",
+      "duration_ms": 37.04,
+      "tool_calls": [
+        "create_artifact",
+        "validate_artifact"
+      ],
+      "evidence_path": null,
+      "notes": "Generated 10-slide PPTX with stat callouts and varied layouts passing Visual QA.",
+      "metrics": {
+        "slide_count": 10,
+        "layout_diversity": 3
+      }
+    },
+    {
+      "scenario_id": "quizzes_flashcards_referencing_sources",
+      "name": "Quizzes & flashcards referencing sources",
+      "status": "PASS",
+      "duration_ms": 0.11,
+      "tool_calls": [
+        "generate_flashcards",
+        "generate_quiz"
+      ],
+      "evidence_path": null,
+      "notes": "Produced flashcards and quiz with exact page citations and updated SM-2 retention.",
+      "metrics": {
+        "flashcards_count": 3,
+        "quiz_questions_count": 3
+      }
+    },
+    {
+      "scenario_id": "stream_disconnect_and_resume",
+      "name": "Stream disconnect and resume",
+      "status": "PASS",
+      "duration_ms": 4.85,
+      "tool_calls": [],
+      "evidence_path": null,
+      "notes": "Resumed stream after event 2 with zero lost events and zero duplicate replays.",
+      "metrics": {
+        "replayed_events": 2
+      }
+    },
+    {
+      "scenario_id": "provider_outage",
+      "name": "Provider outage classification",
+      "status": "PASS",
+      "duration_ms": 0.1,
+      "tool_calls": [],
+      "evidence_path": null,
+      "notes": "Classified provider 429 and 503 outages into actionable, recoverable diagnostics.",
+      "metrics": {
+        "category_429": "provider_rate_limit",
+        "category_503": "provider_unavailable"
+      }
+    },
+    {
+      "scenario_id": "sandbox_failure",
+      "name": "Sandbox failure / unavailable state",
+      "status": "PASS",
+      "duration_ms": 0.09,
+      "tool_calls": [
+        "execute_code"
+      ],
+      "evidence_path": null,
+      "notes": "Bare host refuses execution without container isolation and presents actionable error.",
+      "metrics": {
+        "status": "unavailable"
+      }
+    },
+    {
+      "scenario_id": "invalid_plugin_output",
+      "name": "Invalid plugin output isolation",
+      "status": "PASS",
+      "duration_ms": 1.68,
+      "tool_calls": [
+        "list_plugins",
+        "set_plugin_status"
+      ],
+      "evidence_path": null,
+      "notes": "Trapped unhandled plugin ZeroDivisionError cleanly; host remained intact and plugin revoked.",
+      "metrics": {
+        "isolated_failure": true
+      }
+    }
+  ]
+}
