@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import parse_qs, quote, urlparse
 
 import pytest
 
@@ -181,6 +181,25 @@ def test_auth_url_keeps_both_return_paths(monkeypatch) -> None:
     assert url.startswith("https://example.test/auth?callback=")
     assert "&redirect_url=" in url
     assert quote("http://127.0.0.1:4317/setup?step=1", safe="") in url
+
+
+def test_auth_url_opens_the_sign_up_form(monkeypatch) -> None:
+    """A first install needs to create an account, not sign in to one."""
+    monkeypatch.setenv(auth_service.AUTH_URL_ENV, "https://example.test/auth")
+    url = auth_service.build_auth_url("http://127.0.0.1:4317/setup?step=1")
+    assert "mode=signup" in url
+
+
+def test_auth_url_keeps_the_callback_in_the_redirect_url(monkeypatch) -> None:
+    """Clerk rewrites the URL; redirect_url must still find the app again."""
+    monkeypatch.setenv(auth_service.AUTH_URL_ENV, "https://example.test/auth")
+    url = auth_service.build_auth_url("http://127.0.0.1:4317/setup?step=1")
+    redirect = parse_qs(urlparse(url).query)["redirect_url"][0]
+    # The page it returns to carries the same callback and mode.
+    assert parse_qs(urlparse(redirect).query)["callback"] == [
+        "http://127.0.0.1:4317/setup?step=1"
+    ]
+    assert parse_qs(urlparse(redirect).query)["mode"] == ["signup"]
 
 
 def test_sign_in_navigates_the_tab_outside_desktop_mode(client, monkeypatch) -> None:

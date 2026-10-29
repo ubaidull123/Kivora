@@ -18,14 +18,38 @@ import {
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
+import {
+  MODE_STORAGE_KEY,
+  authHashMode,
+  resolveAuthMode,
+  type AuthMode,
+} from "./authMode";
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
 export const CALLBACK_STORAGE_KEY = "kivora.auth.callback";
 
-function authHashMode(): "signup" | "signin" {
-  return window.location.hash.replace(/\/+$/, "") === "#signup"
-    ? "signup"
-    : "signin";
+function readStoredMode(): string | null {
+  try {
+    return window.sessionStorage.getItem(MODE_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function rememberMode(mode: AuthMode) {
+  try {
+    window.sessionStorage.setItem(MODE_STORAGE_KEY, mode);
+  } catch {
+    // A blocked storage area only costs the choice on reload.
+  }
+}
+
+function currentAuthMode(): AuthMode {
+  return resolveAuthMode({
+    hash: window.location.hash,
+    requested: new URLSearchParams(window.location.search).get("mode"),
+    stored: readStoredMode(),
+  });
 }
 
 /** Only redirect back to the local Kivora app (or this site) with a token. */
@@ -74,9 +98,15 @@ export function AuthPage() {
   const { session } = useSession();
   const { signOut } = useClerk();
 
-  // Existing accounts are the common case on a second device; new users can
-  // switch tabs (or follow Clerk's own "Sign up" link).
-  const [authMode, setAuthMode] = useState<"signup" | "signin">(authHashMode);
+  // New accounts are the common case on a first install, so the wizard asks
+  // for sign-up with `?mode=signup`; everyone else lands on sign-in.
+  const [authMode, setAuthMode] = useState<AuthMode>(currentAuthMode);
+
+  // Keep the choice for this tab so a reload lands on the same form.
+  useEffect(() => {
+    rememberMode(authMode);
+  }, [authMode]);
+
   const [callbackParam] = useState<string>(resolveCallback);
   const [redirectUrl, setRedirectUrl] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -90,10 +120,13 @@ export function AuthPage() {
     return () => window.clearTimeout(timer);
   }, []);
 
-  // Listen to hash changes for tabs
+  // Listen to hash changes for tabs. Clerk's own routes (#/verify-email-address
+  // and friends) are ignored: switching components there would throw away the
+  // sign-up attempt that is waiting for its code.
   useEffect(() => {
     const handleHash = () => {
-      setAuthMode(authHashMode());
+      const next = authHashMode(window.location.hash);
+      if (next) setAuthMode(next);
     };
     window.addEventListener("hashchange", handleHash);
     return () => window.removeEventListener("hashchange", handleHash);
@@ -104,8 +137,9 @@ export function AuthPage() {
   const selfUrl = useMemo(() => {
     const url = new URL("/auth", window.location.origin);
     if (callbackParam) url.searchParams.set("callback", callbackParam);
+    url.searchParams.set("mode", authMode);
     return url.toString();
-  }, [callbackParam]);
+  }, [callbackParam, authMode]);
 
   // When signed in, verify email status and construct redirect URL back to Kivora
   useEffect(() => {

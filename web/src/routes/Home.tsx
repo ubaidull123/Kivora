@@ -20,6 +20,7 @@ import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { AssignmentList } from "../components/AssignmentRow";
 import { PageHeader } from "../components/PageHeader";
+import { UpdateNotice } from "../components/UpdateNotice";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import {
@@ -272,6 +273,8 @@ export default function Home() {
           </>
         }
       />
+
+      <UpdateNotice />
 
       <section className="relative isolate grid min-h-[208px] overflow-hidden rounded-[26px] bg-[#5547f5] p-6 text-white shadow-[var(--k-shadow)] sm:grid-cols-[minmax(0,1fr)_180px] sm:items-center sm:px-8">
         <div aria-hidden className="pointer-events-none absolute -right-12 -top-28 -z-10 h-64 w-64 rounded-[42%] border border-white/20 rotate-12" />

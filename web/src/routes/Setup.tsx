@@ -16,7 +16,7 @@ import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { Field, Input, Select } from "../components/ui/Input";
 import { Spinner } from "../components/ui/Spinner";
-import { api, FREE_STARTER_MODELS } from "../lib/api";
+import { api, FREE_STARTER_MODELS, type ConfigResponse } from "../lib/api";
 
 const PROVIDER_MODELS: Record<string, string[]> = {
   openai: ["gpt-4.1-mini", "gpt-4.1", "gpt-4o-mini"],
@@ -178,20 +178,35 @@ export default function SetupPage() {
         if (formatted) setProfileNameDraft(formatted);
       }
       void queryClient.invalidateQueries({ queryKey: ["config"] });
+      // The system-browser tab has nothing left to do: the Kivora window
+      // polls and moves on by itself, so show a close-the-tab message.
       if (isDesktopCallback()) {
-        // This is the system-browser tab; the Kivora window polls and moves on
-        // by itself, so show a close-the-tab message instead of the wizard.
         setSignedInInBrowser(true);
         return;
       }
-      toast.success("Account verified — 7-day free AI unlocked!");
-      setStep(1);
+      toast.success("Signed in — 7-day free AI unlocked!");
+      void continueAfterSignIn(res);
     },
     onError: (error: Error) => {
       setSignInError(error.message);
       toast.error("Sign in failed", { description: error.message });
     },
   });
+
+  /**
+   * Signing in is not the same as setting up. A first install continues to the
+   * Profile step; a returning user already has a workspace and belongs on the
+   * dashboard, not back at the start of the wizard.
+   */
+  async function continueAfterSignIn(res: ConfigResponse) {
+    const named = Boolean(res.profile_name?.trim());
+    if (res.onboarding_completed && named) {
+      await queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      navigate("/", { replace: true });
+      return;
+    }
+    setStep(1);
+  }
 
   const signInMutation = useMutation({
     mutationFn: () => api.startSignIn(),
@@ -211,7 +226,7 @@ export default function SetupPage() {
   });
 
   // The system browser completes sign-in against this same server; notice the
-  // activated trial and continue the wizard without reloading the window.
+  // activated trial and continue without reloading the window.
   useEffect(() => {
     if (!waitingForBrowser) return;
     let cancelled = false;
@@ -233,8 +248,8 @@ export default function SetupPage() {
             localPart.slice(1).replace(/[._-]+/g, " ");
           if (formatted) setProfileNameDraft(formatted);
         }
-        toast.success("Account verified — 7-day free AI unlocked!");
-        setStep(1);
+        toast.success("Signed in — 7-day free AI unlocked!");
+        void continueAfterSignIn(latest);
       } catch {
         // Keep waiting; the browser may still be open.
       }
@@ -245,6 +260,9 @@ export default function SetupPage() {
       cancelled = true;
       window.clearInterval(timer);
     };
+    // continueAfterSignIn only reads refs and setters; it is stable enough
+    // that re-subscribing on every render would restart the poll needlessly.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [waitingForBrowser, queryClient, profileNameDraft]);
 
   // On the browser side of a desktop sign-in there is nothing left to do; try

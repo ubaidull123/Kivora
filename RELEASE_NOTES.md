@@ -1,3 +1,29 @@
+# Kivora 0.1.5 — Release Notes
+
+## Sign-up and sign-in
+
+- **Sign-up completes instead of bouncing to sign-in.** The auth page treated
+  Clerk's own routing (`#/verify-email-address`) as "switch to the sign-in
+  tab", which unmounted the pending sign-up the moment the email code screen
+  appeared. Only the explicit Sign In / Create Account tabs switch now, and
+  the choice survives a page reload.
+- **A first install opens the sign-up form.** The wizard asks the hosted page
+  for the Create Account flow, while the page's own tabs still reach an
+  existing account.
+- **Signing in goes straight to the workspace.** A returning user who signs in
+  is no longer sent back to the start of the setup wizard: once their account
+  already has a profile and finished onboarding, the app opens the dashboard.
+  First installs still continue to the Profile step, which is where the
+  workspace folder is chosen.
+
+## Update notification
+
+- **Home now mentions new releases.** When a newer version is published, a
+  quiet banner on the Overview page names it and links to **Update Kivora**
+  (Windows, self-update) or the download page. Dismissing it hides that
+  version only; the next release shows again. The check is cached for an hour
+  and stays silent when offline.
+
 # Kivora 0.1.4 — Release Notes
 
 ## Sign-in stays inside the app

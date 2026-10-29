@@ -1,6 +1,6 @@
 [project]
 name = "kivora"
-version = "0.1.4"
+version = "0.1.5"
 description = "Kivora — a local-first student workspace."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"

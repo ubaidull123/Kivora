@@ -30,9 +30,11 @@ def build_auth_url(callback: str, override: str | None = None) -> str:
 
     ``callback`` is the local app; ``redirect_url`` points back at the auth
     page itself so Clerk returns there even if it ignores the component's
-    redirect props. That page then performs the loopback hand-off.
+    redirect props. That page then performs the loopback hand-off. ``mode``
+    opens the sign-up form, which is what a first install needs; the page's
+    own tabs still reach an existing account.
     """
-    page = f"{auth_url(override)}?callback={quote(callback, safe='')}"
+    page = f"{auth_url(override)}?callback={quote(callback, safe='')}&mode=signup"
     return f"{page}&redirect_url={quote(page, safe='')}"
 
 
