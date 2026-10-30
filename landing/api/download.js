@@ -6,7 +6,12 @@ const GITHUB_REPO = "ubaidull123/Kivora";
 
 export default async function handler(request) {
   const url = new URL(request.url);
-  const os = url.searchParams.get("os") || "windows";
+  let os = url.searchParams.get("os") || "windows";
+  // Tools such as `uv`/`pip` refuse a direct URL whose path does not end in a
+  // recognised extension, even when it redirects to a wheel. These stable
+  // paths exist so the CLI URL can end in `.whl` (see vercel.json).
+  if (url.pathname.endsWith(".whl")) os = "cli";
+  else if (url.pathname.endsWith(".exe")) os = "windows";
   const token =
     process.env.GITHUB_RELEASE_TOKEN ||
     process.env.GITHUB_TOKEN ||
@@ -68,7 +73,13 @@ export default async function handler(request) {
           assets: assets.map((a) => ({
             name: a.name,
             size: a.size,
-            download_url: `/download/windows`,
+            // Every asset gets a URL that ends in its own file extension, so
+            // a CLI tool can install straight from it.
+            download_url: a.name.endsWith(".whl")
+              ? `/download/kivora-${String(release.tag_name).replace(/^v/i, "")}-py3-none-any.whl`
+              : a.name.endsWith(".exe")
+                ? "/download/Kivora-Setup.exe"
+                : `/api/download?asset=${encodeURIComponent(a.name)}`,
           })),
         }),
         {

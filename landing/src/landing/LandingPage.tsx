@@ -21,7 +21,7 @@ import {
 import { AppWindow, CommandCopy, Eyebrow, Reveal } from "./ui";
 
 const CLI_INSTALL = "curl -fsSL https://kivora.ubaidullahsaeed.me/install.sh | bash";
-const WINDOWS_INSTALL = "/download/windows";
+const WINDOWS_INSTALL = "/download/Kivora-Setup.exe";
 
 const NAV_LINKS = [
   { href: "#workspace", label: "Features" },

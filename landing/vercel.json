@@ -5,6 +5,8 @@
   "cleanUrls": true,
   "rewrites": [
     { "source": "/download/windows", "destination": "/api/download?os=windows" },
+    { "source": "/download/Kivora-Setup.exe", "destination": "/api/download?os=windows" },
+    { "source": "/download/kivora-:version-py3-none-any.whl", "destination": "/api/download?os=cli" },
     { "source": "/api/(.*)", "destination": "/api/$1" },
     { "source": "/auth", "destination": "/index.html" },
     { "source": "/auth/(.*)", "destination": "/index.html" },

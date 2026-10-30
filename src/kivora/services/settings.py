@@ -427,7 +427,7 @@ def _mint_starter_session(clerk_session_token: str) -> dict:
     if (
         not isinstance(token, str)
         or not token.startswith(STARTER_KEY_PREFIX)
-        or not user_id.startswith("user_")
+        or user_id and not user_id.startswith("user_")
         or "@" not in user_email
         or not isinstance(started_at, int)
         or not isinstance(expires_at, int)
@@ -456,7 +456,7 @@ def activate_starter_trial(context: AppContext, request: StarterTrialActivateReq
     user_id = request.clerk_user_id.strip()
     user_email = request.clerk_user_email.strip().lower()
     if (
-        not user_id.startswith("user_")
+        user_id and not user_id.startswith("user_")
         or len(user_id) < 8
         or not user_email
         or "@" not in user_email

@@ -76,8 +76,18 @@ fi
 
 echo -e "${GREEN}✓${NC} Found uv: $(uv --version)"
 
-# Default wheel download endpoint
-WHEEL_URL="${KIVORA_WHEEL_URL:-https://kivora.ubaidullahsaeed.me/api/download?os=cli}"
+# A wheel URL must end in a valid wheel filename (name-version-py3-none-any.whl)
+# or uv refuses to install from it. Resolve the current version first.
+DEFAULT_BASE="https://kivora.ubaidullahsaeed.me"
+VERSION="$(curl -fsSL "$DEFAULT_BASE/api/download?format=json" 2>/dev/null \
+  | sed -n 's/.*"tag_name" *: *"v\{0,1\}\([^"]*\)".*/\1/p' | head -1)"
+if [ -z "$VERSION" ]; then
+  echo -e "${RED}Error: Could not reach the Kivora release service. Check your connection and try again.${NC}" >&2
+  exit 1
+fi
+WHEEL_URL="${KIVORA_WHEEL_URL:-$DEFAULT_BASE/download/kivora-$VERSION-py3-none-any.whl}"
+echo -e "Installing Kivora ${CYAN}v$VERSION${NC}"
+
 
 echo -e "Downloading and installing Kivora..."
 uv tool install --force --reinstall --no-cache --python 3.12 "$WHEEL_URL"
