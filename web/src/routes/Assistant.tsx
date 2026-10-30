@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Archive,
   ArchiveRestore,
+  ArrowDown,
   ArrowDownToLine,
   Check,
   CheckCircle2,
@@ -16,6 +17,7 @@ import {
   Layers,
   ListTodo,
   Loader2,
+  MoreHorizontal,
   PanelLeftClose,
   PanelLeftOpen,
   Paperclip,
@@ -26,6 +28,7 @@ import {
   Search,
   Send,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   Square,
   Trash2,
@@ -1272,6 +1275,45 @@ export default function AssistantPage() {
   const [approvingRunId, setApprovingRunId] = useState<string | null>(null);
   const [receiptsRunId, setReceiptsRunId] = useState<string | null>(null);
 
+  // Contextual Inspector: closed by default per specification
+  const [inspectorOpen, setInspectorOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
+  const [showScrollBottom, setShowScrollBottom] = useState(false);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const isAtBottomRef = useRef(true);
+  const prevMessagesLengthRef = useRef(0);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
+  const toolsMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!moreMenuOpen && !toolsMenuOpen && !inspectorOpen) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (moreMenuOpen && moreMenuRef.current && !moreMenuRef.current.contains(target)) {
+        setMoreMenuOpen(false);
+      }
+      if (toolsMenuOpen && toolsMenuRef.current && !toolsMenuRef.current.contains(target)) {
+        setToolsMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        if (moreMenuOpen) setMoreMenuOpen(false);
+        if (toolsMenuOpen) setToolsMenuOpen(false);
+        if (inspectorOpen && window.matchMedia("(max-width: 1023px)").matches) {
+          setInspectorOpen(false);
+        }
+      }
+    };
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [moreMenuOpen, toolsMenuOpen, inspectorOpen]);
+
   const streamControllerRef = useRef<AbortController | null>(null);
   const connectedRunRef = useRef<string | null>(null);
   const failedRunsRef = useRef<Set<string>>(new Set());
@@ -1364,12 +1406,40 @@ export default function AssistantPage() {
   const streaming = Boolean(activeRunId);
   const lastMessageContent = messages.at(-1)?.content;
 
-  // Auto-scroll to bottom as messages stream
-  useEffect(() => {
-    if (messages.length) {
-      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  const handleScroll = useCallback(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const distanceToBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    const atBottom = distanceToBottom < 100;
+    isAtBottomRef.current = atBottom;
+    setShowScrollBottom(!atBottom && messages.length > 2);
+  }, [messages.length]);
+
+  const scrollToBottom = useCallback((smooth = true) => {
+    if (scrollContainerRef.current) {
+      scrollContainerRef.current.scrollTo({
+        top: scrollContainerRef.current.scrollHeight,
+        behavior: smooth ? "smooth" : "auto",
+      });
+      isAtBottomRef.current = true;
+      setShowScrollBottom(false);
     }
-  }, [messages.length, lastMessageContent]);
+  }, []);
+
+  // When a new message is added, smoothly scroll to bottom
+  useEffect(() => {
+    if (messages.length > prevMessagesLengthRef.current) {
+      scrollToBottom(true);
+    }
+    prevMessagesLengthRef.current = messages.length;
+  }, [messages.length, scrollToBottom]);
+
+  // While streaming tokens, only follow bottom if user was already at the bottom
+  useEffect(() => {
+    if (streaming && isAtBottomRef.current) {
+      scrollToBottom(false);
+    }
+  }, [lastMessageContent, streaming, scrollToBottom]);
 
   const patchAssistant = useCallback(
     (
@@ -1918,6 +1988,8 @@ export default function AssistantPage() {
     setContextValueState("");
     setRenaming(false);
     setDraft("");
+    setMoreMenuOpen(false);
+    setToolsMenuOpen(false);
     if (window.matchMedia("(max-width: 1023px)").matches) setHistoryOpen(false);
   }
 
@@ -1930,6 +2002,8 @@ export default function AssistantPage() {
     setRenaming(false);
     setDraft("");
     setDeleteOpen(false);
+    setMoreMenuOpen(false);
+    setToolsMenuOpen(false);
     if (window.matchMedia("(max-width: 1023px)").matches) setHistoryOpen(false);
   }
 
@@ -1941,7 +2015,7 @@ export default function AssistantPage() {
   }
 
   const conversationHistoryPanel = (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col min-h-0">
       <div className="flex items-center gap-2 pb-3">
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-3" />
@@ -1950,7 +2024,7 @@ export default function AssistantPage() {
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Search conversations"
             aria-label="Search conversations"
-            className="h-8 w-full rounded-lg bg-surface-2 pl-8 pr-2 text-[12px] text-ink-1 placeholder:text-ink-3 focus:outline-none focus:ring-2 focus:ring-accent/20"
+            className="h-8 w-full rounded-lg border border-border/80 bg-surface-2/60 pl-8 pr-2 text-[12px] text-ink-1 placeholder:text-ink-3 focus:outline-none focus:ring-2 focus:ring-accent/20 transition-all"
           />
         </div>
         <Button
@@ -1960,12 +2034,13 @@ export default function AssistantPage() {
           disabled={streaming || requesting}
           aria-label="New conversation"
           title="New conversation"
+          className="h-8 w-8 p-0 shrink-0"
         >
           <Plus className="h-3.5 w-3.5" />
         </Button>
       </div>
 
-      <div className="flex items-center justify-between pb-2">
+      <div className="flex items-center justify-between pb-2 px-0.5">
         <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-3">
           {archived ? "Archived" : "History"}
         </span>
@@ -1975,20 +2050,20 @@ export default function AssistantPage() {
             setArchived((current) => !current);
             setActiveId(undefined);
           }}
-          className="inline-flex items-center gap-1 text-[11px] font-medium text-ink-3 hover:text-ink-1"
+          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-ink-3 hover:bg-surface-2 hover:text-ink-1 transition-colors"
         >
           {archived ? (
             <ArchiveRestore className="h-3 w-3" />
           ) : (
             <Archive className="h-3 w-3" />
           )}
-          {archived ? "Active" : "Archived"}
+          <span>{archived ? "Active" : "Archived"}</span>
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto space-y-0.5 pr-1">
+      <div className="flex-1 overflow-y-auto space-y-1 pr-0.5">
         {conversations.isPending ? (
-          <div className="flex items-center gap-2 px-2 py-4 text-xs text-ink-3">
+          <div className="flex items-center gap-2 px-2 py-6 text-xs text-ink-3">
             <Spinner /> Loading history
           </div>
         ) : rows.length ? (
@@ -1999,14 +2074,14 @@ export default function AssistantPage() {
               onClick={() => selectConversation(item.id)}
               disabled={streaming && selectedId !== item.id}
               className={cn(
-                "w-full rounded-xl p-2.5 text-left transition-colors disabled:opacity-50",
+                "w-full rounded-xl p-2.5 text-left transition-all disabled:opacity-50 group",
                 item.id === selectedId
-                  ? "bg-surface-2 text-ink-1 shadow-sm font-medium"
-                  : "text-ink-2 hover:bg-surface-2/60",
+                  ? "bg-surface-2 text-ink-1 font-medium shadow-2xs border border-border/70"
+                  : "text-ink-2 hover:bg-surface-2/60 hover:text-ink-1 border border-transparent",
               )}
             >
               <div className="flex items-center justify-between gap-1.5">
-                <span className="min-w-0 flex-1 truncate text-[12px]">
+                <span className="min-w-0 flex-1 truncate text-[12px] leading-snug">
                   {item.title}
                 </span>
                 <span className="shrink-0 text-[10px] text-ink-3">
@@ -2021,7 +2096,7 @@ export default function AssistantPage() {
             </button>
           ))
         ) : (
-          <p className="px-2 py-6 text-center text-xs text-ink-3">
+          <p className="px-2 py-8 text-center text-xs text-ink-3">
             {search
               ? "No conversations match that search."
               : archived
@@ -2031,9 +2106,166 @@ export default function AssistantPage() {
         )}
       </div>
 
-      <div className="mt-3 border-t border-border pt-3 text-[10px] leading-4 text-ink-3">
+      <div className="mt-2.5 border-t border-border pt-2.5 text-[10.5px] leading-4 text-ink-3">
         {capabilities.data?.tools.length ?? 8} built-in local tools · durable memory
       </div>
+    </div>
+  );
+
+  const inspectorPanel = (
+    <div className="flex h-full flex-col min-h-0 overflow-y-auto p-4 space-y-5">
+      {/* Header */}
+      <div className="flex items-center justify-between border-b border-border pb-3">
+        <div className="flex items-center gap-2">
+          <SlidersHorizontal className="h-4 w-4 text-accent" />
+          <h3 className="text-sm font-semibold text-ink-1">Conversation Details</h3>
+        </div>
+        <button
+          type="button"
+          aria-label="Close inspector"
+          onClick={() => setInspectorOpen(false)}
+          className="rounded-lg p-1 text-ink-3 hover:bg-surface-2 hover:text-ink-1 transition-colors"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+
+      {/* Conversation Info */}
+      <section className="space-y-2">
+        <p className="label-caps">In this chat</p>
+        <div className="rounded-xl border border-border bg-surface-2/40 p-3 space-y-1">
+          <p className="truncate text-xs font-semibold text-ink-1">
+            {conversation.data?.title ?? "New conversation"}
+          </p>
+          <div className="flex items-center gap-2 text-[11px] text-ink-3">
+            <span>{messages.length} {messages.length === 1 ? "message" : "messages"}</span>
+            <span>·</span>
+            <span>{conversation.data?.archived ? "Archived" : "Active"}</span>
+            {conversation.data?.updated_at ? (
+              <>
+                <span>·</span>
+                <span>{formatRelative(conversation.data.updated_at)}</span>
+              </>
+            ) : null}
+          </div>
+        </div>
+      </section>
+
+      {/* Workspace Context (Compact & Actionable) */}
+      <section className="space-y-2">
+        <div className="flex items-center justify-between">
+          <p className="label-caps">Workspace context</p>
+          {selectedContextLabel ? (
+            <button
+              type="button"
+              onClick={() => setContextValueState("")}
+              className="text-[10px] font-medium text-ink-3 hover:text-danger"
+            >
+              Clear
+            </button>
+          ) : null}
+        </div>
+
+        {selectedContextLabel ? (
+          <div className="rounded-xl border border-accent/20 bg-accent-soft/30 p-3">
+            <div className="flex items-start gap-2">
+              <FileText className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-semibold text-ink-1 truncate">
+                  {selectedContextLabel}
+                </p>
+                <p className="mt-0.5 text-[11px] text-ink-3 leading-snug">
+                  Used by the Agent to answer questions and reference lecture materials.
+                </p>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="rounded-xl border border-border bg-surface-2/30 p-2.5 flex items-center justify-between gap-2">
+            <span className="text-xs text-ink-3">No context attached</span>
+            <span className="text-[10px] text-ink-3">Select in composer</span>
+          </div>
+        )}
+      </section>
+
+      {/* Agent Setup */}
+      <section className="space-y-2">
+        <p className="label-caps">Agent setup</p>
+        <div className="rounded-xl border border-border bg-surface-2/30 divide-y divide-border/60 text-xs">
+          <div className="flex items-center justify-between p-2.5">
+            <span className="text-ink-3">Mode</span>
+            <Badge variant={mode === "work" ? "accent" : "neutral"}>
+              {mode === "work" ? "Work" : "Ask"}
+            </Badge>
+          </div>
+          <div className="flex items-center justify-between p-2.5">
+            <span className="text-ink-3">Model</span>
+            <span className="font-medium text-ink-1 truncate max-w-40">
+              {selectedModel?.label ?? "Not connected"}
+            </span>
+          </div>
+          {aiConfig?.provider ? (
+            <div className="flex items-center justify-between p-2.5">
+              <span className="text-ink-3">Provider</span>
+              <span className="text-ink-2 capitalize">{aiConfig.provider}</span>
+            </div>
+          ) : null}
+        </div>
+      </section>
+
+      {/* Tool Capabilities & Permissions (Collapsible group) */}
+      <section className="space-y-2">
+        <details className="group rounded-xl border border-border bg-surface-2/30 transition-all">
+          <summary className="flex cursor-pointer select-none items-center justify-between p-3 text-xs font-medium text-ink-2">
+            <div className="flex items-center gap-1.5">
+              <ShieldCheck className="h-3.5 w-3.5 text-accent" />
+              <span>Available Tools ({capabilities.data?.tools.length ?? 8})</span>
+            </div>
+            <ChevronDown className="h-3.5 w-3.5 text-ink-3 transition-transform group-open:rotate-180" />
+          </summary>
+          <div className="border-t border-border/60 p-3 pt-2 space-y-2">
+            <p className="text-[11px] text-ink-3 leading-snug">
+              Tools operate within your local workspace. Actions that modify notes or build files require user approval.
+            </p>
+            <div className="space-y-1.5 pt-1">
+              {(capabilities.data?.tools ?? []).map((tool) => (
+                <div
+                  key={tool.id}
+                  className="flex items-center justify-between gap-2 rounded-lg bg-surface-1 p-2 border border-border/50 text-xs"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium text-ink-1 truncate">{tool.label}</p>
+                    <p className="text-[10px] text-ink-3 truncate">{tool.description || tool.id}</p>
+                  </div>
+                  <Badge variant={tool.permission === "write" ? "warn" : "neutral"} className="shrink-0 text-[10px]">
+                    {tool.permission === "write" ? "Write" : "Read"}
+                  </Badge>
+                </div>
+              ))}
+            </div>
+          </div>
+        </details>
+      </section>
+
+      {/* Tool Audit Trail link if runs exist */}
+      {runs.length > 0 ? (
+        <section className="space-y-2 pt-1">
+          <p className="label-caps">Audit receipts</p>
+          <button
+            type="button"
+            onClick={() => setReceiptsRunId(runs[0].id)}
+            className="w-full flex items-center justify-between rounded-xl border border-border bg-surface-1 p-3 text-xs font-medium text-ink-2 hover:bg-surface-2 hover:text-ink-1 transition-colors"
+          >
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 text-accent" />
+              <span>Inspect Tool Receipts</span>
+            </div>
+            <span className="text-[10px] text-ink-3 font-mono">
+              {runs.length} run{runs.length === 1 ? "" : "s"}
+            </span>
+          </button>
+        </section>
+      ) : null}
     </div>
   );
 
@@ -2084,34 +2316,43 @@ export default function AssistantPage() {
       ) : null}
 
       {/* Main tight workspace container: fixed height with collapsible history */}
-      <div
-        className={cn(
-          "relative grid min-h-[500px] min-w-0 flex-1 grid-cols-1 overflow-hidden rounded-2xl border border-border bg-surface-1 shadow-[var(--k-shadow-soft)]",
-          historyOpen
-            ? "lg:grid-cols-[228px_minmax(0,1fr)_232px]"
-            : "lg:grid-cols-[minmax(0,1fr)_232px]",
-        )}
-      >
-        {/* Left History Panel (Collapsible 250px sidebar on desktop, full/drawer on mobile) */}
-        <aside
-          className={cn(
-            "chat-sidebar absolute inset-y-0 left-0 z-20 flex w-[260px] min-h-0 flex-col border-r border-border bg-[#211f32] p-3 shadow-xl lg:static lg:z-auto lg:w-auto lg:shadow-none",
-            historyOpen ? "flex" : "hidden",
-          )}
-        >
-          {conversationHistoryPanel}
-        </aside>
+      <div className="relative flex min-h-[500px] min-w-0 flex-1 overflow-hidden rounded-2xl border border-border bg-surface-1 shadow-[var(--k-shadow-soft)]">
+        {/* Left History Panel (Desktop: collapsible 245px sidebar) */}
+        {historyOpen ? (
+          <aside
+            className="hidden w-[245px] shrink-0 flex-col border-r border-border bg-surface-1/95 p-3 lg:flex min-h-0"
+            aria-label="Conversation history"
+          >
+            {conversationHistoryPanel}
+          </aside>
+        ) : null}
 
-        {/* Right Active Conversation Canvas */}
+        {/* Mobile History Drawer */}
+        {historyOpen ? (
+          <div className="fixed inset-0 z-40 lg:hidden">
+            <div
+              className="absolute inset-0 bg-ink-1/30 backdrop-blur-[2px]"
+              onClick={() => setHistoryOpen(false)}
+            />
+            <aside
+              className="relative flex h-full w-[260px] max-w-[85vw] flex-col border-r border-border bg-surface-1 shadow-2xl p-3"
+              aria-label="Conversation history"
+            >
+              {conversationHistoryPanel}
+            </aside>
+          </div>
+        ) : null}
+
+        {/* Center Active Conversation Canvas */}
         <section className="flex min-w-0 flex-1 flex-col overflow-hidden bg-surface-1">
           {/* Header Bar */}
-          <header className="flex h-13 shrink-0 items-center justify-between border-b border-border px-4 py-2 bg-surface-1/90 backdrop-blur">
+          <header className="flex h-13 shrink-0 items-center justify-between border-b border-border px-4 py-2 bg-surface-1/90 backdrop-blur-sm z-10">
             <div className="flex items-center gap-2.5 min-w-0">
               <button
                 type="button"
                 onClick={() => setHistoryOpen((v) => !v)}
                 aria-label={historyOpen ? "Collapse history" : "Expand history"}
-                className="inline-flex rounded-lg p-1.5 text-ink-3 hover:bg-surface-2 hover:text-ink-1"
+                className="inline-flex rounded-lg p-1.5 text-ink-3 hover:bg-surface-2 hover:text-ink-1 transition-colors"
                 title={historyOpen ? "Collapse history" : "Expand history"}
               >
                 {historyOpen ? (
@@ -2151,8 +2392,8 @@ export default function AssistantPage() {
                   </Button>
                 </form>
               ) : (
-                <div className="flex items-center gap-2 min-w-0">
-                  <h2 className="truncate text-sm font-semibold text-ink-1">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <h2 className="truncate text-sm font-semibold text-ink-1 max-w-[180px] sm:max-w-xs md:max-w-md">
                     {conversation.data?.title ?? "New conversation"}
                   </h2>
                   {conversation.data ? (
@@ -2163,8 +2404,8 @@ export default function AssistantPage() {
                         setTitleDraft(conversation.data?.title ?? "");
                         setRenaming(true);
                       }}
-                      className="rounded p-1 text-ink-3 hover:bg-surface-2 hover:text-ink-1"
-                      title="Rename"
+                      className="rounded p-1 text-ink-3 hover:bg-surface-2 hover:text-ink-1 transition-colors"
+                      title="Rename conversation"
                     >
                       <Pencil className="h-3 w-3" />
                     </button>
@@ -2172,67 +2413,147 @@ export default function AssistantPage() {
                 </div>
               )}
 
-              <div className="hidden sm:flex items-center gap-1.5 text-[11px] text-ink-3">
-                <Badge variant={mode === "work" ? "accent" : "neutral"}>
-                  {mode === "work" ? "Work" : "Ask"}
-                </Badge>
-                <span className="truncate max-w-32">
-                  {selectedModel?.label ?? "No model"}
+              {/* Unobtrusive Ask/Work indicator */}
+              <div className="hidden sm:flex items-center gap-1.5 pl-1">
+                <span
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-medium border",
+                    mode === "work"
+                      ? "border-accent/30 bg-accent-soft/70 text-accent font-semibold"
+                      : "border-border bg-surface-2/80 text-ink-2",
+                  )}
+                >
+                  {mode === "work" ? (
+                    <Wrench className="h-2.5 w-2.5" />
+                  ) : (
+                    <Sparkles className="h-2.5 w-2.5" />
+                  )}
+                  <span>{mode === "work" ? "Work" : "Ask"}</span>
                 </span>
-                {selectedContextLabel ? (
-                  <span className="truncate max-w-36 text-accent">
-                    · {selectedContextLabel}
-                  </span>
-                ) : null}
               </div>
             </div>
 
             <div className="flex items-center gap-1">
-              {runs.length > 0 ? (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => setReceiptsRunId(runs[0].id)}
-                  aria-label="Inspect tool receipts"
-                  title="Inspect tool audit receipts"
-                  className="gap-1 text-xs text-ink-2"
-                >
-                  <ShieldCheck className="h-3.5 w-3.5 text-accent" />
-                  <span className="hidden md:inline">Receipts</span>
-                </Button>
-              ) : null}
+              {/* Contextual Inspector Toggle Button */}
+              <button
+                type="button"
+                aria-label={inspectorOpen ? "Close details" : "Conversation details"}
+                title={inspectorOpen ? "Close details" : "Open conversation details"}
+                aria-expanded={inspectorOpen}
+                onClick={() => setInspectorOpen((v) => !v)}
+                className={cn(
+                  "inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors",
+                  inspectorOpen
+                    ? "border-accent/40 bg-accent-soft text-accent"
+                    : "border-border bg-surface-1 text-ink-2 hover:bg-surface-2 hover:text-ink-1",
+                )}
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Details</span>
+              </button>
 
+              {/* Secondary More Options Dropdown Menu */}
               {conversation.data ? (
-                <>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    aria-label={
-                      conversation.data?.archived
-                        ? "Restore conversation"
-                        : "Archive conversation"
-                    }
-                    onClick={() => archive.mutate(!conversation.data?.archived)}
-                    disabled={streaming || archive.isPending}
-                    title={conversation.data?.archived ? "Restore" : "Archive"}
-                  >
-                    {conversation.data?.archived ? (
-                      <ArchiveRestore className="h-3.5 w-3.5" />
-                    ) : (
-                      <Archive className="h-3.5 w-3.5" />
+                <div ref={moreMenuRef} className="relative">
+                  <button
+                    type="button"
+                    aria-label="Conversation options"
+                    aria-haspopup="menu"
+                    aria-expanded={moreMenuOpen}
+                    title="Conversation options"
+                    onClick={() => setMoreMenuOpen((v) => !v)}
+                    className={cn(
+                      "rounded-lg p-1.5 text-ink-3 hover:bg-surface-2 hover:text-ink-1 transition-colors",
+                      moreMenuOpen && "bg-surface-2 text-ink-1",
                     )}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    aria-label="Delete conversation"
-                    onClick={() => setDeleteOpen(true)}
-                    disabled={streaming || remove.isPending}
-                    title="Delete"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </Button>
-                </>
+                    <MoreHorizontal className="h-4 w-4" />
+                  </button>
+
+                  {moreMenuOpen ? (
+                    <div
+                      role="menu"
+                      aria-label="Conversation menu"
+                      className="absolute right-0 top-full mt-1.5 z-30 w-52 rounded-xl border border-border bg-surface-1 p-1 shadow-xl animate-in fade-in zoom-in-95 duration-100"
+                    >
+                      <button
+                        type="button"
+                        role="menuitem"
+                        aria-label="Rename conversation"
+                        onClick={() => {
+                          setTitleDraft(conversation.data?.title ?? "");
+                          setRenaming(true);
+                          setMoreMenuOpen(false);
+                        }}
+                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-ink-2 hover:bg-surface-2 hover:text-ink-1 transition-colors"
+                      >
+                        <Pencil className="h-3.5 w-3.5 text-ink-3" />
+                        <span>Rename conversation</span>
+                      </button>
+
+                      {runs.length > 0 ? (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          aria-label="Inspect tool receipts"
+                          onClick={() => {
+                            setReceiptsRunId(runs[0].id);
+                            setMoreMenuOpen(false);
+                          }}
+                          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-ink-2 hover:bg-surface-2 hover:text-ink-1 transition-colors"
+                        >
+                          <ShieldCheck className="h-3.5 w-3.5 text-accent" />
+                          <span>Audit receipts</span>
+                        </button>
+                      ) : null}
+
+                      <button
+                        type="button"
+                        role="menuitem"
+                        aria-label={
+                          conversation.data?.archived
+                            ? "Restore conversation"
+                            : "Archive conversation"
+                        }
+                        onClick={() => {
+                          archive.mutate(!conversation.data?.archived);
+                          setMoreMenuOpen(false);
+                        }}
+                        disabled={streaming || archive.isPending}
+                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-ink-2 hover:bg-surface-2 hover:text-ink-1 transition-colors"
+                      >
+                        {conversation.data?.archived ? (
+                          <>
+                            <ArchiveRestore className="h-3.5 w-3.5 text-ink-3" />
+                            <span>Restore conversation</span>
+                          </>
+                        ) : (
+                          <>
+                            <Archive className="h-3.5 w-3.5 text-ink-3" />
+                            <span>Archive conversation</span>
+                          </>
+                        )}
+                      </button>
+
+                      <div className="my-1 border-t border-border" />
+
+                      <button
+                        type="button"
+                        role="menuitem"
+                        aria-label="Delete conversation"
+                        onClick={() => {
+                          setDeleteOpen(true);
+                          setMoreMenuOpen(false);
+                        }}
+                        disabled={streaming || remove.isPending}
+                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-danger hover:bg-danger-soft/60 transition-colors"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>Delete conversation</span>
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
               ) : null}
             </div>
           </header>
@@ -2247,389 +2568,465 @@ export default function AssistantPage() {
             </div>
           ) : null}
 
-          {/* Message Stream: Bounded Single Scroll Canvas */}
-          <div className="flex-1 space-y-4 overflow-y-auto bg-paper/45 px-4 py-5 md:px-7">
-            {conversation.isPending && selectedId ? (
-              <div className="flex items-center justify-center gap-2 py-20 text-xs text-ink-3">
-                <Spinner /> Loading conversation...
-              </div>
-            ) : messages.length ? (
-              messages.map((message) => (
-                <MessageBubble
-                  key={message.id}
-                  message={message}
-                  run={runForMessage(runs, message.id)}
-                  streaming={
-                    message.role === "assistant" &&
-                    message.status === "streaming" &&
-                    Boolean(activeRunId)
-                  }
-                  onRetry={
-                    message.role === "assistant" &&
-                    ["failed", "interrupted", "cancelled"].includes(message.status)
-                      ? () => void retryMessage(message.id)
-                      : undefined
-                  }
-                  retrying={retryingId === message.id}
-                  onApproval={
-                    message.role === "assistant" &&
-                    runForMessage(runs, message.id)?.status ===
-                      "awaiting_approval"
-                      ? (decisions) => {
-                          const run = runForMessage(runs, message.id);
-                          if (run) void decideRun(run, decisions);
-                        }
-                      : undefined
-                  }
-                  approving={
-                    approvingRunId === runForMessage(runs, message.id)?.id
-                  }
-                  onInspectReceipts={(id) => setReceiptsRunId(id)}
-                  onOpenLearning={openLearningItem}
-                />
-              ))
-            ) : (
-              /* Useful compact empty state */
-              <div className="flex min-h-[300px] flex-col items-center justify-center p-6 text-center">
-                <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-accent text-white shadow-sm">
-                  <Sparkles className="h-5 w-5" />
+          {/* Message Stream: Bounded Single Scroll Canvas with Comfortable Maximum Width */}
+          <div
+            ref={scrollContainerRef}
+            onScroll={handleScroll}
+            className="flex-1 overflow-y-auto bg-paper/30 px-4 py-5 md:px-7 relative"
+          >
+            <div className="max-w-3xl mx-auto w-full space-y-5">
+              {conversation.isPending && selectedId ? (
+                <div className="flex items-center justify-center gap-2 py-20 text-xs text-ink-3">
+                  <Spinner /> Loading conversation...
                 </div>
-                <h3 className="mt-3 text-sm font-semibold text-ink-1">
-                  Kivora Agent Workspace
-                </h3>
-                <p className="mt-1 max-w-sm text-xs text-ink-3 leading-relaxed">
-                  Ask conceptual questions or switch to Work to inspect course
-                  context, plan deliverables, and generate professional files.
-                </p>
+              ) : messages.length ? (
+                messages.map((message) => (
+                  <MessageBubble
+                    key={message.id}
+                    message={message}
+                    run={runForMessage(runs, message.id)}
+                    streaming={
+                      message.role === "assistant" &&
+                      message.status === "streaming" &&
+                      Boolean(activeRunId)
+                    }
+                    onRetry={
+                      message.role === "assistant" &&
+                      ["failed", "interrupted", "cancelled"].includes(message.status)
+                        ? () => void retryMessage(message.id)
+                        : undefined
+                    }
+                    retrying={retryingId === message.id}
+                    onApproval={
+                      message.role === "assistant" &&
+                      runForMessage(runs, message.id)?.status ===
+                        "awaiting_approval"
+                        ? (decisions) => {
+                            const run = runForMessage(runs, message.id);
+                            if (run) void decideRun(run, decisions);
+                          }
+                        : undefined
+                    }
+                    approving={
+                      approvingRunId === runForMessage(runs, message.id)?.id
+                    }
+                    onInspectReceipts={(id) => setReceiptsRunId(id)}
+                    onOpenLearning={openLearningItem}
+                  />
+                ))
+              ) : (
+                /* Useful compact empty state */
+                <div className="flex min-h-[300px] flex-col items-center justify-center p-6 text-center">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-accent text-white shadow-sm">
+                    <Sparkles className="h-5 w-5" />
+                  </div>
+                  <h3 className="mt-3 text-sm font-semibold text-ink-1">
+                    Kivora Agent Workspace
+                  </h3>
+                  <p className="mt-1 max-w-sm text-xs text-ink-3 leading-relaxed">
+                    Ask conceptual questions or switch to Work to inspect course
+                    context, plan deliverables, and generate professional files.
+                  </p>
 
-                <div className="mt-6 grid max-w-md gap-2 sm:grid-cols-2 text-left">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setModeOverride("ask");
-                      setDraft("Explain the core difference between eigenvectors and eigenvalues.");
-                    }}
-                    className="rounded-xl border border-border bg-surface-2/40 p-2.5 text-xs transition-colors hover:border-accent/40 hover:bg-surface-2"
-                  >
-                    <span className="font-semibold text-ink-1 flex items-center gap-1.5">
-                      <Sparkles className="h-3.5 w-3.5 text-accent" /> Ask a concept
-                    </span>
-                    <span className="mt-1 block text-[11px] text-ink-3">
-                      Ask about lecture topics or notes with citations
-                    </span>
-                  </button>
+                  <div className="mt-6 grid max-w-md gap-2 sm:grid-cols-2 text-left">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setModeOverride("ask");
+                        setDraft("Explain the core difference between eigenvectors and eigenvalues.");
+                      }}
+                      className="rounded-xl border border-border bg-surface-2/40 p-2.5 text-xs transition-colors hover:border-accent/40 hover:bg-surface-2"
+                    >
+                      <span className="font-semibold text-ink-1 flex items-center gap-1.5">
+                        <Sparkles className="h-3.5 w-3.5 text-accent" /> Ask a concept
+                      </span>
+                      <span className="mt-1 block text-[11px] text-ink-3">
+                        Ask about lecture topics or notes with citations
+                      </span>
+                    </button>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setModeOverride("work");
-                      setDraft("Summarize my latest lecture note into 3 actionable bullets.");
-                    }}
-                    className="rounded-xl border border-border bg-surface-2/40 p-2.5 text-xs transition-colors hover:border-accent/40 hover:bg-surface-2"
-                  >
-                    <span className="font-semibold text-ink-1 flex items-center gap-1.5">
-                      <Wrench className="h-3.5 w-3.5 text-accent" /> Summarize note
-                    </span>
-                    <span className="mt-1 block text-[11px] text-ink-3">
-                      Update a note with a concise 3-bullet summary
-                    </span>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setModeOverride("work");
+                        setDraft("Summarize my latest lecture note into 3 actionable bullets.");
+                      }}
+                      className="rounded-xl border border-border bg-surface-2/40 p-2.5 text-xs transition-colors hover:border-accent/40 hover:bg-surface-2"
+                    >
+                      <span className="font-semibold text-ink-1 flex items-center gap-1.5">
+                        <Wrench className="h-3.5 w-3.5 text-accent" /> Summarize note
+                      </span>
+                      <span className="mt-1 block text-[11px] text-ink-3">
+                        Update a note with a concise 3-bullet summary
+                      </span>
+                    </button>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setModeOverride("work");
-                      setDraft("Break down the upcoming assignment checklist.");
-                    }}
-                    className="rounded-xl border border-border bg-surface-2/40 p-2.5 text-xs transition-colors hover:border-accent/40 hover:bg-surface-2"
-                  >
-                    <span className="font-semibold text-ink-1 flex items-center gap-1.5">
-                      <ListTodo className="h-3.5 w-3.5 text-accent" /> Plan assignment
-                    </span>
-                    <span className="mt-1 block text-[11px] text-ink-3">
-                      Add structured milestone sub-tasks to an assignment
-                    </span>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setModeOverride("work");
+                        setDraft("Break down the upcoming assignment checklist.");
+                      }}
+                      className="rounded-xl border border-border bg-surface-2/40 p-2.5 text-xs transition-colors hover:border-accent/40 hover:bg-surface-2"
+                    >
+                      <span className="font-semibold text-ink-1 flex items-center gap-1.5">
+                        <ListTodo className="h-3.5 w-3.5 text-accent" /> Plan assignment
+                      </span>
+                      <span className="mt-1 block text-[11px] text-ink-3">
+                        Add structured milestone sub-tasks to an assignment
+                      </span>
+                    </button>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setModeOverride("work");
-                      setDraft("Create a linear algebra revision guide markdown file.");
-                    }}
-                    className="rounded-xl border border-border bg-surface-2/40 p-2.5 text-xs transition-colors hover:border-accent/40 hover:bg-surface-2"
-                  >
-                    <span className="font-semibold text-ink-1 flex items-center gap-1.5">
-                      <FileCode2 className="h-3.5 w-3.5 text-accent" /> Build artifact
-                    </span>
-                    <span className="mt-1 block text-[11px] text-ink-3">
-                      Generate validated reports, slides, or revision docs
-                    </span>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setModeOverride("work");
+                        setDraft("Create a linear algebra revision guide markdown file.");
+                      }}
+                      className="rounded-xl border border-border bg-surface-2/40 p-2.5 text-xs transition-colors hover:border-accent/40 hover:bg-surface-2"
+                    >
+                      <span className="font-semibold text-ink-1 flex items-center gap-1.5">
+                        <FileCode2 className="h-3.5 w-3.5 text-accent" /> Build artifact
+                      </span>
+                      <span className="mt-1 block text-[11px] text-ink-3">
+                        Generate validated reports, slides, or revision docs
+                      </span>
+                    </button>
+                  </div>
                 </div>
-              </div>
-            )}
-            <div ref={messagesEndRef} />
-          </div>
+              )}
+              <div ref={messagesEndRef} />
+            </div>
 
-          {/* Anchored Bottom Composer */}
-          <div className="shrink-0 border-t border-border bg-surface-1 p-3">
-            {selectedContextLabel ? (
-              <div className="mb-2 flex items-center gap-1.5">
-                <span className="rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-medium text-accent flex items-center gap-1">
-                  <span>Context: {selectedContextLabel}</span>
-                  <button
-                    type="button"
-                    onClick={() => setContextValueState("")}
-                    aria-label="Clear context"
-                    className="rounded-full p-0.5 hover:bg-surface-2 hover:text-ink-1"
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
-                </span>
+            {/* Floating button to jump to latest message when scrolled up */}
+            {showScrollBottom ? (
+              <div className="sticky bottom-2 flex justify-center pointer-events-none">
+                <button
+                  type="button"
+                  onClick={() => scrollToBottom(true)}
+                  aria-label="Scroll to latest messages"
+                  className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-1/95 px-3 py-1.5 text-xs font-medium text-ink-2 shadow-lg backdrop-blur hover:bg-surface-2 hover:text-ink-1 transition-all"
+                >
+                  <ArrowDown className="h-3.5 w-3.5 text-accent" />
+                  <span>Latest messages</span>
+                </button>
               </div>
             ) : null}
+          </div>
 
-            <form
-              onSubmit={(event) => {
-                event.preventDefault();
-                void sendMessage();
-              }}
-              className="rounded-2xl border border-border bg-surface-2/40 p-2 transition-all focus-within:border-accent/40 focus-within:ring-2 focus-within:ring-accent/10"
-            >
-              {mode === "ask" && !modeHintDismissed && (uploadFiles.length > 0 || contextValueState) ? (
-                <div className="mx-1 mb-2 flex flex-wrap items-center gap-2 rounded-xl border border-accent/25 bg-accent-soft/40 px-3 py-2 text-[11px] text-ink-1">
-                  <Wrench className="h-3.5 w-3.5 shrink-0 text-accent" />
-                  <span className="min-w-0 flex-1 leading-snug">
-                    {uploadFiles.length
-                      ? "You have files attached."
-                      : "You have workspace context selected."}{" "}
-                    Work mode can act on them — read them, edit notes, and build
-                    files. Ask mode only reads them to answer.
+          {/* Anchored Bottom Redesigned Composer */}
+          <div className="shrink-0 border-t border-border bg-surface-1 p-3">
+            <div className="max-w-3xl mx-auto w-full">
+              {selectedContextLabel ? (
+                <div className="mb-2 flex items-center gap-1.5">
+                  <span className="rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-medium text-accent flex items-center gap-1">
+                    <span>Context: {selectedContextLabel}</span>
+                    <button
+                      type="button"
+                      onClick={() => setContextValueState("")}
+                      aria-label="Clear context"
+                      className="rounded-full p-0.5 hover:bg-surface-2 hover:text-ink-1"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => setModeOverride("work")}
-                    disabled={streaming}
-                    className="shrink-0 rounded-lg bg-accent px-2.5 py-1 text-[11px] font-semibold text-paper hover:bg-accent/90 disabled:opacity-50"
-                  >
-                    Switch to Work
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setModeHintDismissed(true)}
-                    aria-label="Dismiss mode suggestion"
-                    className="shrink-0 rounded-md p-1 text-ink-3 hover:text-ink-1"
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
                 </div>
               ) : null}
-              {uploadFiles.length ? <div className="flex flex-wrap gap-1.5 px-2 pb-2">{uploadFiles.map((file, index) => <span key={`${file.name}-${index}`} className="inline-flex max-w-full items-center gap-1 rounded-lg border border-border bg-surface-1 px-2 py-1 text-[11px] text-ink-2"><Paperclip className="h-3 w-3 shrink-0" /><span className="max-w-52 truncate">{file.name}</span><button type="button" aria-label={`Remove ${file.name}`} onClick={() => setUploadFiles((current) => current.filter((_, itemIndex) => itemIndex !== index))} className="ml-1 text-ink-3 hover:text-danger"><X className="h-3 w-3" /></button></span>)}</div> : null}
-              <Textarea
-                aria-label="Message the Agent"
-                value={draft}
-                onChange={(event) => setDraft(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" && !event.shiftKey) {
-                    event.preventDefault();
-                    void sendMessage();
-                  }
-                }}
-                rows={2}
-                maxLength={20_000}
-                placeholder={
-                  mode === "ask"
-                    ? "Ask about a concept, note, assignment, or course..."
-                    : "Describe the task or file to build in Work mode..."
-                }
-                disabled={!aiEnabled || streaming}
-                className="min-h-16 max-h-48 resize-none border-0 bg-transparent px-2.5 py-1.5 text-xs focus:ring-0 text-ink-1 placeholder:text-ink-3"
-              />
 
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/50 pt-2 px-1">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <input ref={uploadInputRef} type="file" multiple className="sr-only" aria-label="Attach files to Agent message" accept=".pdf,.docx,.pptx,.xlsx,.txt,.md,.csv,.py,.js,.ts,.sql,.ipynb,.png,.jpg,.jpeg" onChange={(event) => { const selected = Array.from(event.target.files ?? []); setUploadFiles((current) => [...current, ...selected].slice(0, 12)); event.currentTarget.value = ""; }} />
-                  <button type="button" aria-label="Attach files" title="Attach course files, assignment briefs, or other references" onClick={() => uploadInputRef.current?.click()} disabled={streaming || requesting} className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-surface-1 px-2 text-[11px] text-ink-2 hover:bg-surface-2 disabled:opacity-50"><Paperclip className="h-3.5 w-3.5" /> Attach</button>
-                  <button type="button" onClick={() => setQuizDialogOpen(true)} disabled={streaming || requesting || !aiEnabled} className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-surface-1 px-2 text-[11px] text-ink-2 hover:bg-surface-2 disabled:opacity-50"><ClipboardList className="h-3.5 w-3.5 text-accent" /> Quiz</button>
-                  <button type="button" onClick={requestFlashcards} disabled={streaming || requesting || !aiEnabled} className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-surface-1 px-2 text-[11px] text-ink-2 hover:bg-surface-2 disabled:opacity-50"><Layers className="h-3.5 w-3.5 text-accent" /> Flashcards</button>
-                  {/* Mode switcher: Ask / Work */}
-                  <div className="inline-flex rounded-lg bg-surface-1 border border-border/80 p-0.5 shadow-sm">
-                    {(["ask", "work"] as const).map((item) => (
-                      <button
-                        key={item}
-                        type="button"
-                        aria-pressed={mode === item}
-                        onClick={() => setModeOverride(item)}
-                        disabled={streaming}
-                        className={cn(
-                          "inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[11px] font-medium transition-colors",
-                          mode === item
-                            ? "bg-accent-soft text-accent"
-                            : "text-ink-3 hover:text-ink-1",
-                        )}
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void sendMessage();
+                }}
+                className="rounded-2xl border border-border bg-surface-2/40 p-2 transition-all focus-within:border-accent/40 focus-within:bg-surface-1 focus-within:ring-2 focus-within:ring-accent/10"
+              >
+                {mode === "ask" && !modeHintDismissed && (uploadFiles.length > 0 || contextValueState) ? (
+                  <div className="mx-1 mb-2 flex flex-wrap items-center gap-2 rounded-xl border border-accent/25 bg-accent-soft/40 px-3 py-2 text-[11px] text-ink-1">
+                    <Wrench className="h-3.5 w-3.5 shrink-0 text-accent" />
+                    <span className="min-w-0 flex-1 leading-snug">
+                      {uploadFiles.length
+                        ? "You have files attached."
+                        : "You have workspace context selected."}{" "}
+                      Work mode can act on them — read them, edit notes, and build
+                      files. Ask mode only reads them to answer.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setModeOverride("work")}
+                      disabled={streaming}
+                      className="shrink-0 rounded-lg bg-accent px-2.5 py-1 text-[11px] font-semibold text-paper hover:bg-accent/90 disabled:opacity-50"
+                    >
+                      Switch to Work
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setModeHintDismissed(true)}
+                      aria-label="Dismiss mode suggestion"
+                      className="shrink-0 rounded-md p-1 text-ink-3 hover:text-ink-1"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                ) : null}
+
+                {uploadFiles.length ? (
+                  <div className="flex flex-wrap gap-1.5 px-2 pb-2">
+                    {uploadFiles.map((file, index) => (
+                      <span
+                        key={`${file.name}-${index}`}
+                        className="inline-flex max-w-full items-center gap-1 rounded-lg border border-border bg-surface-1 px-2 py-1 text-[11px] text-ink-2"
                       >
-                        {item === "ask" ? (
-                          <Sparkles className="h-3 w-3" />
-                        ) : (
-                          <Wrench className="h-3 w-3" />
-                        )}
-                        {item === "ask" ? "Ask" : "Work"}
-                      </button>
+                        <Paperclip className="h-3 w-3 shrink-0" />
+                        <span className="max-w-52 truncate">{file.name}</span>
+                        <button
+                          type="button"
+                          aria-label={`Remove ${file.name}`}
+                          onClick={() =>
+                            setUploadFiles((current) =>
+                              current.filter((_, itemIndex) => itemIndex !== index),
+                            )
+                          }
+                          className="ml-1 text-ink-3 hover:text-danger"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </span>
                     ))}
                   </div>
+                ) : null}
 
-                  {/* Model Selector */}
-                  <Select
-                    aria-label="Chat model"
-                    value={selectedModel?.id ?? ""}
-                    onChange={(event) => setRequestedModelId(event.target.value)}
-                    disabled={!models.length || streaming}
-                    className="h-8 w-auto max-w-44 text-[11px] bg-surface-1"
-                  >
-                    {models.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.label} · {item.model}
-                      </option>
-                    ))}
-                  </Select>
+                <Textarea
+                  aria-label="Message the Agent"
+                  value={draft}
+                  onChange={(event) => setDraft(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && !event.shiftKey) {
+                      event.preventDefault();
+                      void sendMessage();
+                    }
+                  }}
+                  rows={2}
+                  maxLength={20_000}
+                  placeholder={
+                    mode === "ask"
+                      ? "Ask about a concept, note, assignment, or course..."
+                      : "Describe the task or file to build in Work mode..."
+                  }
+                  disabled={!aiEnabled || streaming}
+                  className="min-h-16 max-h-48 resize-none border-0 bg-transparent px-2.5 py-1.5 text-xs focus:ring-0 text-ink-1 placeholder:text-ink-3"
+                />
 
-                  {/* Context Picker */}
-                  <ContextPicker
-                    value={contextValueState}
-                    selectedLabel={selectedContextLabel ?? null}
-                    groups={contextGroups}
-                    disabled={streaming}
-                    onChange={setContextValueState}
-                  />
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <span className="hidden text-[10px] text-ink-3 lg:inline">
-                    Enter to send · Shift+Enter for new line
-                  </span>
-                  {streaming ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => {
-                        if (activeRunId) {
-                          void api.cancelAgentRun(activeRunId).catch((error: Error) => {
-                            toast.error("Could not stop the reply", {
-                              description: error.message,
-                            });
-                          });
-                        }
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/50 pt-2 px-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <input
+                      ref={uploadInputRef}
+                      type="file"
+                      multiple
+                      className="sr-only"
+                      aria-label="Attach files to Agent message"
+                      accept=".pdf,.docx,.pptx,.xlsx,.txt,.md,.csv,.py,.js,.ts,.sql,.ipynb,.png,.jpg,.jpeg"
+                      onChange={(event) => {
+                        const selected = Array.from(event.target.files ?? []);
+                        setUploadFiles((current) => [...current, ...selected].slice(0, 12));
+                        event.currentTarget.value = "";
                       }}
-                      className="gap-1.5"
+                    />
+
+                    {/* Compact Attachment Button */}
+                    <button
+                      type="button"
+                      aria-label="Attach files"
+                      title="Attach course files, assignment briefs, or other references"
+                      onClick={() => uploadInputRef.current?.click()}
+                      disabled={streaming || requesting}
+                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-surface-1 px-2.5 text-[11px] font-medium text-ink-2 hover:bg-surface-2 hover:text-ink-1 disabled:opacity-50 transition-colors"
                     >
-                      <Square className="h-3 w-3 text-danger" />
-                      Stop
-                    </Button>
-                  ) : (
-                    <Button
-                      type="submit"
-                      size="sm"
-                      disabled={
-                        (!draft.trim() && !uploadFiles.length) ||
-                        !aiEnabled ||
-                        requesting ||
-                        !selectedModel
-                      }
-                      aria-label="Send message"
-                      className="gap-1.5 bg-pop text-[#3b2020] hover:bg-pop/90"
+                      <Paperclip className="h-3.5 w-3.5" />
+                      <span className="hidden sm:inline">Attach</span>
+                    </button>
+
+                    {/* Compact Tools Menu (Quiz & Flashcards) */}
+                    <div ref={toolsMenuRef} className="relative">
+                      <button
+                        type="button"
+                        aria-label="Study tools"
+                        aria-haspopup="menu"
+                        aria-expanded={toolsMenuOpen}
+                        onClick={() => setToolsMenuOpen((v) => !v)}
+                        disabled={streaming || requesting || !aiEnabled}
+                        className={cn(
+                          "inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-surface-1 px-2.5 text-[11px] font-medium text-ink-2 hover:bg-surface-2 hover:text-ink-1 disabled:opacity-50 transition-colors",
+                          toolsMenuOpen && "bg-surface-2 text-ink-1 border-accent/40",
+                        )}
+                      >
+                        <Wrench className="h-3.5 w-3.5 text-accent" />
+                        <span>Tools</span>
+                        <ChevronDown className="h-3 w-3 text-ink-3" />
+                      </button>
+
+                      {toolsMenuOpen ? (
+                        <div
+                          role="menu"
+                          aria-label="Study tools menu"
+                          className="absolute bottom-full left-0 mb-1.5 z-30 w-48 rounded-xl border border-border bg-surface-1 p-1 shadow-xl animate-in fade-in zoom-in-95 duration-100"
+                        >
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setQuizDialogOpen(true);
+                              setToolsMenuOpen(false);
+                            }}
+                            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-ink-2 hover:bg-surface-2 hover:text-ink-1 transition-colors"
+                          >
+                            <ClipboardList className="h-3.5 w-3.5 text-accent" />
+                            <span>Practice Quiz...</span>
+                          </button>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              void requestFlashcards();
+                              setToolsMenuOpen(false);
+                            }}
+                            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-ink-2 hover:bg-surface-2 hover:text-ink-1 transition-colors"
+                          >
+                            <Layers className="h-3.5 w-3.5 text-accent" />
+                            <span>Flashcard Deck...</span>
+                          </button>
+                        </div>
+                      ) : null}
+                    </div>
+
+                    {/* Mode switcher: Ask / Work */}
+                    <div className="inline-flex rounded-lg bg-surface-1 border border-border/80 p-0.5 shadow-xs">
+                      {(["ask", "work"] as const).map((item) => (
+                        <button
+                          key={item}
+                          type="button"
+                          aria-pressed={mode === item}
+                          onClick={() => setModeOverride(item)}
+                          disabled={streaming}
+                          className={cn(
+                            "inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[11px] font-medium transition-colors",
+                            mode === item
+                              ? "bg-accent-soft text-accent font-semibold"
+                              : "text-ink-3 hover:text-ink-1",
+                          )}
+                        >
+                          {item === "ask" ? (
+                            <Sparkles className="h-3 w-3" />
+                          ) : (
+                            <Wrench className="h-3 w-3" />
+                          )}
+                          {item === "ask" ? "Ask" : "Work"}
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* Model Selector */}
+                    <Select
+                      aria-label="Chat model"
+                      value={selectedModel?.id ?? ""}
+                      onChange={(event) => setRequestedModelId(event.target.value)}
+                      disabled={!models.length || streaming}
+                      className="h-8 w-auto max-w-44 text-[11px] bg-surface-1"
                     >
-                      {requesting ? (
-                        <Spinner />
-                      ) : (
-                        <Send className="h-3.5 w-3.5" />
-                      )}
-                      Send
-                    </Button>
-                  )}
+                      {models.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.label} · {item.model}
+                        </option>
+                      ))}
+                    </Select>
+
+                    {/* Context Picker */}
+                    <ContextPicker
+                      value={contextValueState}
+                      selectedLabel={selectedContextLabel ?? null}
+                      groups={contextGroups}
+                      disabled={streaming}
+                      onChange={setContextValueState}
+                    />
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <span className="hidden text-[10px] text-ink-3 lg:inline">
+                      Enter to send · Shift+Enter for new line
+                    </span>
+                    {streaming ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => {
+                          if (activeRunId) {
+                            void api.cancelAgentRun(activeRunId).catch((error: Error) => {
+                              toast.error("Could not stop the reply", {
+                                description: error.message,
+                              });
+                            });
+                          }
+                        }}
+                        className="gap-1.5"
+                      >
+                        <Square className="h-3 w-3 text-danger" />
+                        Stop
+                      </Button>
+                    ) : (
+                      <Button
+                        type="submit"
+                        size="sm"
+                        disabled={
+                          (!draft.trim() && !uploadFiles.length) ||
+                          !aiEnabled ||
+                          requesting ||
+                          !selectedModel
+                        }
+                        aria-label="Send message"
+                        className="gap-1.5 bg-accent text-paper hover:bg-accent/90"
+                      >
+                        {requesting ? (
+                          <Spinner />
+                        ) : (
+                          <Send className="h-3.5 w-3.5" />
+                        )}
+                        Send
+                      </Button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            </form>
+              </form>
+            </div>
           </div>
         </section>
 
-        <aside
-          aria-label="Conversation context"
-          tabIndex={0}
-          className="hidden min-h-0 overflow-y-auto border-l border-border bg-surface-1 p-4 lg:block"
-        >
-          <section>
-            <p className="label-caps">In this chat</p>
-            <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-border bg-paper p-3">
-              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
-                <Sparkles className="h-4 w-4" />
-              </span>
-              <div className="min-w-0">
-                <p className="truncate text-xs font-semibold text-ink-1">
-                  {conversation.data?.title ?? "New conversation"}
-                </p>
-                <p className="mt-1 text-[11px] text-ink-3">
-                  {messages.length} {messages.length === 1 ? "message" : "messages"}
-                </p>
-              </div>
-            </div>
-          </section>
+        {/* Right Inspector Panel (Desktop: 300px panel when open, closed by default) */}
+        {inspectorOpen ? (
+          <aside
+            aria-label="Conversation context"
+            tabIndex={0}
+            className="hidden w-[300px] shrink-0 flex-col border-l border-border bg-surface-1/95 lg:flex min-h-0 overflow-hidden"
+          >
+            {inspectorPanel}
+          </aside>
+        ) : null}
 
-          <section className="mt-6">
-            <p className="label-caps">Workspace context</p>
-            <div className="mt-3 rounded-xl bg-accent-soft/60 p-3">
-              <div className="flex items-start gap-2">
-                <FileText className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
-                <p className="text-xs font-medium leading-5 text-ink-1">
-                  {selectedContextLabel ??
-                    conversation.data?.messages.at(-1)?.context_label ??
-                    "No context attached"}
-                </p>
-              </div>
-              <p className="mt-2 text-[11px] leading-5 text-ink-3">
-                {selectedContextLabel
-                  ? "Kivora will use this while responding."
-                  : "Choose a course, assignment, note, or workspace in the composer."}
-              </p>
-            </div>
-          </section>
-
-          <section className="mt-6">
-            <p className="label-caps">Agent setup</p>
-            <div className="mt-2 divide-y divide-border">
-              <div className="flex items-center justify-between gap-2 py-2.5">
-                <span className="text-xs text-ink-3">Mode</span>
-                <Badge variant={mode === "work" ? "accent" : "neutral"}>
-                  {mode === "work" ? "Work" : "Ask"}
-                </Badge>
-              </div>
-              <div className="py-2.5">
-                <p className="text-[11px] text-ink-3">Model</p>
-                <p className="mt-1 truncate text-xs font-medium text-ink-1">
-                  {selectedModel?.label ?? "Not connected"}
-                </p>
-              </div>
-            </div>
-          </section>
-
-          <section className="mt-5">
-            <p className="label-caps">Ready to help with</p>
-            <ul className="mt-2 space-y-2">
-              {(capabilities.data?.tools ?? []).slice(0, 4).map((tool) => (
-                <li key={tool.id} className="flex items-start gap-2 text-xs text-ink-2">
-                  <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
-                  <span className="min-w-0">
-                    <span className="block font-medium text-ink-1">{tool.label}</span>
-                    <span className="mt-0.5 block text-[10px] leading-4 text-ink-3">
-                      {tool.permission === "write" ? "Can make changes with approval" : "Can read relevant study materials"}
-                    </span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        </aside>
+        {/* Mobile Inspector Drawer */}
+        {inspectorOpen ? (
+          <div className="fixed inset-0 z-40 lg:hidden">
+            <div
+              className="absolute inset-0 bg-ink-1/30 backdrop-blur-[2px]"
+              onClick={() => setInspectorOpen(false)}
+            />
+            <aside
+              aria-label="Conversation context"
+              tabIndex={0}
+              className="absolute right-0 top-0 flex h-full w-[310px] max-w-[85vw] flex-col border-l border-border bg-surface-1 shadow-2xl p-4 overflow-y-auto"
+            >
+              {inspectorPanel}
+            </aside>
+          </div>
+        ) : null}
       </div>
 
       <ConfirmDialog

@@ -232,14 +232,16 @@ def test_conversation_rename_archive_and_delete(page: Page) -> None:
     page.get_by_role("button", name="Save", exact=True).click()
     expect(page.get_by_role("heading", name=title)).to_be_visible(timeout=10_000)
 
-    page.get_by_role("button", name="Archive conversation").click()
+    page.get_by_role("button", name="Conversation options").click()
+    page.get_by_role("menuitem", name="Archive conversation").click()
     expect(page.get_by_text("Conversation archived")).to_be_visible(timeout=10_000)
     page.get_by_role("button", name="Archived", exact=True).click()
     expect(page.get_by_role("button", name=re.compile(title))).to_be_visible(
         timeout=10_000
     )
     page.get_by_role("button", name=re.compile(title)).click()
-    page.get_by_role("button", name="Restore conversation").click()
+    page.get_by_role("button", name="Conversation options").click()
+    page.get_by_role("menuitem", name="Restore conversation").click()
     expect(page.get_by_text("Conversation restored")).to_be_visible(timeout=10_000)
     page.get_by_role("button", name="Active", exact=True).click()
     expect(page.get_by_role("button", name=re.compile(title))).to_be_visible(
@@ -247,7 +249,8 @@ def test_conversation_rename_archive_and_delete(page: Page) -> None:
     )
     page.get_by_role("button", name=re.compile(title)).click()
 
-    page.get_by_role("button", name="Delete conversation").click()
+    page.get_by_role("button", name="Conversation options").click()
+    page.get_by_role("menuitem", name="Delete conversation").click()
     dialog = page.get_by_role("dialog")
     dialog.get_by_label(re.compile("Type")).fill("DELETE")
     dialog.get_by_role("button", name="Delete conversation").click()

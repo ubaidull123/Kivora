@@ -84,7 +84,6 @@
   --k-shadow: 0 1px 2px rgb(0 0 0 / 24%), 0 12px 32px rgb(0 0 0 / 22%);
 }
 
-.chat-sidebar,
 .app-sidebar {
   --k-paper: #211f32;
   --k-ink-1: #f3f1ff;
