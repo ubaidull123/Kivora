@@ -1,120 +1,83 @@
 from __future__ import annotations
 
 import io
-from typing import Any, cast
+from typing import Any
 
 from pptx import Presentation
-from pptx.util import Inches, Pt
 
-from kivora.artifacts.markdown_blocks import parse_inline, plain_text
+from kivora.artifacts.slides import (
+    PresentationSpec,
+    SlideSpec,
+    build,
+    inspect_deck,
+    spec_from_legacy_slides,
+)
 from kivora.artifacts.types import Plan, Slide, ValidationResult
+
+#: Below this many slides a deck is treated as too thin to present.
+MIN_SLIDES = 1
 
 
 class PptxAdapter:
+    """Render a Plan into a layout-aware PPTX.
+
+    The adapter keeps the registry contract (``generate`` / ``validate``); the
+    composition itself is delegated to ``kivora.artifacts.slides``, which
+    chooses layouts from content, measures text before drawing, and repairs
+    overflowing slides deterministically.
+    """
+
     format = "pptx"
     extension = ".pptx"
     mime = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
     label = "PowerPoint"
 
     def generate(self, plan: Plan) -> bytes:
-        presentation = Presentation()
-        presentation.slide_width = Inches(13.333)
-        presentation.slide_height = Inches(7.5)
-        properties = presentation.core_properties
-        properties.title = plan.title or "Untitled"
-        # Blank every descriptive field: python-pptx's template otherwise
-        # stamps "generated using python-pptx" and its author into core.xml.
-        properties.author = ""
-        properties.last_modified_by = ""
-        properties.comments = ""
-        properties.subject = ""
-        properties.keywords = ""
-        properties.category = ""
+        spec = self.spec_for(plan)
+        result = build(
+            spec,
+            theme_name=spec.theme,
+            footer_text="",
+            # A deck is allowed to grow only past 8 slides, where a split is
+            # genuinely necessary; short decks must not sprout continuations.
+            allow_split=len(spec.slides) >= 8,
+        )
+        return result.data
 
-        slides = plan.slides or self._fallback_slides(plan)
-        for index, slide_data in enumerate(slides):
-            layout_type = getattr(slide_data, "layout", "content")
-            if layout_type == "title":
-                slide = presentation.slides.add_slide(presentation.slide_layouts[0])
-                if slide.shapes.title is not None:
-                    cast(Any, slide.shapes.title).text = plain_text(slide_data.title or plan.title)
-                sub_text = slide_data.subtitle or (slide_data.bullets[0] if slide_data.bullets else "")
-                if len(slide.placeholders) > 1 and sub_text:
-                    cast(Any, slide.placeholders[1]).text = plain_text(sub_text)
-            elif layout_type == "two_column" and getattr(slide_data, "columns", None):
-                slide = presentation.slides.add_slide(presentation.slide_layouts[6])
-                # Title
-                tb_title = slide.shapes.add_textbox(Inches(0.8), Inches(0.6), Inches(11.6), Inches(1.0)).text_frame
-                tb_title.text = plain_text(slide_data.title or (plan.title if index == 0 else ""))
-                tb_title.paragraphs[0].font.bold = True
-                tb_title.paragraphs[0].font.size = Pt(32)
-
-                col_widths = Inches(5.5)
-                # Left column
-                left_tf = slide.shapes.add_textbox(Inches(0.8), Inches(1.8), col_widths, Inches(4.8)).text_frame
-                for idx, b in enumerate(slide_data.columns[0]):
-                    p = left_tf.paragraphs[0] if idx == 0 else left_tf.add_paragraph()
-                    p.text = plain_text(b)
-                # Right column
-                if len(slide_data.columns) > 1:
-                    right_tf = slide.shapes.add_textbox(Inches(6.8), Inches(1.8), col_widths, Inches(4.8)).text_frame
-                    for idx, b in enumerate(slide_data.columns[1]):
-                        p = right_tf.paragraphs[0] if idx == 0 else right_tf.add_paragraph()
-                        p.text = plain_text(b)
-            elif layout_type == "stat" and getattr(slide_data, "stat", None):
-                slide = presentation.slides.add_slide(presentation.slide_layouts[6])
-                # Title
-                tb_title = slide.shapes.add_textbox(Inches(0.8), Inches(0.6), Inches(11.6), Inches(1.0)).text_frame
-                tb_title.text = plain_text(slide_data.title or (plan.title if index == 0 else ""))
-                tb_title.paragraphs[0].font.bold = True
-                tb_title.paragraphs[0].font.size = Pt(32)
-
-                # Big stat
-                stat_tf = slide.shapes.add_textbox(Inches(0.8), Inches(2.2), Inches(11.6), Inches(2.2)).text_frame
-                p_stat = stat_tf.paragraphs[0]
-                p_stat.text = slide_data.stat
-                p_stat.font.size = Pt(56)
-                p_stat.font.bold = True
-
-                # Stat label / context
-                label_text = slide_data.stat_label or (slide_data.bullets[0] if slide_data.bullets else "")
-                p_label = stat_tf.add_paragraph()
-                p_label.text = plain_text(label_text)
-                p_label.font.size = Pt(18)
-            else:
-                slide = presentation.slides.add_slide(presentation.slide_layouts[1])
-                title = slide.shapes.title
-                if title is not None:
-                    title.text = plain_text(slide_data.title or (plan.title if index == 0 else ""))
-
-                if slide_data.bullets:
-                    text_frame = slide.shapes.add_textbox(
-                        Inches(0.8), Inches(1.8), Inches(11.6), Inches(4.8)
-                    ).text_frame
-                    text_frame.clear()
-                    for index, bullet in enumerate(slide_data.bullets):
-                        paragraph = (
-                            text_frame.paragraphs[0]
-                            if index == 0
-                            else text_frame.add_paragraph()
-                        )
-                        for run in parse_inline(bullet):
-                            piece = paragraph.add_run()
-                            piece.text = run.text
-                            piece.font.bold = run.bold or None
-                            piece.font.italic = run.italic or None
-                            if run.code:
-                                piece.font.name = "Courier New"
-                        paragraph.level = 0
-
-            if slide_data.notes:
-                notes_frame = slide.notes_slide.notes_text_frame
-                if notes_frame is not None:
-                    notes_frame.text = slide_data.notes
-
-        buffer = io.BytesIO()
-        presentation.save(buffer)
-        return buffer.getvalue()
+    @staticmethod
+    def spec_for(plan: Plan) -> PresentationSpec:
+        """Translate a Plan into the engine's specification."""
+        if plan.slides:
+            legacy = [
+                {
+                    "title": item.title,
+                    "subtitle": item.subtitle,
+                    "bullets": item.bullets,
+                    "notes": item.notes,
+                    "layout": item.layout,
+                    "columns": item.columns,
+                    "stat": item.stat,
+                    "stat_label": item.stat_label,
+                }
+                for item in plan.slides
+            ]
+        else:
+            legacy = [
+                {
+                    "title": slide.title,
+                    "subtitle": slide.subtitle,
+                    "bullets": slide.bullets,
+                    "notes": slide.notes,
+                    "layout": slide.layout,
+                }
+                for slide in PptxAdapter._fallback_slides(plan)
+            ]
+        target = plan.meta.get("target_slides")
+        return spec_from_legacy_slides(
+            legacy,
+            title=plan.title or "Untitled",
+            target_slides=target if isinstance(target, int) and target > 0 else None,
+        )
 
     @staticmethod
     def _fallback_slides(plan: Plan) -> list[Slide]:
@@ -126,12 +89,7 @@ class PptxAdapter:
         for block in plan.blocks:
             if block.type == "list":
                 bullets.extend(block.items[:3])
-        return [
-            Slide(
-                title=plan.title,
-                bullets=bullets,
-            )
-        ]
+        return [Slide(title=plan.title, bullets=bullets)]
 
     def validate(self, data: bytes) -> ValidationResult:
         errors: list[str] = []
@@ -141,22 +99,40 @@ class PptxAdapter:
             return ValidationResult(ok=False, errors=[f"PPTX did not open: {exc}"])
 
         slides = len(presentation.slides)
-        if slides < 1:
+        if slides < MIN_SLIDES:
             errors.append("PPTX has no slides")
+
         text_present = False
+        visual_present = False
         for slide in presentation.slides:
             for shape in slide.shapes:
                 text_frame = getattr(shape, "text_frame", None)
                 if text_frame is not None and text_frame.text.strip():
                     text_present = True
-                    break
-            if text_present:
-                break
-        if not text_present:
+                if getattr(shape, "has_chart", False) or getattr(shape, "has_table", False):
+                    visual_present = True
+        if not text_present and not visual_present:
             errors.append("PPTX has no text content")
+
+        # The inspector measures geometry; a critical finding is a real defect,
+        # not a stylistic preference.
+        inspection = inspect_deck(data)
+        for finding in inspection.critical:
+            errors.append(f"{finding.location}: {finding.description}")
 
         return ValidationResult(
             ok=not errors,
-            details={"bytes": len(data), "slides": slides},
+            details={
+                "bytes": len(data),
+                "slides": slides,
+                "layouts": inspection.metrics.get("slides_with_visual", 0),
+                "findings": inspection.to_dict()["findings"],
+            },
             errors=errors,
         )
+
+    def describe(self) -> dict[str, Any]:
+        return {"format": self.format, "label": self.label, "extension": self.extension}
+
+
+__all__ = ["PptxAdapter", "SlideSpec"]
