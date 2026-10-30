@@ -174,6 +174,26 @@ def _finish(
     return result
 
 
+def _pdf_is_image_only(path: Path) -> bool:
+    """True when the PDF's pages carry images but no extractable text."""
+    try:
+        from pypdf import PdfReader
+
+        reader = PdfReader(str(path))
+        pages = list(reader.pages)[:5]
+        if not pages:
+            return False
+        images = 0
+        for page in pages:
+            try:
+                images += len(page.images)
+            except Exception:  # noqa: BLE001 - missing image xobjects are fine
+                continue
+        return images > 0
+    except Exception:  # noqa: BLE001 - a broken PDF is reported elsewhere
+        return False
+
+
 class IngestionService:
     def __init__(self, context: AppContext) -> None:
         self.context = context
@@ -300,7 +320,23 @@ class IngestionService:
             _run_with_timeout(
                 lambda: method(path, chunks, budget), MAX_EXTRACT_SECONDS
             )
-            return _finish(result, budget, detail)
+            finished = _finish(result, budget, detail)
+            # A PDF with no text layer is a scan: the pages are pictures.
+            # Saying "empty" makes the agent think the upload failed.
+            if (
+                not finished.chunks
+                and finished.status == "ok"
+                and mime == "application/pdf"
+                and _pdf_is_image_only(path)
+            ):
+                    finished.status = "no_text"
+                    finished.detail = (
+                        "This PDF has no text layer — its pages are images "
+                        "(a scan or an export from slides). OCR is not available "
+                        "in this build, so the text cannot be extracted. Ask the "
+                        "student to paste the text, or to export a text-based PDF."
+                    )
+            return finished
         except Exception as exc:  # noqa: BLE001 - extraction is best-effort
             # Malformed input must surface as a truthful status, never as a
             # 500 or an unhandled tool error.

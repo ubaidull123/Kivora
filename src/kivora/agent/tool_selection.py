@@ -46,8 +46,9 @@ READ_TOOLS: frozenset[str] = frozenset(
 )
 
 ARTIFACT_TOOLS: frozenset[str] = frozenset(
-    {"create_artifact", "read_artifact", "inspect_artifact"}
+    {"create_artifact", "read_artifact", "inspect_artifact", "request_user_clarification"}
 )
+CLARIFICATION_TOOLS: frozenset[str] = frozenset({"request_user_clarification"})
 NOTE_WRITE_TOOLS: frozenset[str] = frozenset(
     {"update_note", "summarize_note", "breakdown_assignment"}
 )
@@ -69,6 +70,7 @@ PLUGIN_TOOLS: frozenset[str] = frozenset({"list_plugins", "set_plugin_status"})
 ALL_GROUPS: tuple[frozenset[str], ...] = (
     READ_TOOLS,
     ARTIFACT_TOOLS,
+    CLARIFICATION_TOOLS,
     NOTE_WRITE_TOOLS,
     FILE_TOOLS,
     QUIZ_TOOLS,

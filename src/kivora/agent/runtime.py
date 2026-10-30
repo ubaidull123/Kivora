@@ -327,13 +327,42 @@ class WorkAgentRuntime:
                             else False
                         )
                         if pending and not covered:
+                            has_clarification = any(
+                                a.get("name") == "request_user_clarification"
+                                for a in pending
+                            )
+                            if has_clarification:
+                                cl_action = next(
+                                    a
+                                    for a in pending
+                                    if a.get("name") == "request_user_clarification"
+                                )
+                                self.emit(
+                                    "clarification_required",
+                                    {
+                                        "run_id": self.run_id,
+                                        "message": (
+                                            cl_action.get("description")
+                                            or "Clarification needed before proceeding."
+                                        ),
+                                        "clarification": (
+                                            cl_action.get("clarification")
+                                            or cl_action.get("args")
+                                        ),
+                                        "actions": pending,
+                                    },
+                                )
                             self.emit(
                                 "approval_required",
                                 {
                                     "run_id": self.run_id,
                                     "message": (
-                                        "The Agent needs approval before it can "
-                                        "change your workspace or create a file."
+                                        "Clarification needed before generating your deliverable."
+                                        if has_clarification
+                                        else (
+                                            "The Agent needs approval before it can "
+                                            "change your workspace or create a file."
+                                        )
                                     ),
                                     "actions": pending,
                                 },
@@ -612,6 +641,7 @@ class WorkAgentRuntime:
             "read_artifact": "Reading artifact",
             "inspect_artifact": "Inspecting artifact",
             "create_artifact": "Creating a file",
+            "request_user_clarification": "Requirements clarification",
             "summarize_note": "Summarizing a note",
             "breakdown_assignment": "Building a checklist",
             "request_folder_access": "Requesting folder access",
@@ -678,17 +708,27 @@ class WorkAgentRuntime:
                 action_args = action.get("args")
                 if not isinstance(action_args, dict):
                     action_args = {}
-                requests.append(
-                    {
-                        "name": name,
-                        "label": WorkAgentRuntime._tool_label(name),
-                        "args": _args_summary(action_args, APPROVAL_ARG_CHARS),
-                        "description": str(action.get("description") or "")[:500],
-                        "allowed_decisions": list(
-                            request.get("allowed_decisions", ["approve", "reject"])
-                        ),
-                    }
+                allowed = list(
+                    request.get(
+                        "allowed_decisions",
+                        ["respond"] if name == "request_user_clarification" else ["approve", "reject"]
+                    )
                 )
+                req_item: dict[str, Any] = {
+                    "name": name,
+                    "label": WorkAgentRuntime._tool_label(name),
+                    "args": action_args if name == "request_user_clarification" else _args_summary(action_args, APPROVAL_ARG_CHARS),
+                    "description": str(action.get("description") or "")[:500],
+                    "allowed_decisions": allowed,
+                }
+                if name == "request_user_clarification":
+                    from kivora.agent.clarification import validate_clarification_schema
+                    try:
+                        validated = validate_clarification_schema(action_args)
+                        req_item["clarification"] = validated.model_dump()
+                    except Exception:
+                        req_item["clarification"] = action_args
+                requests.append(req_item)
         return requests
 
     # ------------------------------------------------------------------

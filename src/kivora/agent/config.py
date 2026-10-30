@@ -21,6 +21,7 @@ INTERRUPT_ON: dict[str, Any] = {
     "move_file": {"allowed_decisions": ["approve", "reject"]},
     "create_plan": {"allowed_decisions": ["approve", "reject"]},
     "execute_code": {"allowed_decisions": ["approve", "reject"]},
+    "request_user_clarification": {"allowed_decisions": ["respond"]},
 }
 
 

@@ -725,8 +725,9 @@ class ChatRunStatus(BaseModel):
 
 
 class ChatApprovalDecision(BaseModel):
-    type: Literal["approve", "reject"]
-    message: str | None = Field(default=None, max_length=1_000)
+    type: Literal["approve", "reject", "respond"]
+    message: str | None = Field(default=None, max_length=20_000)
+    answers: dict[str, Any] | None = None
 
 
 class ChatApprovalRequest(BaseModel):

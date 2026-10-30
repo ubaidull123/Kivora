@@ -1754,6 +1754,31 @@ class ChatService:
                         f"Decision {decision_type!r} is not allowed for "
                         f"{action.get('name', 'this tool')}."
                     )
+                if decision_type == "respond":
+                    raw_answers = decision.get("answers")
+                    if raw_answers is not None:
+                        from kivora.agent.clarification import (
+                            ClarificationValidationError,
+                            format_clarification_response,
+                            validate_clarification_schema,
+                            validate_user_answers,
+                        )
+
+                        raw_schema = (
+                            action.get("clarification")
+                            or action.get("args")
+                            or {}
+                        )
+                        try:
+                            schema_obj = validate_clarification_schema(raw_schema)
+                            validated_answers = validate_user_answers(
+                                schema_obj, raw_answers
+                            )
+                            decision["message"] = format_clarification_response(
+                                schema_obj, validated_answers
+                            )
+                        except ClarificationValidationError as exc:
+                            raise ChatValidationError(str(exc)) from exc
             if not run.assistant_message_id:
                 raise ChatNotFoundError("Run message not found.")
             assistant = session.get(ChatMessage, run.assistant_message_id)

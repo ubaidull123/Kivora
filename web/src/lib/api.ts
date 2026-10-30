@@ -782,8 +782,45 @@ export interface ChatRunEvent {
 }
 
 export interface ChatApprovalDecision {
-  type: "approve" | "reject";
+  type: "approve" | "reject" | "respond";
   message?: string;
+  answers?: Record<string, unknown>;
+}
+
+export type QuestionType =
+  | "single_select"
+  | "multi_select"
+  | "dropdown"
+  | "short_text"
+  | "long_text"
+  | "numeric"
+  | "date";
+
+export interface QuestionOption {
+  value: string;
+  label: string;
+  description?: string;
+}
+
+export interface ClarificationQuestion {
+  id: string;
+  label: string;
+  type: QuestionType;
+  required?: boolean;
+  options?: QuestionOption[];
+  default?: unknown;
+  placeholder?: string;
+  min_value?: number;
+  max_value?: number;
+  help_text?: string;
+}
+
+export interface ClarificationPayload {
+  type?: "clarification";
+  title?: string;
+  description?: string;
+  artifact_type?: string;
+  questions: ClarificationQuestion[];
 }
 
 export interface ChatCapability {

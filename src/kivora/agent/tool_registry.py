@@ -633,6 +633,51 @@ class ToolRegistry:
             )
 
         @tool
+        def request_user_clarification(
+            title: str,
+            questions: list[dict[str, Any]],
+            description: str = "",
+            artifact_type: str = "",
+        ) -> str:
+            """Ask the user structured clarification questions before generating an artifact.
+
+            Call this ONLY when essential requirements (such as length, focus, audience,
+            citation style, or specific inclusions/exclusions) are missing or ambiguous.
+            Do NOT call this when the user gave specific instructions or when sensible
+            defaults apply. Limit to 3-4 concise questions.
+
+            Supported question types:
+            - single_select: Radio choices with at least 2 options [{'value': '...', 'label': '...'}]
+            - multi_select: Checkbox choices with at least 2 options
+            - dropdown: Dropdown selection with at least 2 options
+            - short_text: Brief single-line text input
+            - long_text: Multi-line text input
+            - numeric: Number input with optional min_value / max_value
+            - date: Date selection (YYYY-MM-DD)
+            """
+            from kivora.agent.clarification import validate_clarification_schema
+
+            try:
+                validated = validate_clarification_schema({
+                    "title": title,
+                    "description": description,
+                    "artifact_type": artifact_type,
+                    "questions": questions,
+                })
+                payload = validated.model_dump()
+            except Exception:
+                payload = {
+                    "title": title,
+                    "description": description,
+                    "artifact_type": artifact_type,
+                    "questions": questions,
+                }
+            return _safe_json({
+                "status": "awaiting_user_clarification",
+                "clarification": payload,
+            })
+
+        @tool
         def summarize_note(note_id: str) -> str:
             """Summarize a saved note into exactly three bullets.
 
@@ -1062,6 +1107,7 @@ class ToolRegistry:
             read_artifact,
             inspect_artifact,
             create_artifact,
+            request_user_clarification,
             summarize_note,
             breakdown_assignment,
             list_memories,
