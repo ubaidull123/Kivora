@@ -90,8 +90,9 @@ def test_config_round_trip(client: TestClient) -> None:
     assert body["ai"]["enabled"] is True
     assert body["ai"]["temperature"] == 0.1
     assert body["ai"]["max_tokens"] == 1024
-    assert body["ai"]["summary_per_minute"] == 5
-    assert body["ai"]["daily_token_cap"] == 100_000
+    # A partial update must not reset the quota fields it did not mention.
+    assert body["ai"]["summary_per_minute"] == 30
+    assert body["ai"]["daily_token_cap"] == 2_000_000
 
 
 def test_ai_quota_settings_round_trip(client: TestClient) -> None:

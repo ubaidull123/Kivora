@@ -56,6 +56,11 @@ class AIConfigOut(BaseModel):
     trial_active: bool = False
     trial_expired: bool = False
     trial_days_remaining: int = 0
+    # Tokens spent today, and a warning when a personal key is working hard.
+    # Both are informational: nothing is blocked for a user's own key.
+    input_tokens_today: int = 0
+    output_tokens_today: int = 0
+    usage_notice: str | None = None
     free_models: list[str] = Field(default_factory=list)
 
 
@@ -720,8 +725,9 @@ class ChatRunStatus(BaseModel):
 
 
 class ChatApprovalDecision(BaseModel):
-    type: Literal["approve", "reject"]
-    message: str | None = Field(default=None, max_length=1_000)
+    type: Literal["approve", "reject", "respond"]
+    message: str | None = Field(default=None, max_length=20_000)
+    answers: dict[str, Any] | None = None
 
 
 class ChatApprovalRequest(BaseModel):

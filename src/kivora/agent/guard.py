@@ -54,6 +54,7 @@ class ToolLoopGuard:
                     "previous_result": parsed,
                 },
                 ensure_ascii=False,
+                separators=(",", ":"),
             )
         if self.receipts is not None and name in WRITE_TOOLS:
             refused = self._refuse_repeat_write(name, args)
@@ -98,6 +99,7 @@ class ToolLoopGuard:
                     "previous_result": (done.result_summary or "")[:2_000],
                 },
                 ensure_ascii=False,
+                separators=(",", ":"),
             )
         if self.receipts.find(name, args, "interrupted") is not None:
             return json.dumps(
@@ -109,5 +111,6 @@ class ToolLoopGuard:
                     )
                 },
                 ensure_ascii=False,
+                separators=(",", ":"),
             )
         return None

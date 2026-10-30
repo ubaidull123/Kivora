@@ -166,10 +166,63 @@ def _sync_starter_trial_state(context: AppContext) -> tuple[bool, bool, int]:
     return False, False, days_left
 
 
+#: Warn on a personal key after this many tokens in one day. Deliberately a
+#: notice, never a block: the student pays their provider directly, so Kivora
+#: has no business stopping them.
+USAGE_NOTICE_TOKENS = 1_500_000
+
+
+def _today_token_usage(context: AppContext) -> tuple[int, int]:
+    from sqlalchemy import func
+
+    from kivora.models import AgentRun, ChatRun
+    from kivora.services.time import day_start_utc, local_today, timezone_or_utc
+
+    timezone = timezone_or_utc(context.config.timezone)
+    day_start = day_start_utc(local_today(timezone), timezone)
+    with context.db.session() as session:
+        chat_in, chat_out = (
+            session.execute(
+                select(
+                    func.coalesce(func.sum(ChatRun.input_tokens), 0),
+                    func.coalesce(func.sum(ChatRun.output_tokens), 0),
+                ).where(ChatRun.started_at >= day_start)
+            ).one()
+            or (0, 0)
+        )
+        agent_in, agent_out = (
+            session.execute(
+                select(
+                    func.coalesce(func.sum(AgentRun.input_tokens), 0),
+                    func.coalesce(func.sum(AgentRun.output_tokens), 0),
+                ).where(AgentRun.started_at >= day_start)
+            ).one()
+            or (0, 0)
+        )
+    return int(chat_in) + int(agent_in), int(chat_out) + int(agent_out)
+
+
+def _usage_notice(input_tokens: int, output_tokens: int, *, personal_key: bool) -> str | None:
+    """A heads-up for a personal key, never a limit."""
+    if not personal_key:
+        return None
+    total = input_tokens + output_tokens
+    if total < USAGE_NOTICE_TOKENS:
+        return None
+    return (
+        f"Your own API key has used about {total:,} tokens today "
+        f"({input_tokens:,} in, {output_tokens:,} out). Kivora will keep "
+        "working — this is only a heads-up about provider cost."
+    )
+
+
 def config_out(context: AppContext) -> ConfigOut:
     trial_active, trial_expired, trial_days_remaining = _sync_starter_trial_state(context)
     hint = _backfill_key_hint(context)
     config = context.config
+    stored_key = secrets.get_api_key()
+    personal_key = bool(stored_key) and not is_starter_key(stored_key)
+    input_tokens, output_tokens = _today_token_usage(context)
     ai_data = config.ai.model_dump(exclude={"key_saved"})
     ai_data["has_api_key"] = config.ai.key_saved and secrets.available()
     ai_data["key_hint"] = hint
@@ -177,6 +230,13 @@ def config_out(context: AppContext) -> ConfigOut:
     ai_data["trial_expired"] = trial_expired
     ai_data["trial_days_remaining"] = trial_days_remaining
     ai_data["free_models"] = list(FREE_STARTER_MODELS)
+    # Informational only, and only for the student's own key: Kivora never
+    # stops work on a personal key, it just says how much has gone out.
+    ai_data["input_tokens_today"] = input_tokens
+    ai_data["output_tokens_today"] = output_tokens
+    ai_data["usage_notice"] = _usage_notice(
+        input_tokens, output_tokens, personal_key=personal_key
+    )
     return ConfigOut(
         profile_name=config.profile_name,
         timezone=config.timezone,
@@ -215,16 +275,21 @@ def update_config(context: AppContext, update: ConfigUpdate) -> ConfigOut:
 
     key_cleared = False
     if update.ai is not None:
+        provided = update.ai.model_fields_set
         new_host = base_url_host(update.ai.base_url or "")
         old_host = base_url_host(context.config.ai.base_url)
-        if update.ai.base_url is not None and new_host != old_host and context.config.ai.key_saved:
+        if (
+            "base_url" in provided
+            and new_host != old_host
+            and context.config.ai.key_saved
+        ):
             # A saved key must never follow the app to a different server.
             secrets.delete_api_key()
             key_cleared = True
 
         stored_key = None if key_cleared else secrets.get_api_key()
         if is_starter_key(stored_key):
-            if not is_allowed_free_starter_model(update.ai.model):
+            if "model" in provided and not is_allowed_free_starter_model(update.ai.model):
                 raise ConfigValidationError(
                     [
                         {
@@ -252,11 +317,14 @@ def update_config(context: AppContext, update: ConfigUpdate) -> ConfigOut:
                             ]
                         )
 
-        ai_patch = update.ai.model_dump()
-        if "chat_models" not in update.ai.model_fields_set:
-            ai_patch.pop("chat_models", None)
-        if "default_chat_model" not in update.ai.model_fields_set:
-            ai_patch.pop("default_chat_model", None)
+        # Only the fields the caller actually sent. AIConfigUpdate carries
+        # defaults for every field, so dumping it whole would quietly reset
+        # provider, base_url and every quota whenever one value changed.
+        ai_patch = {
+            key: value
+            for key, value in update.ai.model_dump().items()
+            if key in provided
+        }
         patch["ai"] = ai_patch
         if key_cleared:
             patch["ai"]["key_saved"] = False

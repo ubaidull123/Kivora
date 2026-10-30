@@ -24,6 +24,7 @@ from kivora.agent.config import (
 from kivora.agent.guard import ToolLoopGuard
 from kivora.agent.prompts import work_system_prompt
 from kivora.agent.receipts import ReceiptStore
+from kivora.agent.tool_selection import ToolSelection, select_tools
 from kivora.ai.provider import redact
 from kivora.core.context import AppContext
 
@@ -69,9 +70,9 @@ def _content_text(content: object) -> str:
 
 def _safe_json(value: object) -> str:
     try:
-        return json.dumps(value, ensure_ascii=False)
+        return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
     except (TypeError, ValueError):
-        return json.dumps({"error": "The tool returned an unreadable result."})
+        return json.dumps({"error": "The tool returned an unreadable result."}, separators=(",", ":"))
 
 
 APPROVAL_ARG_CHARS = 30_000
@@ -168,6 +169,10 @@ class WorkAgentRuntime:
         self._usage_by_message: dict[str, tuple[int, int]] = {}
         # An approved plan pre-authorizes its declared deliverables.
         self._plan_scope = plan_scope
+        # Chosen once per run from the request, then reused when an approval
+        # resume rebuilds the agent.
+        self._selection: ToolSelection | None = None
+        self._request_text = ""
         self._allowed_formats = {
             str(item.get("format"))
             for item in (plan_scope or {}).get("deliverables", [])
@@ -237,6 +242,15 @@ class WorkAgentRuntime:
         input_text: str | None,
         resume_decisions: list[dict[str, Any]] | None,
     ) -> WorkOutcome:
+        if input_text is not None:
+            self._request_text = input_text
+            self._selection = select_tools(
+                input_text,
+                context_type=self.context_type,
+            )
+        # A resume carries no new request text (and may rebuild this runtime).
+        # Never narrow the menu there: the pending tool call must be found, or
+        # an approved action would silently never run.
         if not isinstance(self.model, BaseChatModel):
             raise WorkToolCallingUnsupported(
                 "This model cannot call tools. Choose a tool-capable model "
@@ -313,13 +327,42 @@ class WorkAgentRuntime:
                             else False
                         )
                         if pending and not covered:
+                            has_clarification = any(
+                                a.get("name") == "request_user_clarification"
+                                for a in pending
+                            )
+                            if has_clarification:
+                                cl_action = next(
+                                    a
+                                    for a in pending
+                                    if a.get("name") == "request_user_clarification"
+                                )
+                                self.emit(
+                                    "clarification_required",
+                                    {
+                                        "run_id": self.run_id,
+                                        "message": (
+                                            cl_action.get("description")
+                                            or "Clarification needed before proceeding."
+                                        ),
+                                        "clarification": (
+                                            cl_action.get("clarification")
+                                            or cl_action.get("args")
+                                        ),
+                                        "actions": pending,
+                                    },
+                                )
                             self.emit(
                                 "approval_required",
                                 {
                                     "run_id": self.run_id,
                                     "message": (
-                                        "The Agent needs approval before it can "
-                                        "change your workspace or create a file."
+                                        "Clarification needed before generating your deliverable."
+                                        if has_clarification
+                                        else (
+                                            "The Agent needs approval before it can "
+                                            "change your workspace or create a file."
+                                        )
                                     ),
                                     "actions": pending,
                                 },
@@ -383,10 +426,13 @@ class WorkAgentRuntime:
         except Exception:  # noqa: BLE001
             logger.debug("Could not read final Deep Agents state", exc_info=True)
 
+        selection = self._selection
         result: dict[str, Any] = {
             "action": "deep_agent",
             "plan": self._plan,
             "tool_count": self._tool_count,
+            "tool_profile": selection.profile if selection else "all",
+            "tools_bound": len(selection.names) if selection else 0,
             "guard_calls": self.guard.calls,
             "budget_stopped": self._budget_stopped,
             "input_tokens": input_tokens,
@@ -595,6 +641,7 @@ class WorkAgentRuntime:
             "read_artifact": "Reading artifact",
             "inspect_artifact": "Inspecting artifact",
             "create_artifact": "Creating a file",
+            "request_user_clarification": "Requirements clarification",
             "summarize_note": "Summarizing a note",
             "breakdown_assignment": "Building a checklist",
             "request_folder_access": "Requesting folder access",
@@ -661,17 +708,27 @@ class WorkAgentRuntime:
                 action_args = action.get("args")
                 if not isinstance(action_args, dict):
                     action_args = {}
-                requests.append(
-                    {
-                        "name": name,
-                        "label": WorkAgentRuntime._tool_label(name),
-                        "args": _args_summary(action_args, APPROVAL_ARG_CHARS),
-                        "description": str(action.get("description") or "")[:500],
-                        "allowed_decisions": list(
-                            request.get("allowed_decisions", ["approve", "reject"])
-                        ),
-                    }
+                allowed = list(
+                    request.get(
+                        "allowed_decisions",
+                        ["respond"] if name == "request_user_clarification" else ["approve", "reject"]
+                    )
                 )
+                req_item: dict[str, Any] = {
+                    "name": name,
+                    "label": WorkAgentRuntime._tool_label(name),
+                    "args": action_args if name == "request_user_clarification" else _args_summary(action_args, APPROVAL_ARG_CHARS),
+                    "description": str(action.get("description") or "")[:500],
+                    "allowed_decisions": allowed,
+                }
+                if name == "request_user_clarification":
+                    from kivora.agent.clarification import validate_clarification_schema
+                    try:
+                        validated = validate_clarification_schema(action_args)
+                        req_item["clarification"] = validated.model_dump()
+                    except Exception:
+                        req_item["clarification"] = action_args
+                requests.append(req_item)
         return requests
 
     # ------------------------------------------------------------------
@@ -713,7 +770,17 @@ class WorkAgentRuntime:
             cancel_event=self.cancel_event,
             emit_progress=progress,
         )
-        return registry.build_tools()
+        tools = registry.build_tools()
+        selection = self._selection
+        if selection is None:
+            # Resumed run (or a caller that supplied no request): bind all.
+            return tools
+        if not selection.restricted:
+            return tools
+        chosen = [item for item in tools if getattr(item, "name", "") in selection.names]
+        # A selection that matches nothing would leave the agent blind; fall
+        # back to the full menu rather than degrade into a frozen run.
+        return chosen or tools
 
     def _system_prompt(self) -> str:
         return work_system_prompt(

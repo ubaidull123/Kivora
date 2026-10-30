@@ -18,20 +18,17 @@ class FakeRaw:
     usage_metadata = {"input_tokens": 12, "output_tokens": 6}
 
 
-def _enable_ai(client: TestClient) -> None:
-    response = client.put(
-        "/api/config",
-        json={
-            "ai": {
-                "enabled": True,
-                "provider": "ollama",
-                "base_url": "http://127.0.0.1:11434/v1",
-                "model": "test-model",
-                "temperature": 0.2,
-                "max_tokens": 2048,
-            }
-        },
-    )
+def _enable_ai(client: TestClient, **limits: int) -> None:
+    payload: dict = {
+        "enabled": True,
+        "provider": "ollama",
+        "base_url": "http://127.0.0.1:11434/v1",
+        "model": "test-model",
+        "temperature": 0.2,
+        "max_tokens": 2048,
+    }
+    payload.update(limits)
+    response = client.put("/api/config", json={"ai": payload})
     assert response.status_code == 200, response.text
 
 
@@ -256,7 +253,7 @@ def test_summarize_provider_failure_leaves_the_note_unchanged(
 def test_summarize_quota_is_enforced(
     client: TestClient, app_context: AppContext, monkeypatch
 ) -> None:
-    _enable_ai(client)
+    _enable_ai(client, summary_per_minute=5)
     _fake_model(monkeypatch)
     _fake_structured(
         monkeypatch, SummaryOutput(bullets=["A", "B", "C"])
@@ -555,7 +552,7 @@ def test_breakdown_keeps_injected_text_inside_assignment_data(
 def test_daily_token_cap_is_enforced(
     client: TestClient, app_context: AppContext, monkeypatch
 ) -> None:
-    _enable_ai(client)
+    _enable_ai(client, daily_token_cap=DAILY_TOKEN_CAP)
     _fake_model(monkeypatch)
     note = client.post("/api/notes", json={"title": "Token cap"}).json()
 
@@ -764,7 +761,7 @@ def test_creator_rejects_an_unknown_format(client: TestClient) -> None:
 def test_creator_quota_is_enforced(
     client: TestClient, app_context: AppContext, monkeypatch
 ) -> None:
-    _enable_ai(client)
+    _enable_ai(client, create_per_minute=2, create_per_day=20)
     _fake_model(monkeypatch)
     with app_context.db.session() as session:
         for _ in range(2):

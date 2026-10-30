@@ -41,3 +41,5 @@ landing/public/downloads/*.whl
 .vercel/
 landing/.vercel/
 marketing/
+
+.vscode/

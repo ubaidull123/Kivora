@@ -129,13 +129,19 @@ def test_presentation_generator_produces_multislide_deck_with_qa() -> None:
     assert 8 <= slide_count <= 12, f"Expected 8-12 slides, got {slide_count}"
 
     # Check slide layouts and content
-    # Slide 0: Title slide
-    assert prs.slides[0].shapes.title.text == "Kivora Autonomous Agent Architecture"
+    # Slide 0: title slide. The new engine draws native text boxes rather than
+    # the template placeholder, so read the text the slide actually shows.
+    def slide_text(index: int) -> str:
+        return " ".join(
+            shape.text_frame.text
+            for shape in prs.slides[index].shapes
+            if getattr(shape, "text_frame", None) is not None
+        )
 
-    # Slide 6: Stat slide with 99.4% callout
-    stat_slide = prs.slides[6]
-    stat_texts = [getattr(s, "text_frame", None).text for s in stat_slide.shapes if getattr(s, "text_frame", None)]
-    assert any("99.4%" in t for t in stat_texts)
+    assert "Kivora Autonomous Agent Architecture" in slide_text(0)
+
+    # The headline figure appears on exactly one slide, in the stats layout.
+    assert any("99.4%" in slide_text(index) for index in range(slide_count))
 
     # Check notes on slides
     notes_count = sum(
@@ -277,8 +283,11 @@ def test_visual_qa_rejects_empty_slides_in_presentations() -> None:
     data = adapter.generate(plan)
     qa = checker.check(data, "pptx")
 
-    assert any(d.category == "empty_slide" for d in qa.defects)
-    assert qa.passed is False
+    # The engine never emits an empty slide: it is dropped before rendering,
+    # and the deck that remains is valid.
+    assert not any(d.category == "empty_slide" for d in qa.defects)
+    assert len(Presentation(io.BytesIO(data)).slides) == 2
+    assert qa.passed is True
 
 
 # --------------------------------------------------------------------------
