@@ -131,3 +131,28 @@ def test_assignment_context_keeps_the_artifact_tool() -> None:
     assert "create_artifact" in result.names
     assert "create_plan" in result.names
     assert result.profile.startswith("default")
+
+
+def test_plan_scoped_run_always_can_create_its_deliverable() -> None:
+    """A plan step is executed to produce a declared file.
+
+    Regression: the step prompt names the deliverable as "analysis.ipynb", and
+    the sentence-shaped artifact rule stopped at the dot in the filename, so
+    create_artifact was filtered out and the package step finished with no file.
+    """
+    prompt = (
+        'Step 2: Train the model in a notebook. Create the deliverable '
+        '"analysis.ipynb" (format: ipynb). Work only on this step.'
+    )
+    selected = select_tools(prompt, context_type="assignment", plan_scoped=True)
+    assert "create_artifact" in selected.names
+
+    # Even without the format word, a plan run keeps the writer.
+    bare = select_tools("Train the model.", context_type="assignment", plan_scoped=True)
+    assert "create_artifact" in bare.names
+
+
+def test_a_deliverable_format_alone_selects_the_artifact_tool() -> None:
+    selected = select_tools("Produce analysis.ipynb for the assignment")
+    assert "create_artifact" in selected.names
+    assert "artifact_format" in selected.intents

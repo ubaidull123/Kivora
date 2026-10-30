@@ -247,6 +247,7 @@ class WorkAgentRuntime:
             self._selection = select_tools(
                 input_text,
                 context_type=self.context_type,
+                plan_scoped=self._plan_scope is not None,
             )
         # A resume carries no new request text (and may rebuild this runtime).
         # Never narrow the menu there: the pending tool call must be found, or

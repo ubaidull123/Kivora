@@ -121,6 +121,11 @@ _RULES: tuple[tuple[str, re.Pattern[str], tuple[frozenset[str], ...]], ...] = (
         (ARTIFACT_TOOLS,),
     ),
     (
+        "artifact_format",
+        re.compile(rf"\b({_DELIVERABLE_FORMATS})\b"),
+        (ARTIFACT_TOOLS,),
+    ),
+    (
         "note_write",
         re.compile(r"\b(update|edit|rewrite|revise|append|summar(?:y|ise|ize)|"
                    r"shorten|expand|fix)\b(?:\s+[\w'-]+){0,4}?\s+(note|notes)\b"),
@@ -184,6 +189,7 @@ def select_tools(
     context_type: str | None = None,
     selected_context_type: str | None = None,
     has_attachments: bool = False,
+    plan_scoped: bool = False,
     available: frozenset[str] | None = None,
 ) -> ToolSelection:
     """Choose the tool groups a Work request needs.
@@ -210,6 +216,11 @@ def select_tools(
     elif area == "assignment":
         context_intents.append("context_assignment")
         groups.append(PLAN_TOOLS)
+
+    if plan_scoped and "artifact" not in text_intents and "artifact_format" not in text_intents:
+        # A plan step is executed to produce a declared file.
+        context_intents.append("plan_deliverable")
+        groups.append(ARTIFACT_TOOLS)
 
     if has_attachments and "artifact" not in text_intents:
         context_intents.append("attachments")
