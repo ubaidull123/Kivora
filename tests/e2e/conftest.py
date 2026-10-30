@@ -1,9 +1,28 @@
 from __future__ import annotations
 
 import json
+import os
+from urllib.parse import urlparse
 
 import pytest
 from playwright.sync_api import Page, Route
+
+
+@pytest.fixture(autouse=True)
+def no_production_network(page: Page):
+    """Browser tests must never reach the production service.
+
+    The packaged app posts support reports to the hosted endpoint, so an
+    unmocked run was filing real GitHub issues from CI. Blocking only the
+    production hosts leaves every other route (including the config mock)
+    untouched, and exercises the offline fallback those reports already have.
+    """
+    for pattern in (
+        "https://kivora.ubaidullahsaeed.me/**",
+        "https://*.vercel.app/**",
+    ):
+        page.route(pattern, lambda route: route.abort())
+    yield
 
 
 @pytest.fixture(autouse=True)
