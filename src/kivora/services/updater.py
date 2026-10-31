@@ -228,32 +228,64 @@ def _ps(value: str) -> str:
     return value.replace("'", "''")
 
 
-def helper_script(*, app_pid: int, installer: Path, install_dir: Path) -> str:
+def helper_script(
+    *, app_pid: int, installer: Path, install_dir: Path, log_path: Path | None = None
+) -> str:
+    """The detached helper that installs and relaunches Kivora.
+
+    It waits for *every* Kivora process to close (an update launched from a
+    second instance would otherwise fail on locked files), runs the installer
+    silently, and **always** starts the app again — a failed install must not
+    leave the user with no application at all. Every step is written to a log
+    so a failed update can be explained instead of guessed at.
+    """
     exe = install_dir / "Kivora.exe"
-    return "\n".join(
-        [
-            "$ErrorActionPreference = 'Stop'",
-            f"$appPid = {int(app_pid)}",
-            (
-                "while (Get-Process -Id $appPid -ErrorAction SilentlyContinue) "
-                "{ Start-Sleep -Milliseconds 500 }"
-            ),
-            "Start-Sleep -Milliseconds 800",
-            f"$installer = '{_ps(str(installer))}'",
-            f"$installDir = '{_ps(str(install_dir))}'",
-            f"$exe = '{_ps(str(exe))}'",
-            (
-                "$installArgs = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', "
-                "\"/DIR=`\"$installDir`\"\")"
-            ),
-            (
-                "$proc = Start-Process -FilePath $installer "
-                "-ArgumentList $installArgs -PassThru -Wait"
-            ),
-            "if ($proc.ExitCode -eq 0) { Start-Process -FilePath $exe }",
-            "",
-        ]
-    )
+    log = log_path or (installer.parent / "apply-update.log")
+    lines = [
+        "$ErrorActionPreference = 'Stop'",
+        f"$appPid = {int(app_pid)}",
+        f"$log = '{_ps(str(log))}'",
+        "function Write-Log([string]$m) { "
+        "Add-Content -Path $log -Value ((Get-Date -Format o) + ' ' + $m) }",
+        "try {",
+        "  Write-Log 'waiting for Kivora to close'",
+        "  $deadline = (Get-Date).AddSeconds(120)",
+        "  while ((Get-Process -Name 'Kivora' -ErrorAction SilentlyContinue) -and "
+        "((Get-Date) -lt $deadline)) { Start-Sleep -Milliseconds 500 }",
+        "  Start-Sleep -Milliseconds 800",
+        f"  $installer = '{_ps(str(installer))}'",
+        f"  $installDir = '{_ps(str(install_dir))}'",
+        f"  $exe = '{_ps(str(exe))}'",
+        "  Write-Log ('installing ' + $installer)",
+        # /DIR needs quoting for paths with spaces; [char]34 keeps the
+        # PowerShell source free of nested quotes.
+        "  $q = [char]34",
+        "  $installArgs = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "
+        "'/SP-', '/CLOSEAPPLICATIONS', '/RESTARTAPPLICATIONS', '/LOG', "
+        "('/DIR=' + $q + $installDir + $q))",
+        "  $code = 1",
+        "  for ($attempt = 1; $attempt -le 2; $attempt++) {",
+        "    $proc = Start-Process -FilePath $installer "
+        "-ArgumentList $installArgs -PassThru -Wait",
+        "    $code = $proc.ExitCode",
+        "    Write-Log ('installer attempt ' + $attempt + ' exit code ' + $code)",
+        "    if ($code -eq 0) { break }",
+        "    Start-Sleep -Seconds 3",
+        "  }",
+        "} catch {",
+        "  Write-Log ('update failed: ' + $_.Exception.Message)",
+        "} finally {",
+        "  if (Test-Path -LiteralPath $exe) {",
+        "    $installed = (Get-Item -LiteralPath $exe).VersionInfo.FileVersion",
+        "    Write-Log ('starting ' + $exe + ' version ' + $installed)",
+        "    Start-Process -FilePath $exe",
+        "  } else {",
+        "    Write-Log ('could not find ' + $exe)",
+        "  }",
+        "}",
+        "",
+    ]
+    return "\n".join(lines)
 
 
 def launch_helper(script: Path) -> None:
@@ -311,6 +343,15 @@ def install_update(
     if version_tuple(release.version) <= version_tuple(current_version):
         raise UpdateError("Kivora is already up to date.")
 
+    install_dir = Path(sys.executable).resolve().parent
+    if not (install_dir / "Kivora.exe").is_file():
+        # Never install into a folder that is not this running app: a moved or
+        # unpacked copy would otherwise be "updated" somewhere else.
+        raise UpdateError(
+            "This copy of Kivora is not an installed app. Download the new "
+            "version from the releases page instead."
+        )
+
     workdir = Path(tempfile.mkdtemp(prefix="kivora-update-"))
     installer = download_asset(release.installer, workdir / release.installer.name)
 
@@ -325,7 +366,8 @@ def install_update(
         helper_script(
             app_pid=os.getpid(),
             installer=installer,
-            install_dir=Path(sys.executable).resolve().parent,
+            install_dir=install_dir,
+            log_path=script.with_suffix(".log"),
         ),
         encoding="utf-8-sig",
     )

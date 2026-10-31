@@ -1,5 +1,5 @@
 #define MyAppName "Kivora"
-#define MyAppVersion "2.0.0"
+#define MyAppVersion "2.0.1"
 #define MyAppPublisher "Kivora"
 #define MyAppExeName "Kivora.exe"
 
@@ -121,18 +121,22 @@ begin
     );
 
     SelectedWorkspace := Trim(WorkspaceDirPage.Values[0]);
-    if SelectedWorkspace = '' then
-      SelectedWorkspace := DefaultWorkspaceDir;
-    ForceDirectories(SelectedWorkspace);
-    { Remember a non-default workspace so the app finds it on first launch.
-      The default needs no pointer: it is the app's own default root. }
-    if Lowercase(SelectedWorkspace) <> Lowercase(DefaultWorkspaceDir) then
+    { An in-app update runs silently, so the wizard never asked. Leaving the
+      value empty must keep the folder the user already chose: deleting the
+      pointer here silently moved their notes back to the default location. }
+    if SelectedWorkspace <> '' then
     begin
-      ForceDirectories(DefaultWorkspaceDir);
-      SaveStringToFile(PointerFile, SelectedWorkspace, False);
-    end
-    else if FileExists(PointerFile) then
-      DeleteFile(PointerFile);
+      ForceDirectories(SelectedWorkspace);
+      { Remember a non-default workspace so the app finds it on first launch.
+        The default needs no pointer: it is the app's own default root. }
+      if Lowercase(SelectedWorkspace) <> Lowercase(DefaultWorkspaceDir) then
+      begin
+        ForceDirectories(DefaultWorkspaceDir);
+        SaveStringToFile(PointerFile, SelectedWorkspace, False);
+      end
+      else if FileExists(PointerFile) then
+        DeleteFile(PointerFile);
+    end;
   end;
 end;
 

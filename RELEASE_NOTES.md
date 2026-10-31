@@ -1,3 +1,23 @@
+# Kivora 2.0.1 — Release Notes
+
+## In-app updates now finish
+
+- **The update waits for every Kivora process**, not just the one that started
+  it. A second instance holding the program files is the most common reason an
+  update closed the app and left the old version in place.
+- **The installer is retried once** if it exits with an error, and **the app is
+  always restarted**, even when the install failed — you are never left with a
+  closed window and no application.
+- **Every step is logged** to `%TEMP%\\kivora-update-*\\apply-update.log`, so a
+  failed update can be explained instead of guessed at.
+- **A silent update no longer resets your workspace folder.** The installer was
+  deleting the saved workspace pointer because the wizard page it reads is never
+  filled during an in-app update.
+
+> Updating from 0.1.6 or 2.0.0 still needs one manual install: those builds
+> carry the previous helper. Download `Kivora-Setup-2.0.1.exe`, run it once,
+> and every later update is in-app.
+
 # Kivora 2.0.0 — Release Notes
 
 ## Chat workspace

@@ -106,25 +106,49 @@ def test_checksum_must_match(tmp_path: Path) -> None:
         updater.verify_checksum(installer, f"{digest}  other-file.exe\n")
 
 
-def test_helper_waits_for_the_app_then_relaunches(tmp_path: Path) -> None:
+def test_helper_waits_for_every_kivora_process_then_relaunches(tmp_path: Path) -> None:
+    """Waiting on our own PID is not enough: a second instance holds the files."""
     script = updater.helper_script(
         app_pid=4242,
         installer=tmp_path / "Kivora-Setup-9.9.9.exe",
         install_dir=Path(r"C:\Users\bob\AppData\Local\Programs\Kivora"),
+        log_path=tmp_path / "apply-update.log",
     )
     assert "$appPid = 4242" in script
-    assert "while (Get-Process -Id $appPid" in script
+    assert "Get-Process -Name 'Kivora'" in script
     assert "/VERYSILENT" in script
+    assert "/CLOSEAPPLICATIONS" in script
     assert "/DIR=" in script
-    assert "Start-Process -FilePath $exe" in script
-    assert r'"C:\Users\bob\AppData\Local\Programs\Kivora\Kivora.exe"' not in script
+    assert "$q = [char]34" in script
+    # A failed install must still leave the user with a running app.
+    finally_block = script.split("} finally {", 1)[1]
+    assert "Start-Process -FilePath $exe" in finally_block
+    assert "Write-Log" in script
 
 
 def test_helper_escapes_powershell_quotes(tmp_path: Path) -> None:
     script = updater.helper_script(
-        app_pid=1, installer=tmp_path / "Bob's setup.exe", install_dir=tmp_path
+        app_pid=1,
+        installer=tmp_path / "Bob's setup.exe",
+        install_dir=tmp_path,
+        log_path=tmp_path / "apply-update.log",
     )
     assert "Bob''s setup.exe" in script
+
+
+def test_helper_records_the_installer_result(tmp_path: Path) -> None:
+    script = updater.helper_script(
+        app_pid=1,
+        installer=tmp_path / "Kivora-Setup-9.9.9.exe",
+        install_dir=tmp_path,
+        log_path=tmp_path / "apply-update.log",
+    )
+    # The log is what makes a failed update explainable on a user's machine.
+    assert "installer attempt" in script
+    assert "update failed" in script
+    # A retry covers files that are briefly still locked.
+    assert "for ($attempt = 1; $attempt -le 2" in script
+    assert str(tmp_path / "apply-update.log") in script
 
 
 def test_self_update_is_windows_packaged_only() -> None:
@@ -161,6 +185,10 @@ def test_install_downloads_verifies_and_hands_off(tmp_path: Path, monkeypatch) -
             destination.write_bytes(payload)
         return destination
 
+    # The updater refuses to install into a folder that is not an installed
+    # copy of the app, so stand one up in the temp dir.
+    (tmp_path / "Kivora.exe").write_bytes(b"exe")
+    monkeypatch.setattr(updater.sys, "executable", str(tmp_path / "Kivora.exe"))
     monkeypatch.setattr(updater, "fetch_release", lambda _override=None: RELEASE)
     monkeypatch.setattr(updater, "download_asset", fake_download)
     monkeypatch.setattr(updater, "launch_helper", launched.append)
@@ -219,3 +247,14 @@ def test_update_check_reports_self_update_support(client, monkeypatch) -> None:
     body = client.post("/api/updates/check").json()
     # A source checkout is never allowed to replace itself.
     assert body["self_update_supported"] is False
+
+
+def test_install_refuses_a_folder_that_is_not_the_installed_app(
+    tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.setattr(updater.sys, "executable", str(tmp_path / "Kivora.exe"))
+    monkeypatch.setattr(updater, "fetch_release", lambda _override=None: RELEASE)
+    with pytest.raises(updater.UpdateError, match="not an installed app"):
+        updater.install_update(
+            current_version="0.1.4", platform="win32", frozen=True, exit_after=False
+        )

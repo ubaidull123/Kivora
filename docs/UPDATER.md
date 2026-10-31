@@ -95,6 +95,33 @@ The `windows-installer` job builds `Kivora-Setup-<ver>.exe`, writes
 `SHA256SUMS.txt`, and publishes both to the GitHub release. The landing page
 (`/api/download?os=windows`) always redirects to the newest release.
 
+## How the install step behaves (2.0.1+)
+
+The helper that applies an update now:
+
+1. **waits for every `Kivora.exe` process**, up to 120 seconds — waiting on one
+   PID left a second instance holding the files, which is the most common cause
+   of "the app closed and nothing changed";
+2. runs the installer silently, **retrying once** if it exits non-zero (a file
+   can still be locked for a moment after the process ends);
+3. **always restarts Kivora**, even when the install failed, so a failed update
+   never leaves the user without an app;
+4. writes every step to `%TEMP%\kivora-update-*\apply-update.log`
+   (installer attempt, exit code, and the launched version).
+
+The installer itself no longer touches `workspace_path.txt` during a silent
+run: the wizard never fills that page, and treating the empty value as "use the
+default" silently moved a user's notes back to the default folder.
+
+## Recovering a build older than 2.0.1
+
+Those builds carry the old helper, so the fixes above do not reach them. One
+manual install is needed:
+
+1. Download `Kivora-Setup-<version>.exe` from the releases page.
+2. Run it once; it upgrades in place and keeps the workspace folder.
+3. From the next release on, in-app updates use the new helper.
+
 ## Recovery
 
 If an update fails:
