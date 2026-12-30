@@ -65,8 +65,9 @@ hiddenimports += [
 ]
 
 # The frontend and migrations are runtime data, not Python modules.
-if WEB_DIST.is_dir():
-    datas.append((str(WEB_DIST), "web"))
+if not (WEB_DIST / "index.html").is_file():
+    raise RuntimeError("Build the frontend first with pnpm --dir web build")
+datas.append((str(WEB_DIST), "web"))
 datas.append((str(ROOT / "alembic"), "alembic"))
 datas.append((str(ROOT / "alembic.ini"), "."))
 datas.append((str(SRC / "kivora" / "assets"), "kivora/assets"))

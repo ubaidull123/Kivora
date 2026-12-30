@@ -18,22 +18,16 @@ helper that waits for the app to exit, and a silent install.
 
 ## Architecture
 
-The GitHub repository is **private**, so `api.github.com/.../releases/latest`
-answers `404` to any client without a token. Installed apps therefore use the
-landing site, which proxies the release with its server-side token:
-
-- metadata: `https://kivora.ubaidullahsaeed.me/api/download?format=json`
-- files: `https://kivora.ubaidullahsaeed.me/api/download?asset=<filename>`
-
-(Kivora still accepts direct GitHub asset URLs when `KIVORA_UPDATE_URL` points
-at the GitHub API, for development.)
+New installs query the public GitHub Releases API directly. Older clients
+use the landing service, which retries anonymously if its token expires.
+Keep the compatibility routes available for those clients.
 
 ```
 Help → Check for updates
         │
         ▼
 POST /api/updates/check     (services/settings.check_for_updates)
-  landing proxy → version, release URL, self_update_supported
+  GitHub Releases → version, release URL, self_update_supported
         │  update available + Windows packaged build
         ▼
 POST /api/updates/install   (services/updater.install_update)
@@ -84,7 +78,7 @@ prompt once.
 
 ## Publishing a version
 
-1. Bump the version in `pyproject.toml`, `src/kivora/__init__.py` and
+1. Bump the version in both package.json files, `pyproject.toml`, `src/kivora/__init__.py` and
    `installer/kivora.iss` (`MyAppVersion`).
 2. `uv lock` (keeps `uv.lock` in sync).
 3. Update `RELEASE_NOTES.md`.
@@ -137,7 +131,7 @@ If an update fails:
 ## Limitations
 
 - **Windows packaged app only.** macOS/Linux installs are updated by re-running
-  the install script (`uv tool install --force --reinstall`).
+  the install script (`uv tool install --reinstall`).
 - **No automatic rollback.** A bad release must be replaced by a newer tag; the
   installer cannot restore the previous version.
 - **Installs older than 0.1.4** have no updater. They must run the 0.1.4+

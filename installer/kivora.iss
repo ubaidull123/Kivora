@@ -1,5 +1,5 @@
 #define MyAppName "Kivora"
-#define MyAppVersion "2.0.1"
+#define MyAppVersion "2.0.2"
 #define MyAppPublisher "Kivora"
 #define MyAppExeName "Kivora.exe"
 
@@ -104,7 +104,11 @@ begin
     ''
   );
   WorkspaceDirPage.Add('Workspace folder:');
-  WorkspaceDirPage.Values[0] := DefaultWorkspaceDir;
+  { Empty means preserve the current pointer on upgrade, including silent runs. }
+  if FileExists(PointerFile) then
+    WorkspaceDirPage.SubCaptionLabel.Caption := 'Leave blank to keep your existing workspace, or choose a different folder.'
+  else
+    WorkspaceDirPage.Values[0] := DefaultWorkspaceDir;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);

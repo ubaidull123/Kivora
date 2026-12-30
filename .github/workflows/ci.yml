@@ -36,6 +36,7 @@ jobs:
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
       - run: pnpm install --dir web --frozen-lockfile
+      - run: node --test landing/test/download.test.js
       - run: pnpm --dir web lint
       - run: pnpm --dir web typecheck
       - run: pnpm --dir web build
@@ -100,10 +101,45 @@ jobs:
         if: failure()
         run: cat e2e.log
 
+  cli-install:
+    needs: [python, web]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.3.0
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: pnpm install --dir web --frozen-lockfile
+      - run: pnpm --dir web build
+      - run: uv build --wheel
+      - name: Install and start the packaged CLI outside the checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          export UV_TOOL_DIR="$RUNNER_TEMP/tools" UV_TOOL_BIN_DIR="$RUNNER_TEMP/bin"
+          export KIVORA_WHEEL_URL="$(echo "$PWD"/dist/kivora-*.whl)"
+          bash scripts/install.sh
+          cd "$RUNNER_TEMP"
+          bin/kivora setup --web --no-browser --data-dir "$PWD/Test Workspace" &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          curl --retry 30 --retry-delay 2 --retry-connrefused -fsS http://127.0.0.1:4317/api/health
+          curl -fsS http://127.0.0.1:4317/setup | grep '/assets/'
+          test -s "Test Workspace/kivora.db"
+
   windows-installer:
     name: Windows installer
     runs-on: windows-latest
-    needs: [python, web, e2e]
+    needs: [python, web, e2e, cli-install]
     permissions:
       contents: write
     env:
@@ -175,15 +211,13 @@ jobs:
               throw "Timezone was not saved: $($saved.timezone)"
             }
 
-            # The repository is private, so the update check must reach the
-            # landing proxy rather than api.github.com (which answers 404).
             $update = Invoke-RestMethod -Uri "http://127.0.0.1:4317/api/updates/check" `
               -Method Post
             if (-not $update.self_update_supported) {
               throw "Packaged app does not report self-update support"
             }
             if ([string]::IsNullOrWhiteSpace($update.latest_version)) {
-              throw "Update check returned no latest version (private-repo proxy unreachable?)"
+              throw "Update check returned no latest version"
             }
             Write-Host "Update check: current=$($update.current_version) latest=$($update.latest_version)"
 
@@ -289,6 +323,15 @@ jobs:
             Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
           }
 
+          $pointer = Join-Path $env:LOCALAPPDATA "Kivora\workspace_path.txt"
+          $custom = Join-Path $env:RUNNER_TEMP "Existing workspace"
+          New-Item -ItemType Directory -Force (Split-Path $pointer), $custom | Out-Null
+          Set-Content $pointer $custom
+          $upgrade = Start-Process -FilePath $installer.FullName -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=$installDir" -Wait -PassThru
+          if ($upgrade.ExitCode -ne 0 -or (Get-Content $pointer -Raw).Trim() -ne $custom) {
+            throw "Silent upgrade lost the workspace"
+          }
+
           $uninstaller = Join-Path $installDir "unins000.exe"
           if (-not (Test-Path $uninstaller)) { throw "Uninstaller is missing" }
           $uninstall = Start-Process -FilePath $uninstaller `
@@ -296,13 +339,16 @@ jobs:
           if ($uninstall.ExitCode -ne 0) { throw "Uninstaller failed: $($uninstall.ExitCode)" }
           if (Test-Path $installedExe) { throw "Uninstall did not remove the executable" }
 
-      - name: Write installer checksum
+      - name: Write release checksums
         shell: pwsh
         run: |
           $installer = Get-ChildItem dist\installer\Kivora-Setup-*.exe | Select-Object -First 1
           if (-not $installer) { throw "Installer was not built" }
           $hash = (Get-FileHash $installer.FullName -Algorithm SHA256).Hash.ToLower()
           "$hash  $($installer.Name)" | Set-Content dist\installer\SHA256SUMS.txt -Encoding ascii
+          $wheel = Get-ChildItem dist\wheel\kivora-*.whl | Select-Object -First 1
+          $hash = (Get-FileHash $wheel.FullName -Algorithm SHA256).Hash.ToLower()
+          "$hash  $($wheel.Name)" | Add-Content dist\installer\SHA256SUMS.txt -Encoding ascii
           Get-Content dist\installer\SHA256SUMS.txt
 
       - uses: actions/upload-artifact@v7
@@ -328,6 +374,7 @@ jobs:
           if (-not $installer) { throw "Installer was not built" }
           $wheel = Get-ChildItem dist\wheel\kivora-*.whl | Select-Object -First 1
           if (-not $wheel) { throw "CLI wheel was not built" }
+          if ($env:GITHUB_REF_NAME -ne "v$(uv run python -c 'import kivora; print(kivora.__version__)')") { throw "Tag does not match app version" }
           # Stable alias so install.sh can always fetch the newest CLI.
           Copy-Item $wheel.FullName "dist\wheel\kivora-cli.whl"
           gh release create $env:GITHUB_REF_NAME $installer.FullName $wheel.FullName `

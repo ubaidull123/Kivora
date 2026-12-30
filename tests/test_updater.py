@@ -58,7 +58,7 @@ def test_selects_the_windows_installer_and_its_checksum() -> None:
 
 def test_private_repo_uses_the_landing_proxy() -> None:
     """The repo is private, so downloads must go through the public proxy."""
-    release = updater.select_assets(LANDING_RELEASE)
+    release = updater.select_assets(LANDING_RELEASE, "https://kivora.ubaidullahsaeed.me/api/download?format=json")
     assert release.installer.url == (
         "https://kivora.ubaidullahsaeed.me/api/download?asset=Kivora-Setup-9.9.9.exe"
     )

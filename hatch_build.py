@@ -21,6 +21,8 @@ class CustomBuildHook(BuildHookInterface):
         force_include = build_data.setdefault("force_include", {})
 
         web = root / "web" / "dist"
+        if self.target_name == "wheel" and version != "editable" and not (web / "index.html").is_file():
+            raise RuntimeError("Build the frontend first with pnpm --dir web build")
         if web.is_dir():
             force_include[str(web)] = "kivora/web"
 

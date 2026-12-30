@@ -17,34 +17,21 @@ export default async function handler(request) {
     process.env.GITHUB_TOKEN ||
     process.env.GH_TOKEN;
 
-  if (!token) {
-    return new Response(
-      JSON.stringify({
-        error: "GITHUB_RELEASE_TOKEN is not configured.",
-        hint: "Add GITHUB_RELEASE_TOKEN (read-only token) to your Vercel Project Environment Variables.",
-      }),
-      {
-        status: 500,
-        headers: {
-          "Content-Type": "application/json",
-          "Cache-Control": "no-store",
-        },
-      }
+  async function github(path, accept) {
+    const headers = { Accept: accept, "User-Agent": "Kivora-Landing" };
+    const get = (headers) => fetch(
+      `https://api.github.com/repos/${GITHUB_REPO}/releases/${path}`,
+      { headers, redirect: "manual" }
     );
+    if (token) {
+      const response = await get({ ...headers, Authorization: `Bearer ${token}` });
+      if (![401, 403, 404].includes(response.status)) return response;
+    }
+    return get(headers);
   }
 
   try {
-    // 1. Fetch latest release from GitHub API
-    const releaseRes = await fetch(
-      `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`,
-      {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          Accept: "application/vnd.github+json",
-          "User-Agent": "Kivora-Landing",
-        },
-      }
-    );
+    const releaseRes = await github("latest", "application/vnd.github+json");
 
     if (!releaseRes.ok) {
       const details = await releaseRes.text();
@@ -122,18 +109,11 @@ export default async function handler(request) {
       );
     }
 
-    // 3. Request the direct pre-signed download URL from GitHub (redirect: manual)
-    const assetDownloadRes = await fetch(
-      `https://api.github.com/repos/${GITHUB_REPO}/releases/assets/${targetAsset.id}`,
-      {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          Accept: "application/octet-stream",
-          "User-Agent": "Kivora-Landing",
-        },
-        redirect: "manual",
-      }
-    );
+    // Public releases already have stable, version-specific download URLs.
+    if (targetAsset.browser_download_url?.startsWith(`https://github.com/${GITHUB_REPO}/releases/download/`)) {
+      return Response.redirect(targetAsset.browser_download_url, 302);
+    }
+    const assetDownloadRes = await github(`assets/${targetAsset.id}`, "application/octet-stream");
 
     const downloadLocation = assetDownloadRes.headers.get("location");
     if (!downloadLocation) {
