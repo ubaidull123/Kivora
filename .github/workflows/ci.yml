@@ -323,21 +323,16 @@ jobs:
             Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
           }
 
-          $pointer = Join-Path $env:LOCALAPPDATA "Kivora\workspace_path.txt"
-          $custom = Join-Path $env:RUNNER_TEMP "Existing workspace"
-          New-Item -ItemType Directory -Force (Split-Path $pointer), $custom | Out-Null
-          Set-Content $pointer $custom
-          $upgrade = Start-Process -FilePath $installer.FullName -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=$installDir" -Wait -PassThru
-          if ($upgrade.ExitCode -ne 0 -or (Get-Content $pointer -Raw).Trim() -ne $custom) {
-            throw "Silent upgrade lost the workspace"
-          }
-
           $uninstaller = Join-Path $installDir "unins000.exe"
           if (-not (Test-Path $uninstaller)) { throw "Uninstaller is missing" }
           $uninstall = Start-Process -FilePath $uninstaller `
             -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait -PassThru
           if ($uninstall.ExitCode -ne 0) { throw "Uninstaller failed: $($uninstall.ExitCode)" }
           if (Test-Path $installedExe) { throw "Uninstall did not remove the executable" }
+
+      - name: Upgrade published 2.0.1 and read saved coursework
+        timeout-minutes: 15
+        run: uv run --frozen python scripts/smoke_windows_upgrade.py
 
       - name: Write release checksums
         shell: pwsh
