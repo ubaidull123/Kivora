@@ -98,14 +98,13 @@ The helper that applies an update now:
    of "the app closed and nothing changed";
 2. runs the installer silently, **retrying once** if it exits non-zero (a file
    can still be locked for a moment after the process ends);
-3. **always restarts Kivora**, even when the install failed, so a failed update
-   never leaves the user without an app;
+3. tries to relaunch Kivora if the executable still exists, even after an
+   installation failure;
 4. writes every step to `%TEMP%\kivora-update-*\apply-update.log`
    (installer attempt, exit code, and the launched version).
 
-The installer itself no longer touches `workspace_path.txt` during a silent
-run: the wizard never fills that page, and treating the empty value as "use the
-default" silently moved a user's notes back to the default folder.
+Starting in 2.0.2, Setup skips the workspace page when it finds an existing
+`workspace_path.txt` and leaves that file unchanged during the upgrade.
 
 ## Recovering a build older than 2.0.1
 
@@ -120,9 +119,9 @@ manual install is needed:
 
 If an update fails:
 
-- The helper only starts the new executable when the installer exits `0`.
-  Otherwise the old files are untouched and Kivora simply does not relaunch;
-  start it from the Start Menu or Desktop shortcut.
+- Reopening does not prove the update succeeded. Check the version in
+  Kivora and the installer exit code in `%TEMP%\kivora-update-*\apply-update.log`.
+  If the executable is missing, the helper logs that and cannot relaunch it.
 - A half-downloaded installer is discarded: hashes are checked before launch.
 - Manual recovery: download `Kivora-Setup-<ver>.exe` from the release page and
   run it. It upgrades in place; user data is not modified.

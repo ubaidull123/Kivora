@@ -1,86 +1,160 @@
-# Kivora
+<div align="center">
+  <img src="src/kivora/assets/icon.png" width="76" alt="">
+  <h1>Kivora</h1>
+  <p><strong>A study workspace that keeps your deadlines, notes and course materials together.</strong></p>
+  <p>
+    <a href="https://github.com/ubaidull123/Kivora/releases/tag/v2.0.2"><img alt="Release 2.0.2" src="https://img.shields.io/badge/release-v2.0.2-5948ef"></a>
+    <a href="https://github.com/ubaidull123/Kivora/actions/workflows/ci.yml"><img alt="Build and test status" src="https://github.com/ubaidull123/Kivora/actions/workflows/ci.yml/badge.svg?branch=master"></a>
+    <a href="#build-and-contribute"><img alt="Python 3.12" src="https://img.shields.io/badge/Python-3.12-3776AB"></a>
+  </p>
+  <p>
+    <strong><a href="https://kivora.ubaidullahsaeed.me/download/Kivora-Setup.exe">Download for Windows</a></strong>
+    &nbsp; · &nbsp; <strong><a href="#macos-and-linux">Install on macOS or Linux</a></strong>
+    &nbsp; · &nbsp; <strong><a href="https://kivora.ubaidullahsaeed.me/#demo">Watch the demo · 1:21</a></strong>
+  </p>
+</div>
 
-Turn course materials into a study plan. Keep a textbook, lecture slides, notes and assignments together, then track what still needs work. Courses and checklists work without an account or AI provider.
+Open Kivora before class to see what’s due. After class, attach the lecture slides, link a note to the assignment and check off the first task. When you come back tomorrow, the source material and your progress are still together on your computer.
 
-[Download the latest release](https://github.com/ubaidull123/Kivora/releases/latest) · [Report a problem](https://github.com/ubaidull123/Kivora/issues) · [Update guide](docs/UPDATER.md)
+**No account or AI key is required** for courses, notes, files or planning.
 
-![River Ecology in Kivora with a sample field survey attached](docs/river-ecology.png)
+[![Kivora Home showing the next assignment, upcoming deadlines and recent notes](landing/public/shots/home-1600.webp)](landing/public/shots/home-1600.webp)
 
-## Install
+[Product tour](#product-tour) · [Install](#install-kivora) · [First session](#first-session) · [Privacy](#privacy-and-backups) · [Troubleshooting](#troubleshooting) · [Contribute](#build-and-contribute)
 
-### Windows x64
+## Product tour
 
-1. Open [Releases](https://github.com/ubaidull123/Kivora/releases/latest) and download the versioned **Kivora-Setup** executable and **SHA256SUMS.txt** from the same release.
-2. In PowerShell, run `Get-FileHash .\Kivora-Setup-*.exe -Algorithm SHA256` in the download folder. Match the hash for your filename before opening it.
-3. Run Setup as your usual user. Keep your existing workspace when upgrading. Launch Kivora from Start. The installer bundles Python and the web interface.
+[**Watch the 81-second walkthrough**](https://kivora.ubaidullahsaeed.me/#demo) · [Download the MP4](https://kivora.ubaidullahsaeed.me/Kivora-demo.mp4)
 
-The native window uses Microsoft Edge WebView2. If the window fails to open, try `kivora --web` in a newly opened terminal. Never bypass a security warning for a file you cannot verify.
+Follow a sample River Ecology course from first launch to a saved checklist. The silent recording includes on-screen captions and shows the workspace reopening after a restart.
+
+| Plan your week | Find your evidence |
+| --- | --- |
+| [![Assignments grouped by deadline and marked with priority and course](landing/public/shots/assignments-800.webp)](landing/public/shots/assignments-1600.webp) | [![Lecture and reading notes organized by course](landing/public/shots/notes-800.webp)](landing/public/shots/notes-1600.webp) |
+| **Assignments** brings deadlines across courses into one list. Filter by course or status, open a brief and turn it into a checklist. | **Notes** keeps lecture ideas and reading responses with their courses. Search by topic and link a note to the assignment it supports. |
+
+### From field notes to a lab report
+
+Imagine you need to compare oxygen levels at two river sites. Create **River Ecology**, attach the survey PDF under **Course materials**, then create an assignment with a due date. Give yourself three steps.
+
+- [x] Read the field notes and record the page numbers.
+- [ ] Calculate the difference between the two sites.
+- [ ] Write down another explanation for the result.
+
+Link a note containing your calculations. The checklist records where you stopped, and the PDF stays with the course for the next draft.
+
+<details>
+<summary><strong>See the River Ecology workspace and its attached survey</strong></summary>
+
+![River Ecology with River survey.pdf attached as a course book](docs/river-ecology.png)
+
+</details>
+
+**Optional AI assistance.** Connect a compatible model in Settings to ask questions about course materials or draft a work plan. Try asking which observations support your comparison and which details are missing. Check the answer against the original pages before using it. Tool support varies by model.
+
+## Install Kivora
+
+| Platform | Distribution | Verified for [2.0.2](https://github.com/ubaidull123/Kivora/actions/runs/52872435589) |
+| --- | --- | --- |
+| Windows x64 | [Setup executable](https://github.com/ubaidull123/Kivora/releases/download/v2.0.2/Kivora-Setup-2.0.2.exe) | Fresh install, launch, uninstall and upgrade from 2.0.1 with saved coursework |
+| macOS · Apple Silicon and Intel | [CLI wheel](https://github.com/ubaidull123/Kivora/releases/download/v2.0.2/kivora-2.0.2-py3-none-any.whl) | Installation, local server and setup page on both architectures |
+| Linux · x64 and ARM64 | Same CLI wheel | Installation, local server and setup page on Ubuntu 24.04 |
+
+Kivora runs on your computer. Browser mode opens a local page. There is no standalone iOS or Android app.
+
+### Windows
+
+1. Download [Kivora-Setup-2.0.2.exe](https://github.com/ubaidull123/Kivora/releases/download/v2.0.2/Kivora-Setup-2.0.2.exe) and [SHA256SUMS.txt](https://github.com/ubaidull123/Kivora/releases/download/v2.0.2/SHA256SUMS.txt).
+2. The Windows installer is **unsigned**. In PowerShell, run the command below from the download folder. Compare the result with the installer entry in the checksum file. Stop if they differ.
+3. Run Setup as your usual user and open **Kivora** from Start. Setup includes Python. The native window uses Microsoft Edge WebView2.
+
+```powershell
+Get-FileHash .\Kivora-Setup-2.0.2.exe -Algorithm SHA256
+```
 
 ### macOS and Linux
 
-Use Bash, curl and [uv](https://docs.astral.sh/uv/). The script offers a per-user installation via uv and automatically installs uv if missing. Internet access is needed to obtain Python 3.12 and package dependencies.
+With Bash and curl, download and review the [installer](https://kivora.ubaidullahsaeed.me/install.sh), then run it. It installs [uv](https://docs.astral.sh/uv/) if needed and uses Python 3.12 in an isolated tool environment. The first install needs internet access.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ubaidull123/Kivora/master/scripts/install.sh -o kivora-install.sh
+curl -fsSL https://kivora.ubaidullahsaeed.me/install.sh -o kivora-install.sh
 less kivora-install.sh
 bash kivora-install.sh
 kivora --web
 ```
 
-If GitHub's metadata service is unavailable, download the **versioned** wheel from Releases. From a folder containing just that wheel, run the following command. Avoid the legacy alias `kivora-cli.whl`, which lacks a valid wheel version.
+<details>
+<summary><strong>Install exactly 2.0.2 with uv, or update an existing installation</strong></summary>
 
 ```bash
-uv tool install --reinstall --python 3.12 ./kivora-*-py3-none-any.whl
+uv tool install --reinstall --python 3.12 https://github.com/ubaidull123/Kivora/releases/download/v2.0.2/kivora-2.0.2-py3-none-any.whl
 ```
 
-Reopen your terminal if the command is missing. Check `uv tool dir --bin` and run `uv tool update-shell` if necessary. Browser mode needs a modern browser. Native mode (`--desktop`) additionally needs a working pywebview backend, such as GTK with WebKitGTK on Linux. There is no standalone phone installer.
+To update to the latest release, close Kivora, back up the workspace and rerun the installer. Windows users can follow the [updater and recovery guide](docs/UPDATER.md).
 
-## Try it in five minutes
+</details>
 
-1. Launch `kivora setup --web`. Choose **Continue without sign-in**, enter a profile name, confirm the workspace folder and select **Skip AI Setup**.
-2. Open **Courses → New course**. Enter *River Ecology* and the code *ECO 201*.
-3. Use **Add book** for a PDF or **Add slides** for PDF or PowerPoint slides. Open the attachment to check the source.
-4. Select **Add assignment**. Give it a title such as *Compare oxygen levels at two river sites*. Put each task on its own checklist line. Save, check off a task and reload to see the saved progress.
-5. Link a note with page references and your observations. Return to **Home** or **Upcoming** to plan your next session.
+## First session
 
-### Optional models
+1. Choose **Continue without sign-in**, enter a name and confirm the workspace folder. Choose **Skip AI Setup** to start locally.
+2. Open **Courses → New course**. Enter a course name and code. Use **Add book** for a PDF or **Add slides** for a PDF or PowerPoint deck.
+3. Select **Add assignment**, choose a deadline and put each checklist item on a separate line. Save, complete one item and reopen the assignment to see your progress.
 
-In Settings, pick a provider and model. For Ollama, start the local server and install the selected model first. For hosted services, configure the provider key and check its usage limits and charges. Agent workflows require compatible tool calling. Review references, calculations and generated documents before using them.
+## Privacy and backups
 
-## Data and privacy
+- **Storage.** Kivora stores SQLite data, attachments and generated files in your workspace. Close the app and copy the **whole folder** before upgrading or moving computers.
+- **Network.** Keep the local server on loopback. Anyone who can reach the API may be able to read or modify coursework. Sign-in, update checks and hosted models use the network.
+- **Models.** Hosted requests can include prompts and source material. Check provider costs and retention policies. To try a local model, start Ollama and select a model you have installed. Credentials use the OS keyring when available and can fall back to a restricted local file.
 
-The Python service listens on loopback by default. Keep it there. Anyone who can access the local API may be able to read or change your work. Hosted AI requests can include prompt text and course material. Sign-in, support and update checks also use the network. Keys use the OS credential store when available and may fall back to a restricted local file. Protect your account and backups.
+<details>
+<summary><strong>Default workspace locations</strong></summary>
 
-| System | Default workspace |
+| System | Folder |
 | --- | --- |
 | Windows | `%LOCALAPPDATA%\Kivora` |
 | macOS | `~/Library/Application Support/Kivora` |
 | Linux | `~/.local/share/Kivora` or your XDG data location |
 
-Close Kivora before copying the **entire** workspace, including SQLite, attachments and artifacts. Keep backups separate. A custom folder takes precedence over the defaults.
+A custom workspace can be elsewhere. Look for the folder containing `kivora.db`.
+
+</details>
 
 ## Troubleshooting
 
 | Symptom | What to try |
 | --- | --- |
-| Download reports 401 or 403 | Use the public Releases link above and the versioned file. |
-| Old work seems missing | Close the app. Locate the original folder containing `kivora.db` and launch `kivora --web --data-dir "/path/to/folder"`. Back it up before changing settings. |
-| Browser cannot connect | Run `kivora --headless --port 4317` and use the actual loopback URL printed in the terminal. A busy port can change it. Check `/api/health`. |
-| API works but the interface is missing | Reinstall the versioned wheel or rebuild the UI in a source checkout. |
-| Provider fails | Verify the endpoint, key, model ID and tool support. Local coursework remains available with AI disabled. |
+| Command missing | Reopen the terminal. For uv installs, run `uv tool update-shell` and check `uv tool dir --bin`. |
+| Window fails to open | Try `kivora --web`. Native mode needs a working pywebview backend. On Linux this can be GTK with WebKitGTK. |
+| Browser cannot connect | Run `kivora --headless` and open the loopback URL printed in the terminal. A busy port can change it. Check `/api/health` at that address. |
+| Work appears missing | Close the app and back up the original folder. Run `kivora --web --data-dir "/path/to/folder"` with the directory containing your database. |
+| Download fails | Use the versioned files on [GitHub Releases](https://github.com/ubaidull123/Kivora/releases/tag/v2.0.2). Choose the wheel whose name includes the version. |
 
-## Develop
+[Report a bug](https://github.com/ubaidull123/Kivora/issues) with your OS, Kivora version and steps to reproduce it. GitHub issues are public. Remove names, email addresses, coursework and credentials.
 
-Use Python **3.12**, uv, Node.js 24 and pnpm 10. From the repository root run the following.
+## Build and contribute
+
+The React interface talks to a local FastAPI server. The desktop window and browser share that server, the SQLite database and the same migrations.
+
+| Area | Start here |
+| --- | --- |
+| UI and navigation | [React routes](web/src/routes) and [components](web/src/components) |
+| Launch and API | [CLI entry point](src/kivora/__main__.py) and [FastAPI app](src/kivora/api/app.py) |
+| Storage and upgrades | [Workspace paths](src/kivora/core/paths.py) and [Alembic migrations](alembic/versions) |
+| Distribution | [Wheel assets](hatch_build.py), [PyInstaller](kivora.spec), [Windows Setup](installer/kivora.iss) and [CI](.github/workflows/ci.yml) |
+
+Use Python **3.12**, uv, Node.js 24 and pnpm 10. From a fresh checkout, build the frontend before launching the app.
 
 ```bash
+git clone https://github.com/ubaidull123/Kivora.git
+cd Kivora
 uv sync --all-extras --frozen
 pnpm --dir web install --frozen-lockfile
 pnpm --dir web build
 uv run kivora --web --data-dir .dev-workspace
 ```
 
-React and Vite live in `web/`. FastAPI serves the built files and the API from `src/kivora/api/`. Services use SQLite with migrations in `alembic/`. The CLI and desktop window share `src/kivora/__main__.py`. Hatch bundles the UI and migrations into the wheel. PyInstaller and Inno Setup build the Windows distribution. The separate `landing/` site handles download redirects for older clients.
+<details>
+<summary><strong>Run checks and build a wheel</strong></summary>
 
 ```bash
 uv run ruff check src tests scripts hatch_build.py
@@ -92,4 +166,6 @@ node --test landing/test/download.test.js
 uv build --wheel
 ```
 
-For browser tests, install Chromium with `uv run playwright install chromium`. Start a separate `uv run kivora --headless --data-dir .e2e-data --port 4317` and run `KIVORA_E2E_URL=http://127.0.0.1:4317 uv run pytest tests/e2e` in a second Bash terminal. Use disposable data only. See [CI](.github/workflows/ci.yml) for the full environment and platform checks.
+For browser tests, install Chromium with `uv run playwright install chromium`. Start `uv run kivora --headless --data-dir .e2e-data --port 4317` and run `KIVORA_E2E_URL=http://127.0.0.1:4317 uv run pytest tests/e2e` in a second Bash terminal. Use disposable data. See [the workflow](.github/workflows/ci.yml) for the full test environment.
+
+</details>
