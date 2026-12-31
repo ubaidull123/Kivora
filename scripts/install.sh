@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Kivora Official CLI Installer for macOS and Linux
 # Usage:
-#   curl -fsSL https://dist-eight-rho-84.vercel.app/install.sh | bash
+#   curl -fsSL https://kivora.ubaidullahsaeed.me/install.sh | bash
 
 set -euo pipefail
 
@@ -78,19 +78,24 @@ echo -e "${GREEN}✓${NC} Found uv: $(uv --version)"
 
 # A wheel URL must end in a valid wheel filename (name-version-py3-none-any.whl)
 # or uv refuses to install from it. Resolve the current version first.
-DEFAULT_BASE="https://kivora.ubaidullahsaeed.me"
-VERSION="$(curl -fsSL "$DEFAULT_BASE/api/download?format=json" 2>/dev/null \
-  | sed -n 's/.*"tag_name" *: *"v\{0,1\}\([^"]*\)".*/\1/p' | head -1)"
-if [ -z "$VERSION" ]; then
-  echo -e "${RED}Error: Could not reach the Kivora release service. Check your connection and try again.${NC}" >&2
-  exit 1
+if [ -n "${KIVORA_WHEEL_URL:-}" ]; then
+  WHEEL_URL="$KIVORA_WHEEL_URL"
+else
+  REPO="ubaidull123/Kivora"
+  if ! metadata="$(curl -fsSL --retry 2 --max-time 30 "https://api.github.com/repos/$REPO/releases/latest")"; then
+    echo "Cannot read GitHub releases. Set KIVORA_WHEEL_URL to a downloaded versioned wheel." >&2
+    exit 1
+  fi
+  VERSION="$(printf '%s\n' "$metadata" | sed -nE 's/.*"tag_name"[[:space:]]*:[[:space:]]*"v([0-9]+\.[0-9]+\.[0-9]+)".*/\1/p')"
+  if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo "No stable Kivora version found in GitHub release metadata." >&2
+    exit 1
+  fi
+  WHEEL_URL="https://github.com/$REPO/releases/download/v$VERSION/kivora-$VERSION-py3-none-any.whl"
 fi
-WHEEL_URL="${KIVORA_WHEEL_URL:-$DEFAULT_BASE/download/kivora-$VERSION-py3-none-any.whl}"
-echo -e "Installing Kivora ${CYAN}v$VERSION${NC}"
-
 
 echo -e "Downloading and installing Kivora..."
-uv tool install --force --reinstall --no-cache --python 3.12 "$WHEEL_URL"
+uv tool install --reinstall --python 3.12 "$WHEEL_URL"
 
 # Ensure PATH is configured
 uv tool update-shell >/dev/null 2>&1 || true
@@ -108,7 +113,7 @@ echo -e "  ${CYAN}${BOLD}kivora --help${NC}           View all CLI flags and opt
 echo
 echo -e "${BOLD}First-time launch:${NC}"
 echo -e "  Run ${CYAN}${BOLD}kivora${NC} (or ${CYAN}${BOLD}kivora --web${NC}) to open the setup wizard:"
-echo -e "  1. Sign In (7-Day Free AI)  ->  2. Profile & Workspace  ->  3. AI Setup"
+echo -e "  1. Optional sign-in  ->  2. Profile & Workspace  ->  3. Optional AI setup"
 echo
 echo -e "${YELLOW}Note:${NC} If 'kivora' is not found in your current shell session, run:"
 echo -e "  ${BOLD}export PATH=\"\$HOME/.local/bin:\$PATH\"${NC}   (or restart your terminal / run ${BOLD}source ~/.zshrc${NC} or ${BOLD}source ~/.bashrc${NC})"

@@ -997,15 +997,11 @@ def check_for_updates() -> UpdateCheckOut:
     import httpx
 
     from kivora import __version__
+    from kivora.services.updater import DEFAULT_RELEASE_URL, RELEASE_PAGE_URL, self_update_supported
 
     current = __version__
-    # The repository is private: GitHub answers 404 without a token, so the
-    # landing site proxies the release metadata for every installed app.
-    default_releases_page = "https://kivora.ubaidullahsaeed.me/"
-    update_url = os.environ.get(
-        "KIVORA_UPDATE_URL",
-        "https://kivora.ubaidullahsaeed.me/api/download?format=json",
-    ).strip()
+    default_releases_page = RELEASE_PAGE_URL
+    update_url = os.environ.get("KIVORA_UPDATE_URL", DEFAULT_RELEASE_URL).strip()
 
     latest = current
     release_url = default_releases_page
@@ -1034,7 +1030,6 @@ def check_for_updates() -> UpdateCheckOut:
         message = f"Update available: Kivora v{latest} is ready to download (you have v{current})."
     else:
         message = f"You're on the latest version of Kivora (v{current})."
-    from kivora.services.updater import self_update_supported
 
     return UpdateCheckOut(
         current_version=current,

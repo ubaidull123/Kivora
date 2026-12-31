@@ -1,3 +1,11 @@
+# Kivora 2.0.2 — Installation and upgrades
+
+- Include HTTPX SOCKS support for provider and update requests on proxy-configured systems.
+- Install the CLI from the public GitHub release or supply a local versioned wheel with `KIVORA_WHEEL_URL`.
+- Keep existing custom workspace pointers during Windows upgrades. Back up the workspace before upgrading.
+- Read update metadata directly from GitHub. The landing service can also handle missing or expired credentials once deployed.
+- Require a built interface for packaged distributions and add platform smoke checks and wheel checksums.
+
 # Kivora 2.0.1 — Release Notes
 
 ## In-app updates now finish

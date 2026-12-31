@@ -19,13 +19,17 @@ describe("GET /api/download", () => {
     globalThis.fetch = ORIGINAL_FETCH;
   });
 
-  it("returns 500 when GITHUB_RELEASE_TOKEN is not configured", async () => {
-    const req = new Request("https://kivora.test/api/download?os=windows");
-    const res = await downloadHandler(req);
-    assert.equal(res.status, 500);
-    const body = await res.json();
-    assert.match(body.error, /GITHUB_RELEASE_TOKEN/);
-  });
+  for (const token of ["", "expired"]) {
+    it(`downloads public releases with ${token || "no"} credentials`, async () => {
+      process.env.GITHUB_RELEASE_TOKEN = token;
+      const link = "https://github.com/ubaidull123/Kivora/releases/download/v2.0.1/Kivora-Setup-2.0.1.exe";
+      globalThis.fetch = async (_, { headers }) => headers.Authorization
+        ? new Response(null, { status: 401 })
+        : Response.json({ assets: [{ name: "Kivora-Setup-2.0.1.exe", browser_download_url: link }] });
+      const res = await downloadHandler(new Request("https://kivora.test/download/windows"));
+      assert.equal(res.headers.get("location"), link);
+    });
+  }
 
   it("returns 302 redirecting to storage CDN for Windows setup exe", async () => {
     process.env.GITHUB_RELEASE_TOKEN = "fake_test_token";

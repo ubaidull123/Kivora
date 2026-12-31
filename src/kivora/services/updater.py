@@ -26,11 +26,8 @@ from kivora.core.paths import is_frozen
 
 logger = logging.getLogger(__name__)
 
-# The repository is private, so api.github.com answers 404 to clients without a
-# token. The landing site proxies the release through its server-side token and
-# is the only endpoint every installed app can read.
-DEFAULT_RELEASE_URL = "https://kivora.ubaidullahsaeed.me/api/download?format=json"
-RELEASE_PAGE_URL = "https://kivora.ubaidullahsaeed.me/"
+DEFAULT_RELEASE_URL = "https://api.github.com/repos/ubaidull123/Kivora/releases/latest"
+RELEASE_PAGE_URL = "https://github.com/ubaidull123/Kivora/releases/latest"
 RELEASE_URL_ENV = "KIVORA_UPDATE_URL"
 DOWNLOAD_HOSTS = frozenset(
     {
