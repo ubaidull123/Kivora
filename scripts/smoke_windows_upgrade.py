@@ -108,6 +108,7 @@ def verify(port, workspace, course_id, assignment_id, ids):
 
 
 def main():
+    sys.stdout.reconfigure(errors="backslashreplace")
     if sys.platform != "win32" or os.getenv("GITHUB_ACTIONS") != "true" or not __debug__:
         raise RuntimeError("Requires a disposable Windows Actions runner with assertions enabled")
     pointer = Path(os.environ["LOCALAPPDATA"]) / "Kivora" / "workspace_path.txt"
@@ -137,7 +138,7 @@ def main():
             assert pointer.read_bytes() == original, "Upgrade changed workspace selection"
             with running(exe, 4324, version):
                 verify(4324, workspace, *saved)
-            print(f"2.0.1 → {version} preserved the workspace, course and checklist")
+            print(f"2.0.1 to {version} preserved the workspace, course and checklist")
         finally:
             subprocess.run([install / "unins000.exe", *SILENT], check=True, timeout=120)
 
