@@ -13,6 +13,7 @@ import {
   ListChecks,
   Menu,
   NotepadText,
+  Play,
   Search,
   ShieldCheck,
   Sparkles,
@@ -243,10 +244,11 @@ function Hero({ release }: { release: ReleaseInfo | null }) {
               <ArrowRight className="h-4 w-4" />
             </a>
             <a
-              href="#workspace"
+              href="#demo"
               className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-line bg-surface px-5 text-[13.5px] font-medium text-ink transition-colors hover:border-ink-muted sm:w-auto"
             >
-              Explore Kivora
+              <Play className="h-4 w-4" aria-hidden />
+              Watch demo · 1:21
             </a>
           </div>
 
@@ -266,6 +268,60 @@ function Hero({ release }: { release: ReleaseInfo | null }) {
             priority
           />
         </Reveal>
+      </div>
+    </section>
+  );
+}
+
+function Demo() {
+  return (
+    <section
+      id="demo"
+      tabIndex={-1}
+      aria-labelledby="demo-title"
+      className="scroll-mt-16 border-t border-line bg-surface py-12 sm:py-20"
+    >
+      <div className="mx-auto grid max-w-[1200px] items-center gap-8 px-5 sm:px-6 lg:grid-cols-[0.8fr_1.6fr] lg:gap-14">
+        <div>
+          <Eyebrow>Product demo · 1:21</Eyebrow>
+          <h2 id="demo-title" className="mt-4 text-[clamp(1.9rem,3.4vw,2.75rem)] font-semibold leading-[1.1] text-ink">
+            From field notes to a study plan.
+          </h2>
+          <p id="demo-description" className="mt-4 text-[15px] leading-7 text-ink-soft">
+            Watch a student set up River Ecology, attach a survey PDF and
+            turn the assignment into a checklist. See what stays saved
+            after restarting Kivora.
+          </p>
+          <p className="mt-4 text-sm text-ink-muted">Silent video with on-screen captions.</p>
+          <a href="/Kivora-demo.mp4" download className="mt-5 inline-flex min-h-11 items-center gap-2 font-medium text-accent underline underline-offset-4 focus-visible:outline-2">
+            Download demo (MP4, 1.3 MB)
+          </a>
+        </div>
+        <div className="min-w-0">
+          <video
+            controls
+            playsInline
+            preload="none"
+            width={1440}
+            height={1000}
+            poster="/shots/home-1600.webp"
+            aria-label="Kivora course and assignment walkthrough"
+            aria-describedby="demo-description"
+            className="aspect-[36/25] w-full rounded-2xl border border-line bg-black object-contain shadow-xl focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            <source src="/Kivora-demo.mp4" type="video/mp4" />
+            <a href="/Kivora-demo.mp4">Open the Kivora walkthrough</a>
+          </video>
+          <details className="mt-4 text-sm leading-6 text-ink-soft">
+            <summary className="cursor-pointer font-medium text-ink">Read the walkthrough</summary>
+            <ol className="mt-3 space-y-2">
+              <li>00:00 · Continue without signing in. Choose a local workspace and skip AI setup.</li>
+              <li>00:22 · Create River Ecology and attach River survey.pdf under Course materials.</li>
+              <li>00:42 · Add an assignment comparing two river sites. Enter each task on a separate line.</li>
+              <li>00:56 · Reopen the assignment, check off another task and reload. Two of three tasks are complete.</li>
+            </ol>
+          </details>
+        </div>
       </div>
     </section>
   );
@@ -730,6 +786,7 @@ export function LandingPage() {
       <Navigation />
       <main id="main" tabIndex={-1}>
         <Hero release={release} />
+        <Demo />
         <Workspace />
         <HowItWorks />
         <AiTools />
