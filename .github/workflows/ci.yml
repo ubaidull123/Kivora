@@ -334,6 +334,17 @@ jobs:
         timeout-minutes: 15
         run: uv run --frozen python scripts/smoke_windows_upgrade.py
 
+      - name: Preserve Inno Setup diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-upgrade-logs
+          path: |
+            ${{ runner.temp }}/kivora-baseline.log
+            ${{ runner.temp }}/kivora-upgrade.log
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Write release checksums
         shell: pwsh
         run: |

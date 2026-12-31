@@ -47,6 +47,7 @@ Type: files; Name: "{app}\kivora.cmd"
 [Code]
 var
   WorkspaceDirPage: TInputDirWizardPage;
+  KeepWorkspace: Boolean;
 
 function DefaultWorkspaceDir: String;
 begin
@@ -104,11 +105,17 @@ begin
     ''
   );
   WorkspaceDirPage.Add('Workspace folder:');
-  { Empty means preserve the current pointer on upgrade, including silent runs. }
-  if FileExists(PointerFile) then
-    WorkspaceDirPage.SubCaptionLabel.Caption := 'Leave blank to keep your existing workspace, or choose a different folder.'
-  else
-    WorkspaceDirPage.Values[0] := DefaultWorkspaceDir;
+  { Inno validates input directories even on silent installs. Never submit an
+    empty path. Existing selections belong to Kivora, including offline drives. }
+  WorkspaceDirPage.Values[0] := DefaultWorkspaceDir;
+  KeepWorkspace := FileExists(PointerFile);
+  if KeepWorkspace then
+    Log('Keeping existing workspace pointer without changing its contents.');
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := KeepWorkspace and (PageID = WorkspaceDirPage.ID);
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
@@ -124,10 +131,11 @@ begin
       False
     );
 
+    { Upgrades must not write the default over the user's workspace.
+      The workspace can still be changed in Kivora settings. }
+    if KeepWorkspace then
+      Exit;
     SelectedWorkspace := Trim(WorkspaceDirPage.Values[0]);
-    { An in-app update runs silently, so the wizard never asked. Leaving the
-      value empty must keep the folder the user already chose: deleting the
-      pointer here silently moved their notes back to the default location. }
     if SelectedWorkspace <> '' then
     begin
       ForceDirectories(SelectedWorkspace);

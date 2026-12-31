@@ -52,6 +52,24 @@ def running(exe, port, version):
     finally:
         proc.terminate()
         proc.wait(timeout=30)
+        print(f"Stopped Kivora {version} (PID {proc.pid}, exit {proc.returncode})", flush=True)
+
+
+def setup(installer, install, stage):
+    log = Path(os.environ["RUNNER_TEMP"]) / f"kivora-{stage}.log"
+    print(f"Running {installer.name}, log at {log}", flush=True)
+    try:
+        subprocess.run(
+            [installer.resolve(), *SILENT, f"/DIR={install}", f"/LOG={log}"],
+            check=True,
+            timeout=300,
+        )
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+        if log.exists():
+            print("\n".join(log.read_text("utf-8-sig", errors="replace").splitlines()[-80:]))
+        else:
+            print("Setup exited before creating a log")
+        raise
 
 
 def seed(port, workspace):
@@ -108,13 +126,15 @@ def main():
         install = root / "Kivora Installed"
         workspace = root / "Existing workspace"
         exe = install / "Kivora.exe"
-        subprocess.run([old, *SILENT, f"/DIR={install}"], check=True, timeout=300)
+        setup(old, install, "baseline")
         try:
             with running(exe, 4323, "2.0.1"):
                 saved = seed(4323, workspace)
                 verify(4323, workspace, *saved)
             assert Path(pointer.read_text("utf-8-sig").strip()).samefile(workspace)
-            subprocess.run([candidate, *SILENT, f"/DIR={install}"], check=True, timeout=300)
+            original = pointer.read_bytes()
+            setup(candidate, install, "upgrade")
+            assert pointer.read_bytes() == original, "Upgrade changed workspace selection"
             with running(exe, 4324, version):
                 verify(4324, workspace, *saved)
             print(f"2.0.1 → {version} preserved the workspace, course and checklist")

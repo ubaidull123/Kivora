@@ -83,12 +83,14 @@ def test_installer_uses_the_same_workspace_as_the_app() -> None:
     assert expected == "{localappdata}\\Kivora"
 
 
-def test_installer_writes_the_workspace_pointer_in_silent_installs() -> None:
+def test_installer_preserves_existing_workspace_without_submitting_an_empty_path() -> None:
     text = ISS.read_text(encoding="utf-8")
-    # A silent install has no wizard page; it must still record a custom
-    # workspace instead of silently ignoring it.
-    assert "WizardSilent" not in text
-    assert "workspace_path.txt" in text
+    assert "KeepWorkspace := FileExists(PointerFile);" in text
+    assert "WorkspaceDirPage.Values[0] := DefaultWorkspaceDir;" in text
+    assert "Result := KeepWorkspace and (PageID = WorkspaceDirPage.ID);" in text
+    assert text.index("if KeepWorkspace then", text.index("procedure CurStepChanged")) < text.index(
+        "SaveStringToFile(PointerFile"
+    )
 
 
 def test_installer_cleans_up_the_user_path_on_uninstall() -> None:
