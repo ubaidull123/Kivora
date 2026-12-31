@@ -274,6 +274,15 @@ function Hero({ release }: { release: ReleaseInfo | null }) {
 }
 
 function Demo() {
+  useEffect(() => {
+    // The README can link here before React has mounted the fragment target.
+    if (window.location.hash === "#demo") {
+      const section = document.getElementById("demo");
+      section?.focus({ preventScroll: true });
+      section?.scrollIntoView({ behavior: "instant", block: "start" });
+    }
+  }, []);
+
   return (
     <section
       id="demo"
